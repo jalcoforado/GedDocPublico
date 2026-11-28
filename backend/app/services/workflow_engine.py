@@ -99,13 +99,18 @@ async def _contexto_processo(
     sem mudar comportamento).
 
     Variáveis: dias_aberto, numero_processo, id_assunto, id_manifestante,
-    id_unidade_atual, id_unidade_proprietaria, externo, publico.
+    id_unidade_atual, id_unidade_proprietaria, externo, publico,
+    avaliacoes_pendentes, documentos_devolvidos (SI-75: as mesmas contagens
+    que a trava "exige aprovação documental" usa).
     `estado_atual`/`estado_anterior` são comuns a todo tipo — acrescentados
     pelo `compute_contexto` depois do provider, não aqui.
     """
+    from .avaliacoes import pendencias_do_processo  # lazy: evita ciclo de import
+
     processo = await _load_processo(db, instance.id_processo, instance.tenant_id)
     now = datetime.utcnow()
     dias_aberto = max(0, (now - processo.data_hora_abertura).days)
+    pend = await pendencias_do_processo(db, processo.id, tenant_id=instance.tenant_id)
     return {
         "dias_aberto": dias_aberto,
         "numero_processo": processo.numero_processo,
@@ -115,6 +120,8 @@ async def _contexto_processo(
         "id_unidade_proprietaria": processo.id_unidade_proprietaria,
         "externo": bool(processo.externo),
         "publico": bool(processo.publico),
+        "avaliacoes_pendentes": pend.aguardando,
+        "documentos_devolvidos": pend.devolvidos_sem_reenvio,
     }
 
 
@@ -198,6 +205,40 @@ def _estado_obj(dsl: dict[str, Any], slug: str) -> dict[str, Any] | None:
         if e.get("slug") == slug:
             return e
     return None
+
+
+def motivo_trava_documental(
+    transicao: dict[str, Any], contexto: dict[str, Any]
+) -> str | None:
+    """Trava "exige aprovação documental" (SI-75, RF-04 V4).
+
+    Só vale para a transição MARCADA (`exige_aprovacao_documental`); o resto
+    da tramitação segue. Libera quando o processo não tem documento
+    aguardando avaliação nem devolvido sem reenvio. Vale para todos,
+    inclusive super-usuário: é regra do processo, não permissão.
+
+    Lê as contagens do contexto (`_contexto_processo`), as mesmas que uma
+    condição escrita à mão enxerga — trava e condição não divergem.
+    Devolve a mensagem para a tela/HTTP 400, ou `None` se liberada.
+    """
+    if not transicao.get("exige_aprovacao_documental"):
+        return None
+    aguardando = int(contexto.get("avaliacoes_pendentes") or 0)
+    devolvidos = int(contexto.get("documentos_devolvidos") or 0)
+    if aguardando == 0 and devolvidos == 0:
+        return None
+    partes = []
+    if aguardando:
+        partes.append(
+            "1 documento em avaliação" if aguardando == 1
+            else f"{aguardando} documentos em avaliação"
+        )
+    if devolvidos:
+        partes.append(
+            "1 documento devolvido sem reenvio" if devolvidos == 1
+            else f"{devolvidos} documentos devolvidos sem reenvio"
+        )
+    return "Aguardando aprovação documental: " + " e ".join(partes) + "."
 
 
 async def iniciar(
@@ -287,20 +328,46 @@ async def transicoes_disponiveis(
     `id_unidade_responsavel` setado e o usuário não pertence a essa unidade.
     Sem `usuario` retorna tudo (back-compat).
     """
+    livres, _travadas, contexto = await transicoes_do_momento(
+        db, instance, contexto_extra, usuario
+    )
+    return livres, contexto
+
+
+async def transicoes_do_momento(
+    db: AsyncSession,
+    instance: WorkflowInstance,
+    contexto_extra: dict[str, Any] | None = None,
+    usuario: Usuario | None = None,
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]], dict[str, Any]]:
+    """Como `transicoes_disponiveis`, separando as TRAVADAS pela aprovação
+    documental (SI-75): `(livres, [(transicao, motivo)], contexto)`.
+
+    A tela mostra as travadas como botão desabilitado com o motivo, em vez de
+    escondê-las como uma condição falsa — o servidor precisa saber o que falta.
+    """
     if not instance.ativa:
-        return [], {}
+        return [], [], {}
     wf = await _load_definition(db, instance.id_workflow_definition, instance.tenant_id)
     contexto = await compute_contexto(db, instance, contexto_extra)
     candidatas = _transicoes_do_estado(wf.dsl, instance.estado_atual, contexto)
     if usuario is not None:
-        filtradas: list[dict[str, Any]] = []
+        visiveis: list[dict[str, Any]] = []
         for t in candidatas:
             dest = _estado_obj(wf.dsl, t.get("para", ""))
             unid = dest.get("id_unidade_responsavel") if dest else None
             if _usuario_pode_ver_transicao(unid, usuario):
-                filtradas.append(t)
-        return filtradas, contexto
-    return candidatas, contexto
+                visiveis.append(t)
+        candidatas = visiveis
+    livres: list[dict[str, Any]] = []
+    travadas: list[tuple[dict[str, Any], str]] = []
+    for t in candidatas:
+        motivo = motivo_trava_documental(t, contexto)
+        if motivo is None:
+            livres.append(t)
+        else:
+            travadas.append((t, motivo))
+    return livres, travadas, contexto
 
 
 async def executar_transicao(
@@ -341,6 +408,10 @@ async def executar_transicao(
             f"Transição {instance.estado_atual!r} → {para!r} bloqueada pela condição: "
             f"{bruta.get('condicao')}"
         )
+
+    trava = motivo_trava_documental(selecionada, contexto)
+    if trava is not None:
+        raise WorkflowEngineError(trava)
 
     estado_de = instance.estado_atual
     transicao_label = selecionada.get("label", f"{estado_de}->{para}")

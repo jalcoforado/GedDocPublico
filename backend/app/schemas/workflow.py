@@ -92,6 +92,11 @@ class WorkflowTransicao(BaseModel):
     condicao: str | None = Field(None, max_length=500)
     # Grupos de usuários que podem executar (lista de slugs de grupo do tenant).
     grupos_permitidos: list[str] = Field(default_factory=list)
+    # SI-75 (RF-04 V4): só libera quando o processo não tem documento
+    # aguardando avaliação nem devolvido sem reenvio. Trava só esta
+    # transição; vale para todos, inclusive super-usuário.
+    # Ver `workflow_engine.motivo_trava_documental`.
+    exige_aprovacao_documental: bool = False
     # Evento gatilho — Fase 20b. "manual" = só via API; "abertura" = dispara
     # logo após criar a instance; "encaminhamento"/"recebimento" = disparados
     # automaticamente quando o processo associado é encaminhado/recebido.
@@ -228,12 +233,20 @@ class WorkflowTransicaoExec(BaseModel):
 
 
 class TransicaoDisponivel(BaseModel):
-    """Uma transição habilitada para o estado atual da instance."""
+    """Uma transição do estado atual da instance.
+
+    `bloqueada=True` (SI-75): a condição passa, mas a transição exige
+    aprovação documental e o processo tem pendência — a tela mostra o botão
+    desabilitado com `motivo_bloqueio`.
+    """
     de: str
     para: str
     label: str
     descricao: str | None = None
     grupos_permitidos: list[str] = Field(default_factory=list)
+    exige_aprovacao_documental: bool = False
+    bloqueada: bool = False
+    motivo_bloqueio: str | None = None
 
 
 class WorkflowTransicaoLogOut(BaseModel):

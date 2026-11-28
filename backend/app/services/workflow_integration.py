@@ -41,9 +41,26 @@ from .workflow_engine import (
     compute_contexto,
     executar_transicao,
     iniciar,
+    motivo_trava_documental,
 )
 
 logger = logging.getLogger("workflow.integration")
+
+
+async def _trava_documental(
+    db: AsyncSession,
+    inst: WorkflowInstance,
+    transicao: dict[str, Any],
+    cache: dict[str, Any],
+) -> str | None:
+    """Motivo da trava "exige aprovação documental" (SI-75) para o caminho
+    strict. O contexto só é calculado se alguma transição for marcada, e uma
+    vez por chamada (`cache`), para não pesar no encaminhamento comum."""
+    if not transicao.get("exige_aprovacao_documental"):
+        return None
+    if "contexto" not in cache:
+        cache["contexto"] = await compute_contexto(db, inst)
+    return motivo_trava_documental(transicao, cache["contexto"])
 
 
 async def _resolve_workflow_para_processo(
@@ -251,10 +268,18 @@ async def destinos_permitidos(
             f"estado '{estado_atual}'."
         )
 
+    # Mesma regra de `validar_acao_strict`: transição travada pela aprovação
+    # documental (SI-75) não oferece destino.
+    cache: dict[str, Any] = {}
+    motivo_trava: str | None = None
     unidades: set[int] = set()
     for t in candidatas:
         dest_estado = estados.get(t.get("para", ""))
         if dest_estado is None:
+            continue
+        trava = await _trava_documental(db, inst, t, cache)
+        if trava is not None:
+            motivo_trava = motivo_trava or trava
             continue
         unid = dest_estado.get("id_unidade_responsavel")
         if unid is None:
@@ -262,6 +287,8 @@ async def destinos_permitidos(
             # `validar_acao_strict`, libera qualquer destino.
             return None, None
         unidades.add(int(unid))
+    if not unidades and motivo_trava is not None:
+        return [], f"{motivo_trava} A etapa seguinte do fluxo exige aprovação documental."
     if not unidades:
         return [], (
             f"O fluxo do processo não tem encaminhamento manual a partir do "
@@ -309,7 +336,11 @@ async def validar_acao_strict(
 
     if acao == "encaminhar":
         # Procura transição manual/encaminhamento saindo do estado atual
-        # cujo destino aceita o id_unidade_destino solicitado.
+        # cujo destino aceita o id_unidade_destino solicitado. A transição
+        # travada pela aprovação documental (SI-75) não conta: senão o
+        # processo chegaria à etapa travada pelo encaminhamento.
+        cache: dict[str, Any] = {}
+        motivo_trava: str | None = None
         for t in transicoes:
             if t.get("de") != estado_atual:
                 continue
@@ -319,10 +350,20 @@ async def validar_acao_strict(
             if dest_estado is None:
                 continue
             unid_esperada = dest_estado.get("id_unidade_responsavel")
-            if unid_esperada is None or id_unidade_destino is None:
-                return True, None
-            if int(unid_esperada) == int(id_unidade_destino):
-                return True, None
+            if (
+                unid_esperada is None
+                or id_unidade_destino is None
+                or int(unid_esperada) == int(id_unidade_destino)
+            ):
+                trava = await _trava_documental(db, inst, t, cache)
+                if trava is None:
+                    return True, None
+                motivo_trava = motivo_trava or trava
+        if motivo_trava is not None:
+            return False, (
+                f"Workflow strict: {motivo_trava} A etapa seguinte do fluxo "
+                f"exige aprovação documental."
+            )
         return False, (
             f"Workflow strict: estado '{estado_atual}' não permite encaminhamento "
             f"para essa unidade. Use uma das transições disponíveis ou peça override "
@@ -403,9 +444,12 @@ async def disparar_evento(
         if t.get("de") == inst.estado_atual
         and t.get("evento", "manual") == evento
     ]
-    # Filtra por condição truthy
+    # Filtra por condição truthy. A travada pela aprovação documental (SI-75)
+    # não dispara — como uma condição falsa; o encaminhamento em si segue.
     selecionada = None
     for t in candidatas:
+        if motivo_trava_documental(t, contexto) is not None:
+            continue
         cond = t.get("condicao")
         if cond is None or not str(cond).strip():
             selecionada = t
