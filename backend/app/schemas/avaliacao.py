@@ -73,8 +73,16 @@ class AvaliacaoItemOut(BaseModel):
     id_usuario_decisao: int | None = None
     decidido_em: datetime | None = None
     id_avaliacao_anterior: int | None = None
-    # Devolvido que já foi reenviado com a versão corrigida (o item novo).
+    # SI-74 — o devolvido que este item corrige pode estar em outro pedido
+    # (pedido novo com a versão corrigida conta como reenvio).
+    id_pedido_anterior: int | None = None
+    versao_anterior: int | None = None
+    justificativa_anterior: str | None = None
+    # Devolvido que já foi reenviado com a versão corrigida (o item novo),
+    # neste pedido ou num pedido novo.
     id_avaliacao_reenvio: int | None = None
+    id_pedido_reenvio: int | None = None
+    versao_reenvio: int | None = None
     # Devolvido cujo documento já recebeu versão nova, ainda não reenviada.
     pode_reenviar: bool = False
 
@@ -93,3 +101,14 @@ class AvaliacaoPedidoOut(BaseModel):
     criado_em: datetime
     concluido_em: datetime | None = None
     itens: list[AvaliacaoItemOut]
+    # Há devolvido que ainda não voltou ao avaliador: pede ação de quem tramita.
+    precisa_corrigir: bool = False
+
+
+class AvaliadorOpcao(BaseModel):
+    """Servidor que pode avaliar documentos de um processo (seletor do SI-74)."""
+
+    id: int
+    nome: str
+    unidade: str | None = None
+    cargo: str | None = None

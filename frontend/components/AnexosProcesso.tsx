@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
+  ClipboardCheck,
   ChevronRight,
   Download,
   Eye,
@@ -16,11 +17,13 @@ import {
   Globe,
   Lock,
   Paperclip,
+  Send,
   Stamp,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -40,6 +43,7 @@ import { useToast } from "@/components/ui/toast";
 import { DesentranharDialog } from "@/components/AnexoDesentranhar";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
 import { RedigirDocumentoDialog } from "@/components/RedigirDocumentoDialog";
+import { PedirAvaliacaoDialog } from "@/components/protocolo/PedirAvaliacaoDialog";
 import {
   anexoCarimbadoUrl,
   anexoDownloadUrl,
@@ -50,6 +54,13 @@ import {
   type ProcessoDetail,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  avaliacaoPorAnexo,
+  INTENT_SITUACAO,
+  reenviosPendentes,
+  ROTULO_SITUACAO,
+  rotaDoPedido,
+} from "@/lib/avaliacoes";
 import { cn } from "@/lib/utils";
 import { separarVersoes } from "@/lib/versoes-anexo";
 
@@ -112,6 +123,37 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
   const [redigindoVersao, setRedigindoVersao] = useState<{ anexo: AnexoNoProcesso; motivo: string } | null>(null);
   const { can } = useAuth();
 
+  // SI-74 (RF-04 V3) — avaliação de documentos. Pedir é de quem tramita
+  // (mesma permissão do backend); o documento avaliável é o que aceitaria
+  // versão nova (o backend também já tira dali o que aguarda avaliação).
+  const podePedirAvaliacao =
+    podeNovaVersao && processo.situacao !== "rascunho" && can("processo", "atualizar");
+  const avaliaveis = principais.filter((a) => a.aceita_nova_versao);
+  const [pedindoAvaliacao, setPedindoAvaliacao] = useState<{ anexo: number | null } | null>(null);
+  const avaliacoesQ = useQuery({
+    queryKey: ["avaliacoes-processo", processo.id],
+    queryFn: () => api.avaliacoes.doProcesso(processo.id),
+    enabled: processo.situacao !== "rascunho",
+  });
+  const pedidos = avaliacoesQ.data ?? [];
+  const avaliacaoDe = avaliacaoPorAnexo(pedidos);
+  const reenvioDe = reenviosPendentes(pedidos, porId);
+
+  function atualizarAvaliacoes() {
+    qc.invalidateQueries({ queryKey: ["processo", processo.id] });
+    qc.invalidateQueries({ queryKey: ["avaliacoes-processo", processo.id] });
+  }
+
+  const reenviarM = useMutation({
+    mutationFn: ({ pedido, item }: { pedido: number; item: number }) =>
+      api.avaliacoes.reenviar(pedido, item),
+    onSuccess: () => {
+      atualizarAvaliacoes();
+      toast.success("Versão corrigida reenviada ao avaliador.");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   /** "Abrir" igual em toda linha: PDF no visualizador; o resto numa aba nova,
    *  onde o navegador mostra imagem e texto e baixa o que não sabe exibir
    *  (Word, planilha). */
@@ -142,6 +184,14 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
     const substituto = a.id_anexo_substituto != null ? porId.get(a.id_anexo_substituto) : undefined;
     const versao = a.versao ?? 1;
     const substituida = a.id_anexo_substituto != null;
+    // SI-74 — situação da avaliação DESTA versão (a aprovação da v1 não vale
+    // para a v2) e, na vigente, o devolvido anterior que ela corrige.
+    const avaliacao = a.avaliacao ? avaliacaoDe.get(a.id) : undefined;
+    const reenvio = anterior ? undefined : reenvioDe.get(a.id);
+    // Devolvido e ainda sem versão nova: o próximo passo é corrigir (o reenvio
+    // só aparece depois, na versão corrigida).
+    const aCorrigir =
+      !anterior && !substituida && a.avaliacao === "devolvido" && podeNovaVersao && !!a.aceita_nova_versao;
     return (
       <li
         key={a.id}
@@ -165,7 +215,40 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
             {/* Não público = fora da consulta pública. Não é o sigilo da LAI
                 (`nivel_sigilo` do processo), e "sigiloso" confundia os dois. */}
             {!a.publico && <Badge intent="neutral">interno</Badge>}
+            {a.avaliacao &&
+              (avaliacao ? (
+                <Link
+                  href={rotaDoPedido(avaliacao.pedido.id)}
+                  className="rounded-badge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  title={`Ver o pedido de avaliação (avaliador: ${avaliacao.pedido.nome_avaliador ?? "—"})`}
+                >
+                  <Badge intent={INTENT_SITUACAO[a.avaliacao]} icon={ClipboardCheck}>
+                    {ROTULO_SITUACAO[a.avaliacao]}
+                  </Badge>
+                </Link>
+              ) : (
+                <Badge intent={INTENT_SITUACAO[a.avaliacao]} icon={ClipboardCheck}>
+                  {ROTULO_SITUACAO[a.avaliacao]}
+                </Badge>
+              ))}
           </div>
+          {a.avaliacao === "devolvido" && avaliacao?.item.justificativa && (
+            <div className="truncate text-xs text-danger-soft-foreground" title={avaliacao.item.justificativa}>
+              devolvido: {avaliacao.item.justificativa}
+            </div>
+          )}
+          {aCorrigir && (
+            <div className="text-xs font-medium text-foreground">
+              Envie a versão corrigida; depois reenvie ao avaliador.
+            </div>
+          )}
+          {reenvio && (
+            <div className="truncate text-xs text-foreground-muted" title={reenvio.item.justificativa ?? undefined}>
+              corrige a versão {reenvio.item.versao}, devolvida
+              {reenvio.item.justificativa ? `: ${reenvio.item.justificativa}` : ""}. Reenvie para o
+              avaliador conferir.
+            </div>
+          )}
           {/* SI-62 — arquivo que acompanha outro documento (ex.: despacho). */}
           {a.id_anexo_principal != null && (
             <div className="truncate text-xs text-muted-foreground">
@@ -215,6 +298,8 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
             algumas linhas e o "Desentranhar" era um link solto. */}
         <div className="flex flex-nowrap items-center gap-1 sm:shrink-0 sm:justify-end">
           <AcoesDaLinha
+            // O reenvio entra à vista sem empurrar "Enviar nova versão" para o ⋯.
+            visiveis={reenvio && podePedirAvaliacao ? 3 : 2}
             acoes={[
               {
                 label: "Abrir",
@@ -223,10 +308,27 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
                 onClick: () => abrir(a),
               },
               {
+                label: "Reenviar para avaliação",
+                icon: Send,
+                oculta: !reenvio || !podePedirAvaliacao,
+                disabled: reenviarM.isPending,
+                onClick: () =>
+                  reenvio &&
+                  reenviarM.mutate({ pedido: reenvio.pedido.id, item: reenvio.item.id }),
+              },
+              {
                 label: "Enviar nova versão",
                 icon: FileUp,
                 oculta: anterior || !a.aceita_nova_versao || !podeNovaVersao,
+                destaque: aCorrigir,
                 onClick: () => setVersaoDe(a),
+              },
+              {
+                label: "Pedir avaliação",
+                icon: ClipboardCheck,
+                sempreNoMenu: true,
+                oculta: anterior || !podePedirAvaliacao || !a.aceita_nova_versao,
+                onClick: () => setPedindoAvaliacao({ anexo: a.id }),
               },
               {
                 label: "Carimbar",
@@ -305,6 +407,20 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
               {carimbarBg.isPending ? "Gerando…" : "PDFs carimbados (.zip)"}
             </Button>
           )}
+          {podePedirAvaliacao && (
+            <Button
+              variant="secondary"
+              onClick={() => setPedindoAvaliacao({ anexo: null })}
+              disabled={avaliaveis.length === 0}
+              title={
+                avaliaveis.length === 0
+                  ? "Nenhum documento pode ser avaliado agora (os que aguardam avaliação não entram de novo)."
+                  : "Pede a um servidor que aprove ou devolva documentos deste processo."
+              }
+            >
+              Pedir avaliação
+            </Button>
+          )}
           <Button onClick={() => setOpenUpload(true)} disabled={!podeAnexar}>
             Adicionar anexo
           </Button>
@@ -337,6 +453,21 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
           onClose={() => setDesentranhando(null)}
         />
       )}
+
+      <PedirAvaliacaoDialog
+        open={pedindoAvaliacao != null}
+        onClose={() => setPedindoAvaliacao(null)}
+        processoId={processo.id}
+        numeroProcesso={processo.numero_processo}
+        documentos={avaliaveis}
+        preSelecionado={pedindoAvaliacao?.anexo ?? null}
+        onDone={(pedido) => {
+          atualizarAvaliacoes();
+          toast.success(
+            `Avaliação pedida a ${pedido.nome_avaliador ?? "o avaliador"}. Acompanhe em Avaliações.`,
+          );
+        }}
+      />
 
       <NovaVersaoDialog
         anexo={versaoDe}

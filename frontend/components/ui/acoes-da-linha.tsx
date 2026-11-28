@@ -32,6 +32,12 @@ export interface AcaoDaLinha {
    * escondia no menu.
    */
   sempreNoMenu?: boolean;
+  /**
+   * Próximo passo esperado naquela linha: o botão à vista sai na cor de ação
+   * principal (ex.: "Enviar nova versão" no documento devolvido, SI-74).
+   * Opt-in; não vale para ação no ⋯.
+   */
+  destaque?: boolean;
 }
 
 interface AcoesDaLinhaProps {
@@ -77,7 +83,7 @@ export function AcoesDaLinha({ acoes, visiveis = 2, className }: AcoesDaLinhaPro
             {a.label}
           </>
         );
-        const variante = a.perigo ? "danger-outline" : "secondary";
+        const variante = a.perigo ? "danger-outline" : a.destaque ? "primary" : "secondary";
         return a.href && !a.disabled ? (
           <Button key={a.label} asChild variant={variante} size="sm" aria-label={a.ariaLabel}>
             <Link href={a.href}>{conteudo}</Link>

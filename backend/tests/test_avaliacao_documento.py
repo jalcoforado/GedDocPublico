@@ -158,11 +158,11 @@ async def _pendencias(admin_engine, a: dict):
 async def test_ac01_aprova_dois_devolve_um_e_o_corrigido_volta(admin_engine, cen):
     a = cen["a"]
     projeto, memorial, art = await _tres_documentos(admin_engine, a)
-    link = f"/m/protocolo/processos/{a['principal']}"
-
     r = await _pedir(admin_engine, a, [projeto, memorial, art])
     assert r.status_code == 201, r.text
     pedido = r.json()
+    # SI-74: o aviso leva à tela do pedido, onde se decide e se acompanha.
+    link = f"/m/protocolo/avaliacoes/{pedido['id']}"
     assert pedido["situacao"] == "pendente"
     assert pedido["id_usuario_solicitante"] == a["servidor"]
     assert [i["situacao"] for i in pedido["itens"]] == ["aguardando"] * 3
@@ -236,6 +236,87 @@ async def test_ac01_aprova_dois_devolve_um_e_o_corrigido_volta(admin_engine, cen
         )).scalars().all()
     assert acoes == ["processo.avaliacao_solicitada", "processo.avaliacao_decidida",
                      "processo.avaliacao_reenviada", "processo.avaliacao_decidida"]
+
+
+@pytest.mark.asyncio
+async def test_pedido_novo_com_a_versao_corrigida_conta_como_reenvio(admin_engine, cen):
+    """SI-74 — bug achado no teste em tela: a versão corrigida de um devolvido
+    pedida num PEDIDO NOVO deixava o devolvido "sem reenvio" para sempre — o
+    botão de reenviar aparecia na versão já aprovada e a trava do SI-75
+    contaria uma pendência resolvida. Agora o item novo liga-se ao devolvido."""
+    a = cen["a"]
+    projeto, art, _ = await _tres_documentos(admin_engine, a)
+    p1 = (await _pedir(admin_engine, a, [projeto, art])).json()
+    item = {i["id_anexo"]: i["id"] for i in p1["itens"]}
+    async with _como(admin_engine, a, "avaliador") as cli:
+        r = await cli.post(f"/api/v2/avaliacoes/{p1['id']}/decisoes", json={"decisoes": [
+            {"id_item": item[projeto], "resultado": "aprovado"},
+            {"id_item": item[art], "resultado": "devolvido", "justificativa": JUSTIFICATIVA},
+        ]})
+        assert r.status_code == 200, r.text
+        assert r.json()["precisa_corrigir"] is True
+
+    async with _como(admin_engine, a) as cli:
+        v2 = (await _nova_versao(cli, a["principal"], art)).json()["id"]
+        # A v3 corrige a mesma devolução (a cadeia é percorrida até o devolvido).
+        v3 = (await _nova_versao(cli, a["principal"], v2)).json()["id"]
+    p2 = await _pedir(admin_engine, a, [v3], avaliador="colega")
+    assert p2.status_code == 201, p2.text
+    p2 = p2.json()
+    novo = p2["itens"][0]
+    assert novo["id_avaliacao_anterior"] == item[art]
+    assert novo["id_pedido_anterior"] == p1["id"]
+    assert (novo["versao_anterior"], novo["justificativa_anterior"]) == (1, JUSTIFICATIVA)
+
+    async with _como(admin_engine, a) as cli:
+        antigo = (await cli.get(f"/api/v2/avaliacoes/{p1['id']}")).json()
+        dev = next(i for i in antigo["itens"] if i["id"] == item[art])
+        assert dev["id_avaliacao_reenvio"] == novo["id"] and dev["id_pedido_reenvio"] == p2["id"]
+        assert dev["versao_reenvio"] == 3 and dev["pode_reenviar"] is False
+        assert antigo["precisa_corrigir"] is False
+        # Já voltou ao avaliador pelo pedido novo: o reenvio pelo antigo não cabe.
+        r = await cli.post(f"/api/v2/avaliacoes/{p1['id']}/itens/{item[art]}/reenviar")
+        assert r.status_code == 409, r.text
+    p = await _pendencias(admin_engine, a)
+    assert (p.aguardando, p.devolvidos_sem_reenvio) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_filtros_das_caixas(admin_engine, cen):
+    """SI-74 — situação, precisa corrigir, nº do processo, prazo vencido e datas."""
+    a = cen["a"]
+    projeto, memorial, art = await _tres_documentos(admin_engine, a)
+    devolve = (await _pedir(admin_engine, a, [projeto])).json()
+    vencido = (await _pedir(admin_engine, a, [memorial], prazo="2099-01-10")).json()
+    futuro = (await _pedir(admin_engine, a, [art], prazo="2099-06-30")).json()
+    async with _como(admin_engine, a, "avaliador") as cli:
+        r = await cli.post(f"/api/v2/avaliacoes/{devolve['id']}/decisoes", json={"decisoes": [
+            {"id_item": devolve["itens"][0]["id"], "resultado": "devolvido",
+             "justificativa": JUSTIFICATIVA}]})
+        assert r.status_code == 200, r.text
+    async with _sm(admin_engine)() as s:
+        await s.execute(text("UPDATE protocolos.avaliacao_pedido SET prazo='2020-01-10', "
+                             "criado_em='2020-01-01 10:00' WHERE id=:p"), {"p": vencido["id"]})
+        await s.commit()
+        numero = (await s.execute(text("SELECT numero_processo FROM protocolos.processo "
+                                       "WHERE id=:p"), {"p": a["principal"]})).scalar_one()
+
+    async def ids(**params) -> set[int]:
+        async with _como(admin_engine, a) as cli:
+            r = await cli.get("/api/v2/avaliacoes", params={"papel": "solicitante", **params})
+            assert r.status_code == 200, r.text
+            return {p["id"] for p in r.json()["items"]}
+
+    todos = {devolve["id"], vencido["id"], futuro["id"]}
+    assert await ids() == todos
+    assert await ids(situacao="concluida") == {devolve["id"]}
+    assert await ids(precisa_corrigir="true") == {devolve["id"]}
+    assert await ids(prazo_vencido="true") == {vencido["id"]}
+    assert await ids(numero=numero[-6:]) == todos
+    assert await ids(numero="nao-existe") == set()
+    assert await ids(criado_ate="2020-01-01") == {vencido["id"]}
+    assert await ids(criado_de="2020-01-02") == {devolve["id"], futuro["id"]}
+    assert await ids(prazo_de="2099-06-30", prazo_ate="2099-06-30") == {futuro["id"]}
 
 
 # --------------------------------------------------------------------------
@@ -339,6 +420,40 @@ async def test_avaliador_precisa_ser_do_municipio_com_permissao_e_credencial(adm
         await s.commit()
     assert (await _pedir(admin_engine, a, [projeto], avaliador="colega")).status_code == 201
     assert not await _avisos(admin_engine, b["tenant"].id, "avaliacao_solicitada")
+
+
+@pytest.mark.asyncio
+async def test_lista_de_avaliadores_so_traz_quem_pode_avaliar_o_processo(admin_engine, cen):
+    """SI-74: o seletor do "Pedir avaliação" usa a MESMA regra do pedido —
+    quem aparece ali é aceito, quem não aparece levaria 422."""
+    a, b = cen["a"], cen["b"]
+    async with _sm(admin_engine)() as s:
+        await s.execute(text("UPDATE protocolos.processo SET nivel_sigilo='interno' WHERE id=:p"),
+                        {"p": a["principal"]})
+        await s.execute(text("UPDATE utils.usuario SET nome='Zuleica Avaliadora' WHERE id=:u"),
+                        {"u": a["colega"]})
+        await s.commit()
+    url = f"/api/v2/processos/{a['principal']}/avaliadores"
+    async with _como(admin_engine, a) as cli:
+        r = await cli.get(url)
+        assert r.status_code == 200, r.text
+        ids = {o["id"] for o in r.json()}
+        assert {a["avaliador"], a["colega"]} <= ids
+        # Sem a transação, sem credencial para o sigilo, quem pede e outra prefeitura: fora.
+        assert not ids & {a["sem_permissao"], a["so_ostensivo"], a["servidor"],
+                          b["avaliador"], b["colega"]}
+        r = await cli.get(url, params={"q": "zuleica"})
+        assert [o["id"] for o in r.json()] == [a["colega"]]
+        # `%` é texto, não curinga.
+        assert (await cli.get(url, params={"q": "%"})).json() == []
+        # Processo fora da credencial de quem pergunta: 404, sem confirmar que existe.
+        assert (await cli.get(
+            f"/api/v2/processos/{a['reservado']}/avaliadores")).status_code == 404
+    # Só quem pode pedir vê a lista (o avaliador não tem processo/atualizar).
+    async with _como(admin_engine, a, "avaliador") as cli:
+        assert (await cli.get(url)).status_code == 403
+    async with _como(admin_engine, b) as cli:
+        assert (await cli.get(url)).status_code == 404
 
 
 # --------------------------------------------------------------------------

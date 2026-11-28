@@ -12,6 +12,7 @@ devolve o mesmo 404 para "não existe" e "não pode ver".
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -21,7 +22,12 @@ from ..auth.deps import require_tenant_id
 from ..auth.perms import require_any_permission, require_permission
 from ..database import get_db
 from ..models import Usuario
-from ..schemas.avaliacao import AvaliacaoDecisoes, AvaliacaoPedidoCreate, AvaliacaoPedidoOut
+from ..schemas.avaliacao import (
+    AvaliacaoDecisoes,
+    AvaliacaoPedidoCreate,
+    AvaliacaoPedidoOut,
+    AvaliadorOpcao,
+)
 from ..schemas.common import Paginated
 from ..services import avaliacoes as svc
 from ..services.sigilo import SigiloAcessoError, assert_acesso_processo
@@ -72,6 +78,26 @@ async def pedir_avaliacao(
         raise _http(e)
 
 
+@router.get("/processos/{processo_id}/avaliadores", response_model=list[AvaliadorOpcao])
+async def avaliadores_do_processo(
+    processo_id: int,
+    q: str | None = Query(None, max_length=100),
+    current: Usuario = Depends(require_permission("processo", "atualizar")),
+    tenant_id: int = Depends(require_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[AvaliadorOpcao]:
+    """Quem pode avaliar documentos deste processo (SI-74, seletor do "Pedir
+    avaliação"). Mesma permissão de pedir: a lista só serve a quem vai pedir
+    (a lista geral de servidores continua exigindo `usuario`)."""
+    await _exigir_acesso(db, processo_id, tenant_id, current)
+    try:
+        return await svc.listar_avaliadores(
+            db, processo_id, tenant_id=tenant_id, usuario=current, busca=q
+        )
+    except svc.AvaliacaoError as e:
+        raise _http(e)
+
+
 @router.get("/processos/{processo_id}/avaliacoes", response_model=list[AvaliacaoPedidoOut])
 async def avaliacoes_do_processo(
     processo_id: int,
@@ -87,6 +113,13 @@ async def avaliacoes_do_processo(
 async def minhas_avaliacoes(
     papel: Literal["avaliador", "solicitante"] = Query(...),
     situacao: Literal["pendente", "concluida"] | None = Query(None),
+    numero: str | None = Query(None, max_length=60),
+    precisa_corrigir: bool = Query(False),
+    prazo_vencido: bool = Query(False),
+    criado_de: date | None = Query(None),
+    criado_ate: date | None = Query(None),
+    prazo_de: date | None = Query(None),
+    prazo_ate: date | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     current: Usuario = Depends(_LEITURA),
@@ -94,10 +127,16 @@ async def minhas_avaliacoes(
     db: AsyncSession = Depends(get_db),
 ) -> Paginated[AvaliacaoPedidoOut]:
     """Caixas "Para avaliar" (`papel=avaliador`) e "Avaliações solicitadas"
-    (`papel=solicitante`): só os pedidos do próprio usuário."""
+    (`papel=solicitante`): só os pedidos do próprio usuário. Filtros da tela
+    (SI-74): nº do processo, precisa corrigir, prazo vencido e datas
+    (inclusivas) do pedido e do prazo."""
     return await svc.listar_meus(
         db, tenant_id=tenant_id, usuario=current, papel=papel, situacao=situacao,
         page=page, page_size=page_size,
+        filtros=svc.FiltrosAvaliacao(
+            numero=numero, precisa_corrigir=precisa_corrigir, prazo_vencido=prazo_vencido,
+            criado_de=criado_de, criado_ate=criado_ate, prazo_de=prazo_de, prazo_ate=prazo_ate,
+        ),
     )
 
 
