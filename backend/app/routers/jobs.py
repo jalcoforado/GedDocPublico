@@ -279,7 +279,8 @@ async def disparar_relatorio_tramitacao(
     )
     run_task.delay(
         job.id, filtros, payload.max_processos, tenant_id, tenant_slug,
-        niveis_permitidos=niveis,
+        # AlcanceSigilo não atravessa o JSON do Celery com o vínculo (SI-64).
+        niveis_permitidos=niveis.para_task() if hasattr(niveis, "para_task") else niveis,
     )
     out = JobOut.model_validate(job)
     out.nome_usuario = current.nome

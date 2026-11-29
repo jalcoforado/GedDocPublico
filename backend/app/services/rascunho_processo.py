@@ -80,10 +80,15 @@ async def editar_rascunho(
         erro=RascunhoError,
     )
 
-    from .sigilo import SigiloError, resolver_nivel_criacao
+    from .sigilo import SigiloError, aplicar_minimo, hipotese_legal_para, resolver_nivel_criacao
 
     try:
-        nivel_sigilo = resolver_nivel_criacao(payload.nivel_sigilo, payload.publico)
+        nivel_sigilo = await aplicar_minimo(
+            db,
+            tenant_id=tenant_id,
+            id_assunto=payload.id_assunto,
+            nivel=resolver_nivel_criacao(payload.nivel_sigilo, payload.publico),
+        )
     except SigiloError as e:
         raise RascunhoError(str(e)) from e
 
@@ -122,6 +127,7 @@ async def editar_rascunho(
     p.corpo = payload.corpo
     p.numero_origem = payload.numero_origem
     p.nivel_sigilo = nivel_sigilo
+    p.sigilo_fundamento_legal = hipotese_legal_para(nivel_sigilo, payload.hipotese_legal)
     p.externo = payload.externo
     p.canal_entrada = payload.canal_entrada
 

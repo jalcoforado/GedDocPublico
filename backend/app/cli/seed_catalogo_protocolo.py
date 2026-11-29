@@ -23,9 +23,13 @@ Decisões de projeto:
       abertos, porque o processo guarda só o assunto.
     - **"Solicitação"/"Demanda Cidadã" ficam intactos** — processos e serviços
       da demonstração apontam para eles (decisão do SI-54).
-    - **`acesso_restrito_sugerido` do JSON não é aplicado.** Tipo e assunto
-      não carregam sigilo no sistema; a marca fica registrada para o card que
-      vai tratar disso.
+    - **`acesso_restrito_sugerido` vira o mínimo `restrito`** (SI-64) no tipo
+      ou assunto marcado. Na criação, sempre; no que já existe, SÓ se o mínimo
+      estiver vazio (é a única coisa que este seed preenche em linha
+      existente — é como a prefeitura que já rodou o SI-54 recebe a marca).
+      Mínimo já escolhido pelo admin, inclusive `interno`, não é tocado.
+      Ressalva: quem TIROU o mínimo de um sugerido o recebe de volta ao
+      re-rodar; o resumo lista cada um que foi preenchido.
     - **Avisa acima de 200 assuntos no tenant**, o teto que a abertura de
       processo carrega (`frontend/lib/assuntos.ts`, `ASSUNTOS_PAGE_SIZE`):
       passou disso, o combo corta o resto sem avisar ninguém.
@@ -56,6 +60,19 @@ def carregar_dados() -> dict[str, Any]:
     return json.loads(DADOS.read_text(encoding="utf-8"))
 
 
+def _minimo(item: dict[str, Any]) -> str | None:
+    return "restrito" if item.get("acesso_restrito_sugerido") else None
+
+
+async def _preencher_minimo(db: AsyncSession, modelo, id_: int, minimo: str) -> bool:
+    """Preenche o mínimo só onde está vazio. True se preencheu."""
+    linha = await db.get(modelo, id_)
+    if linha is None or linha.nivel_sigilo_minimo is not None:
+        return False
+    linha.nivel_sigilo_minimo = minimo
+    return True
+
+
 async def aplicar_catalogo(
     db: AsyncSession, tenant_id: int, dados: dict[str, Any]
 ) -> dict[str, Any]:
@@ -68,6 +85,7 @@ async def aplicar_catalogo(
         "assuntos_criados": 0,
         "assuntos_existentes": 0,
         "conflitos": [],
+        "minimos_preenchidos": [],
     }
     for tipo in dados["tipos"]:
         id_tipo = (
@@ -79,10 +97,12 @@ async def aplicar_catalogo(
                 )
             )
         ).scalars().first()
+        minimo_tipo = _minimo(tipo)
         if id_tipo is None:
             novo = TipoProcesso(
                 tenant_id=tenant_id,
                 tipo_processo=tipo["nome"],
+                nivel_sigilo_minimo=minimo_tipo,
                 exige_processo_pai=False,
                 ativo=True,
                 excluido=False,
@@ -93,6 +113,8 @@ async def aplicar_catalogo(
             contagens["tipos_criados"] += 1
         else:
             contagens["tipos_existentes"] += 1
+            if minimo_tipo and await _preencher_minimo(db, TipoProcesso, id_tipo, minimo_tipo):
+                contagens["minimos_preenchidos"].append(f"tipo '{tipo['nome']}'")
 
         for assunto in tipo["assuntos"]:
             existente = (
@@ -110,6 +132,7 @@ async def aplicar_catalogo(
                         tenant_id=tenant_id,
                         assunto=assunto["nome"],
                         id_tipo_processo=id_tipo,
+                        nivel_sigilo_minimo=_minimo(assunto),
                         exige_processo_pai=False,
                         ativo=True,
                         excluido=False,
@@ -123,6 +146,10 @@ async def aplicar_catalogo(
                 )
             else:
                 contagens["assuntos_existentes"] += 1
+                if _minimo(assunto) and await _preencher_minimo(
+                    db, Assunto, existente.id, _minimo(assunto)
+                ):
+                    contagens["minimos_preenchidos"].append(f"assunto '{assunto['nome']}'")
     await db.flush()
 
     contagens["assuntos_no_tenant"] = (
@@ -167,6 +194,8 @@ async def _apply(args: argparse.Namespace) -> int:
     for k in ("tipos_criados", "tipos_existentes", "assuntos_criados", "assuntos_existentes"):
         print(f"  {k}: {contagens[k]}")
     print(f"  assuntos no tenant (ativos e inativos): {contagens['assuntos_no_tenant']}")
+    for m in contagens["minimos_preenchidos"]:
+        print(f"  sigilo mínimo 'restrito' preenchido: {m}")
     for c in contagens["conflitos"]:
         print(f"  CONFLITO (não mexido): {c}")
     if contagens["assuntos_no_tenant"] > TETO_ASSUNTOS_NA_ABERTURA:

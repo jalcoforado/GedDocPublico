@@ -405,9 +405,23 @@ async def get_anexo_path_autorizado(
             )
         except SigiloAcessoError:
             continue
-        return await get_anexo_path(
+        resultado = await get_anexo_path(
             db, anexo_id, tenant_id=tenant_id, tenant_slug=tenant_slug
         )
+        # SI-64 — documento de processo restrito ou acima: quem abriu fica
+        # registrado. Aqui, e não em cada rota, porque toda via que serve o
+        # arquivo passa por esta função.
+        from .sigilo import registrar_acesso
+
+        await registrar_acesso(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=usuario.id,
+            processo_id=processo_id,
+            acao="processo.anexo_acessado",
+            payload={"id_anexo": anexo_id},
+        )
+        return resultado
     raise SigiloAcessoError("Anexo não encontrado")
 
 

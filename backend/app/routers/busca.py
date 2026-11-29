@@ -12,6 +12,7 @@ from ..auth.deps import get_current_user, require_tenant_id
 from ..auth.perms import require_permission
 from ..database import get_db
 from ..models import Manifestante, Processo, Usuario
+from ..services.sigilo import filtro_visivel
 from .processos import acesso_niveis_dep
 
 router = APIRouter(prefix="/busca", tags=["busca"])
@@ -52,7 +53,7 @@ async def busca_global(
                 # Sigilo: o mesmo recorte da listagem. O detalhe de processo
                 # sigiloso responde 404 para não revelar que ele existe; a
                 # busca listava o número dele a qualquer um com `processo`.
-                *([Processo.nivel_sigilo.in_(niveis)] if niveis is not None else []),
+                *([filtro_visivel(niveis)] if niveis is not None else []),
             )
             .order_by(Processo.data_hora_abertura.desc())
             .limit(8)

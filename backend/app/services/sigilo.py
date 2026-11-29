@@ -1,11 +1,14 @@
 """Sigilo gradual — classificação de acesso à informação (LAI, Lei 12.527/2011).
 
-Cinco níveis ordenados por sensibilidade crescente:
+Seis níveis ordenados por sensibilidade crescente:
   0. ostensivo     — público, sem restrição (espelhado em `processo.publico`).
   1. interno       — não-público; visível só a servidores. Sem prazo legal.
-  2. reservado     — sigilo legal, prazo máximo 5 anos.
-  3. secreto       — sigilo legal, prazo máximo 15 anos.
-  4. ultrassecreto — sigilo legal, prazo máximo 25 anos.
+  2. restrito      — dado pessoal (LAI art. 31). Visível só a quem tem vínculo
+                     com o processo (ver abaixo). Sem TCI e sem prazo; guarda a
+                     hipótese legal em `sigilo_fundamento_legal`. (SI-64)
+  3. reservado     — sigilo legal, prazo máximo 5 anos.
+  4. secreto       — sigilo legal, prazo máximo 15 anos.
+  5. ultrassecreto — sigilo legal, prazo máximo 25 anos.
 
 `interno` não consta da LAI (que tem só ostensivo + 3 graus de sigilo); foi
 adicionado pra cobrir documentos administrativos não-públicos que não exigem
@@ -16,22 +19,38 @@ fundamento legal + autoridade classificadora + prazo de desclassificação
 Controle de acesso: o usuário tem credencial `nivel_acesso_sigilo`. Pode
 acessar processo cujo nível seja <= sua credencial (need-to-know por grau).
 Super-usuário ignora a checagem.
+
+**Restrito é a exceção à escada (SI-64, decisão de 2026-11-29).** Além de quem
+tem credencial `restrito` ou acima, o processo restrito é visto por quem tem
+VÍNCULO com ele: quem o abriu, o responsável, e as lotações (principal e
+secundárias) do usuário que forem a unidade dona, a unidade onde ele está ou
+uma unidade para onde ele foi enviado (recebido, ou ainda a receber — senão o
+destino não conseguiria recebê-lo). É o "restrito" do SEI: segue as unidades
+por onde o processo passa. A regra mora em DOIS lugares que não podem
+divergir: `filtro_visivel` (SQL, listagens) e `assert_acesso_processo` (um id).
+
+O rank de `restrito` fica entre `interno` e `reservado`. Inserir no meio é
+seguro porque nada persiste o rank: banco e credencial guardam a string, e a
+comparação é sempre relativa (quem tinha `reservado` continua alcançando tudo
+que alcançava, e agora também o restrito).
 """
 from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import tenant_filter
-from ..models import Processo
+from ..models import Encaminhamento, Processo
 
-# Ordem == rank (índice). NÃO reordenar nem inserir no meio — o rank é a base
-# da comparação de acesso e a string é persistida no banco.
+# Ordem == rank (índice). NÃO reordenar — o rank é a base da comparação de
+# acesso. (Inserir no meio é seguro só se o novo nível for, de fato, mais
+# sensível que os de baixo e menos que os de cima: ver o docstring.)
 NIVEIS: tuple[str, ...] = (
     "ostensivo",
     "interno",
+    "restrito",
     "reservado",
     "secreto",
     "ultrassecreto",
@@ -42,12 +61,13 @@ NIVEL_RANK: dict[str, int] = {n: i for i, n in enumerate(NIVEIS)}
 NIVEL_LABEL: dict[str, str] = {
     "ostensivo": "Ostensivo",
     "interno": "Interno",
+    "restrito": "Restrito",
     "reservado": "Reservado",
     "secreto": "Secreto",
     "ultrassecreto": "Ultrassecreto",
 }
 
-# Graus de sigilo legal (LAI art. 24) que exigem TCI. ostensivo/interno não.
+# Graus de sigilo legal (LAI art. 24) que exigem TCI. ostensivo/interno/restrito não.
 GRAUS_SIGILO_LEGAL: frozenset[str] = frozenset(
     {"reservado", "secreto", "ultrassecreto"}
 )
@@ -56,6 +76,7 @@ GRAUS_SIGILO_LEGAL: frozenset[str] = frozenset(
 PRAZO_MAX_ANOS: dict[str, int | None] = {
     "ostensivo": None,
     "interno": None,
+    "restrito": None,
     "reservado": 5,
     "secreto": 15,
     "ultrassecreto": 25,
@@ -63,6 +84,61 @@ PRAZO_MAX_ANOS: dict[str, int | None] = {
 
 NIVEL_DEFAULT = "ostensivo"
 CREDENCIAL_DEFAULT = "interno"
+NIVEL_RESTRITO = "restrito"
+
+# Níveis que a ABERTURA aceita. Sigilo legal (reservado+) só em "Classificar
+# sigilo", com TCI (SI-64, decisão 5).
+NIVEIS_ABERTURA: tuple[str, ...] = ("ostensivo", "interno", "restrito")
+
+# Níveis que podem ser o MÍNIMO de um tipo/assunto (SI-64). Ostensivo é a
+# ausência de mínimo (NULL); reservado+ não, porque a abertura não os aceita.
+NIVEIS_MINIMO: tuple[str, ...] = ("interno", "restrito")
+
+# Hipótese legal quando ninguém escreveu outra: o restrito é, por definição,
+# informação pessoal.
+HIPOTESE_LEGAL_PADRAO = "Informação pessoal (Lei nº 12.527/2011, art. 31)"
+
+# A partir deste nível, abrir o processo ou baixar um anexo dele fica
+# registrado na auditoria (SI-64, decisão 6).
+RANK_REGISTRA_ACESSO = 2  # == NIVEL_RANK["restrito"]
+
+
+class AlcanceSigilo(list):
+    """Os níveis que um usuário alcança MAIS o que ele precisa para alcançar o
+    restrito por vínculo (id e lotações).
+
+    É uma `list[str]` de propósito: os ~25 consumidores que recebem
+    `niveis_permitidos: list[str] | None` continuam recebendo uma lista, e só o
+    ponto que monta o SQL (`filtro_visivel`) olha os campos a mais. Uma lista
+    simples (sem vínculo) também é aceita em todo lugar e simplesmente não vê o
+    restrito alheio — falha fechada.
+
+    Não atravessa o Celery sozinha (o JSON perde os atributos): use
+    `para_task()` / `de_task()`.
+    """
+
+    def __init__(self, niveis, *, id_usuario: int | None, ids_unidade: list[int]):
+        super().__init__(niveis)
+        self.id_usuario = id_usuario
+        self.ids_unidade = list(ids_unidade)
+
+    def para_task(self) -> dict:
+        return {
+            "niveis": list(self),
+            "id_usuario": self.id_usuario,
+            "ids_unidade": self.ids_unidade,
+        }
+
+    @classmethod
+    def de_task(cls, valor):
+        """Inverso de `para_task`. Lista simples ou None passam como vieram."""
+        if isinstance(valor, dict):
+            return cls(
+                valor.get("niveis") or [],
+                id_usuario=valor.get("id_usuario"),
+                ids_unidade=valor.get("ids_unidade") or [],
+            )
+        return valor
 
 
 class SigiloError(Exception):
@@ -100,6 +176,145 @@ def pode_acessar(
     return proc_rank <= cred_rank
 
 
+def pode_classificar_em(credencial: str, nivel: str, *, is_super: bool = False) -> bool:
+    """Quem pode pôr um processo NESTE nível. Restrito é a exceção: qualquer
+    servidor (credencial interno ou acima) pode restringir — restringir só
+    fecha o acesso, e quem restringe é justamente quem tem vínculo."""
+    if is_super:
+        return True
+    if nivel == NIVEL_RESTRITO:
+        return NIVEL_RANK.get(credencial, NIVEL_RANK[CREDENCIAL_DEFAULT]) >= NIVEL_RANK["interno"]
+    return pode_acessar(credencial, nivel)
+
+
+async def ids_lotacao(db: AsyncSession, *, tenant_id: int, id_usuario: int) -> list[int]:
+    """Lotação principal + secundárias (as mesmas de `permissoes.listar_lotacoes`,
+    sem o nome). TODAS contam para o vínculo, não só a lotação ativa: trocar de
+    setor no seletor não pode esconder o processo que a pessoa recebeu no outro."""
+    from ..models import Usuario, UsuarioUnidadeTrabalho
+
+    principal = (
+        await db.execute(
+            select(Usuario.id_unidade_trabalho).where(Usuario.id == id_usuario)
+        )
+    ).scalar_one_or_none()
+    secundarias = (
+        await db.execute(
+            select(UsuarioUnidadeTrabalho.id_unidade_trabalho).where(
+                UsuarioUnidadeTrabalho.id_usuario == id_usuario,
+                UsuarioUnidadeTrabalho.tenant_id == tenant_id,
+                UsuarioUnidadeTrabalho.excluido.is_(False),
+            )
+        )
+    ).scalars().all()
+    ids = {u for u in [principal, *secundarias] if u is not None}
+    return sorted(ids)
+
+
+def vinculo_sql(*, id_usuario: int | None, ids_unidade: list[int]):
+    """Predicado SQL "o usuário tem vínculo com o processo" (ver o docstring do
+    módulo). Correlacionado com `Processo`. Sem id e sem lotação = falso."""
+    partes = []
+    if id_usuario is not None:
+        partes.append(Processo.id_usuario == id_usuario)
+        partes.append(Processo.id_usuario_responsavel == id_usuario)
+    if ids_unidade:
+        partes.append(Processo.id_unidade_proprietaria.in_(ids_unidade))
+        partes.append(Processo.id_local_atual.in_(ids_unidade))
+        partes.append(
+            exists().where(
+                Encaminhamento.id_processo == Processo.id,
+                Encaminhamento.tenant_id == Processo.tenant_id,
+                Encaminhamento.id_unidade_destino.in_(ids_unidade),
+                Encaminhamento.excluido.is_(False),
+                # Recebido conta; a caminho também (o destino precisa ver para
+                # receber). Cancelado/recusado sem ter sido recebido não conta.
+                or_(Encaminhamento.recebido.is_(True), Encaminhamento.cancelado.is_(False)),
+            )
+        )
+    return or_(*partes) if partes else false()
+
+
+def filtro_visivel(niveis: list[str]):
+    """O ÚNICO predicado SQL de sigilo para listagens. Substitui o antigo
+    `Processo.nivel_sigilo.in_(niveis)`, que não sabe do restrito por vínculo
+    (`tests/test_guarda_sigilo_restrito.py` reprova quem voltar a usá-lo).
+
+    `niveis` é a lista de `niveis_acesso_usuario` (um `AlcanceSigilo`). Lista
+    simples funciona, só não enxerga restrito alheio. Para super-usuário o
+    caller não filtra (recebe None), como antes.
+    """
+    por_grau = Processo.nivel_sigilo.in_(list(niveis))
+    if NIVEL_RESTRITO in niveis or not isinstance(niveis, AlcanceSigilo):
+        return por_grau
+    return or_(
+        por_grau,
+        and_(
+            Processo.nivel_sigilo == NIVEL_RESTRITO,
+            vinculo_sql(id_usuario=niveis.id_usuario, ids_unidade=niveis.ids_unidade),
+        ),
+    )
+
+
+async def tem_vinculo(
+    db: AsyncSession, *, tenant_id: int, processo_id: int, id_usuario: int
+) -> bool:
+    """Versão de um id só de `vinculo_sql` (mesmo predicado, não uma cópia)."""
+    lotacoes = await ids_lotacao(db, tenant_id=tenant_id, id_usuario=id_usuario)
+    achou = (
+        await db.execute(
+            select(Processo.id).where(
+                Processo.id == processo_id,
+                Processo.tenant_id == tenant_id,
+                vinculo_sql(id_usuario=id_usuario, ids_unidade=lotacoes),
+            )
+        )
+    ).first()
+    return achou is not None
+
+
+async def registrar_acesso(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    id_usuario: int,
+    processo_id: int,
+    acao: str,
+    nivel_sigilo: str | None = None,
+    payload: dict | None = None,
+) -> bool:
+    """Grava na auditoria que o usuário VIU conteúdo de um processo restrito ou
+    acima (SI-64, decisão 6) e comita. Abaixo disso não grava nada (devolve
+    False): registrar todo acesso a processo ostensivo só faria barulho.
+
+    Chamar DEPOIS de autorizar — o que se registra é o acesso concedido.
+    `nivel_sigilo` evita uma consulta quando o caller já o tem.
+    """
+    if nivel_sigilo is None:
+        nivel_sigilo = (
+            await db.execute(
+                select(Processo.nivel_sigilo).where(
+                    Processo.id == processo_id, Processo.tenant_id == tenant_id
+                )
+            )
+        ).scalar_one_or_none()
+    if nivel_sigilo is None or NIVEL_RANK.get(nivel_sigilo, 0) < RANK_REGISTRA_ACESSO:
+        return False
+    from .audit import log as audit_log  # lazy: evita ciclo de import
+
+    await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=id_usuario,
+        acao=acao,
+        entidade="processo",
+        id_entidade=processo_id,
+        payload={"nivel_sigilo": nivel_sigilo, **(payload or {})},
+    )
+    await db.commit()
+    return True
+
+
 async def assert_acesso_processo(
     db: AsyncSession,
     *,
@@ -119,7 +334,8 @@ async def assert_acesso_processo(
        processo (anexo, assinatura, marcador, IA, lote): uma regra por rota
        esqueceria uma, como o download de anexo esqueceu o sigilo.
     2. **Sigilo:** super-usuário passa; senão a credencial do usuário precisa
-       alcançar o nível do processo.
+       alcançar o nível do processo — ou, se ele for restrito, o usuário
+       precisa ter vínculo com ele (SI-64).
     """
     if processo_id is None:
         return
@@ -142,8 +358,13 @@ async def assert_acesso_processo(
     if perms.is_super_usuario:
         return
     credencial = getattr(usuario, "nivel_acesso_sigilo", CREDENCIAL_DEFAULT)
-    if row.nivel_sigilo not in niveis_permitidos(credencial):
-        raise SigiloAcessoError("Processo não encontrado")
+    if row.nivel_sigilo in niveis_permitidos(credencial):
+        return
+    if row.nivel_sigilo == NIVEL_RESTRITO and await tem_vinculo(
+        db, tenant_id=tenant_id, processo_id=processo_id, id_usuario=usuario.id
+    ):
+        return
+    raise SigiloAcessoError("Processo não encontrado")
 
 
 async def niveis_acesso_usuario(
@@ -167,8 +388,10 @@ async def niveis_acesso_usuario(
     perms = await load_permissions(db, usuario.id, tenant_id=tenant_id)
     if perms.is_super_usuario:
         return None
-    return niveis_permitidos(
-        getattr(usuario, "nivel_acesso_sigilo", CREDENCIAL_DEFAULT)
+    return AlcanceSigilo(
+        niveis_permitidos(getattr(usuario, "nivel_acesso_sigilo", CREDENCIAL_DEFAULT)),
+        id_usuario=usuario.id,
+        ids_unidade=await ids_lotacao(db, tenant_id=tenant_id, id_usuario=usuario.id),
     )
 
 
@@ -176,8 +399,9 @@ def resolver_nivel_criacao(nivel_sigilo: str, publico: bool) -> str:
     """Resolve o nível na ABERTURA a partir das duas entradas possíveis.
 
     `nivel_sigilo` tem precedência quando != 'ostensivo' (cliente novo);
-    senão deriva do booleano legado `publico`. Só ostensivo/interno são
-    aceitos na abertura — sigilo legal exige TCI (endpoint de classificação).
+    senão deriva do booleano legado `publico`. Só ostensivo/interno/restrito
+    são aceitos na abertura — sigilo legal exige TCI (endpoint de
+    classificação). O mínimo do assunto é conferido por `aplicar_minimo`.
     """
     nivel = nivel_sigilo if nivel_sigilo != NIVEL_DEFAULT else (
         "ostensivo" if publico else "interno"
@@ -186,10 +410,62 @@ def resolver_nivel_criacao(nivel_sigilo: str, publico: bool) -> str:
         raise SigiloError(f"Nível de sigilo inválido: {nivel!r}")
     if exige_tci(nivel):
         raise SigiloError(
-            "Na abertura use 'ostensivo' ou 'interno'. "
+            "Na abertura use público, interno ou restrito. "
             "Sigilo legal (reservado/secreto/ultrassecreto) exige classificação com TCI."
         )
     return nivel
+
+
+async def nivel_minimo_do_assunto(
+    db: AsyncSession, *, tenant_id: int, id_assunto: int
+) -> str | None:
+    """O mínimo de sigilo que vale para o assunto: o do próprio assunto; se
+    ele não tiver, o do tipo de processo (SI-64, decisão 3). None = sem mínimo."""
+    from ..models import Assunto, TipoProcesso
+
+    row = (
+        await db.execute(
+            select(Assunto.nivel_sigilo_minimo, TipoProcesso.nivel_sigilo_minimo)
+            .select_from(Assunto)
+            .join(TipoProcesso, TipoProcesso.id == Assunto.id_tipo_processo, isouter=True)
+            .where(Assunto.id == id_assunto, Assunto.tenant_id == tenant_id)
+        )
+    ).first()
+    if row is None:
+        return None
+    return row[0] or row[1]
+
+
+async def aplicar_minimo(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    id_assunto: int,
+    nivel: str,
+    elevar: bool = False,
+) -> str:
+    """Confere o nível pedido contra o mínimo do assunto (SI-64, decisão 4).
+
+    Abaixo do mínimo: `SigiloError` (o servidor escolheu errado e a tela já
+    mostrava o mínimo), ou, com `elevar=True`, sobe até o mínimo — é o caso do
+    portal do cidadão, que não escolhe nível nenhum. Acima: vale o pedido.
+    """
+    minimo = await nivel_minimo_do_assunto(db, tenant_id=tenant_id, id_assunto=id_assunto)
+    if minimo is None or NIVEL_RANK[nivel] >= NIVEL_RANK[minimo]:
+        return nivel
+    if elevar:
+        return minimo
+    raise SigiloError(
+        f"Este assunto exige no mínimo o nível {NIVEL_LABEL[minimo]}."
+    )
+
+
+def hipotese_legal_para(nivel: str, hipotese: str | None) -> str | None:
+    """Hipótese legal gravada em `sigilo_fundamento_legal`: só para restrito
+    (os graus legais usam o TCI; ostensivo/interno não têm)."""
+    if nivel != NIVEL_RESTRITO:
+        return None
+    return (hipotese or "").strip() or HIPOTESE_LEGAL_PADRAO
 
 
 def _add_anos(d: date, anos: int) -> date:
@@ -226,7 +502,7 @@ async def classificar_processo(
     """
     if not is_nivel_valido(nivel):
         raise SigiloError(f"Nível de sigilo inválido: {nivel!r}")
-    if not pode_acessar(credencial_usuario, nivel, is_super=is_super):
+    if not pode_classificar_em(credencial_usuario, nivel, is_super=is_super):
         raise SigiloError(
             "Sem credencial para classificar nesse nível de sigilo."
         )
@@ -245,9 +521,17 @@ async def classificar_processo(
     ).scalar_one_or_none()
     if processo is None:
         raise SigiloError("Processo não encontrado.")
-    # Não se reclassifica o que não se pode sequer ver.
-    if not pode_acessar(credencial_usuario, processo.nivel_sigilo, is_super=is_super):
+    # Não se reclassifica o que não se pode sequer ver. Restrito se vê também
+    # por vínculo (SI-64).
+    if not pode_acessar(credencial_usuario, processo.nivel_sigilo, is_super=is_super) and not (
+        processo.nivel_sigilo == NIVEL_RESTRITO
+        and await tem_vinculo(
+            db, tenant_id=tenant_id, processo_id=processo.id, id_usuario=usuario_id
+        )
+    ):
         raise SigiloError("Sem credencial para acessar o sigilo atual do processo.")
+    # O mínimo do assunto vale também depois da abertura (SI-64, decisão 4).
+    await aplicar_minimo(db, tenant_id=tenant_id, id_assunto=processo.id_assunto, nivel=nivel)
 
     nivel_anterior = processo.nivel_sigilo
     now = datetime.now()
@@ -273,8 +557,9 @@ async def classificar_processo(
         processo.sigilo_data_desclassificacao = _add_anos(now.date(), prazo_anos)
         processo.sigilo_classificado_por = usuario_id
     else:
-        # ostensivo / interno — sem TCI. Limpa metadados de classificação.
-        processo.sigilo_fundamento_legal = None
+        # ostensivo / interno / restrito — sem TCI. Limpa metadados de
+        # classificação; restrito guarda só a hipótese legal (SI-64).
+        processo.sigilo_fundamento_legal = hipotese_legal_para(nivel, fundamento_legal)
         processo.sigilo_autoridade = None
         processo.sigilo_prazo_anos = None
         processo.sigilo_data_desclassificacao = None

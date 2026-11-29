@@ -15,20 +15,16 @@ import { useToast } from "@/components/ui/toast";
 import {
   api,
   GRAUS_SIGILO_LEGAL,
+  HIPOTESE_LEGAL_PADRAO,
   NIVEL_PRAZO_MAX,
+  NIVEL_SIGILO_ORDEM,
   NIVEL_SIGILO_LABEL,
   type ClassificarSigiloInput,
   type NivelSigilo,
   type ProcessoDetail,
 } from "@/lib/api";
 
-const NIVEIS: NivelSigilo[] = [
-  "ostensivo",
-  "interno",
-  "reservado",
-  "secreto",
-  "ultrassecreto",
-];
+const NIVEIS: NivelSigilo[] = NIVEL_SIGILO_ORDEM;
 
 export function ClassificarSigiloDialog({
   processo,
@@ -61,7 +57,10 @@ export function ClassificarSigiloDialog({
   const mut = useMutation({
     mutationFn: () => {
       const payload: ClassificarSigiloInput = { nivel };
-      if (exigeTci) {
+      if (nivel === "restrito") {
+        // SI-64 — hipótese legal do restrito; vazio = a padrão (LAI art. 31).
+        payload.fundamento_legal = fundamento.trim() || null;
+      } else if (exigeTci) {
         payload.fundamento_legal = fundamento.trim();
         payload.autoridade = autoridade.trim();
         payload.prazo_anos = prazo ? Number(prazo) : null;
@@ -129,7 +128,7 @@ export function ClassificarSigiloDialog({
           <FormField
             label="Nível"
             required
-            hint="Reservado, Secreto e Ultrassecreto são graus da LAI (Lei 12.527/2011): pedem fundamento, autoridade e prazo."
+            hint="Restrito é dado pessoal: só veem quem tem vínculo com o processo. Reservado, Secreto e Ultrassecreto são graus da LAI (Lei 12.527/2011): pedem fundamento, autoridade e prazo."
           >
             <Select
               id="nivel-sigilo"
@@ -146,6 +145,21 @@ export function ClassificarSigiloDialog({
               ))}
             </Select>
           </FormField>
+
+          {nivel === "restrito" && (
+            <FormField
+              label="Hipótese legal"
+              opcional
+              hint="Só veem o processo quem o abriu, o responsável, a unidade dona e as unidades para onde ele for enviado. Cada acesso fica registrado."
+            >
+              <Input
+                id="hipotese-legal"
+                value={fundamento}
+                onChange={(e) => setFundamento(e.target.value)}
+                placeholder={HIPOTESE_LEGAL_PADRAO}
+              />
+            </FormField>
+          )}
 
           {exigeTci && (
             <>

@@ -238,6 +238,8 @@ export interface TipoProcesso {
   id: number;
   tipo_processo: string;
   exige_processo_pai: boolean;
+  /** SI-64 — sigilo mínimo de quem abre por este tipo. null = sem mínimo. */
+  nivel_sigilo_minimo?: NivelSigiloMinimo | null;
   ativo: boolean;
 }
 export interface Assunto {
@@ -245,6 +247,8 @@ export interface Assunto {
   assunto: string;
   id_tipo_processo: number;
   exige_processo_pai: boolean;
+  /** SI-64 — sigilo mínimo do assunto; null = vale o do tipo. */
+  nivel_sigilo_minimo?: NivelSigiloMinimo | null;
   ativo: boolean;
   /** E2 (benchmark SUiTE) — hierarquia local por tenant. Raiz = 1; sempre
    * calculada pelo backend a partir do pai, nunca enviada em create/update. */
@@ -294,7 +298,7 @@ export interface ProcessoListItem {
   arquivado: boolean;
   ativo: boolean;
   publico: boolean;
-  /** Sigilo gradual (LAI): ostensivo|interno|reservado|secreto|ultrassecreto */
+  /** Sigilo gradual (LAI): ostensivo|interno|restrito|reservado|secreto|ultrassecreto */
   nivel_sigilo: NivelSigilo;
   externo: boolean;
   canal_entrada?: string | null;
@@ -339,6 +343,7 @@ export interface MarcadorInput {
 export type NivelSigilo =
   | "ostensivo"
   | "interno"
+  | "restrito"
   | "reservado"
   | "secreto"
   | "ultrassecreto";
@@ -346,10 +351,40 @@ export type NivelSigilo =
 export const NIVEL_SIGILO_LABEL: Record<NivelSigilo, string> = {
   ostensivo: "Ostensivo",
   interno: "Interno",
+  restrito: "Restrito",
   reservado: "Reservado",
   secreto: "Secreto",
   ultrassecreto: "Ultrassecreto",
 };
+
+/** SI-64 — níveis aceitos na abertura (reservado+ só em "Classificar sigilo"). */
+export const NIVEIS_ABERTURA: NivelSigilo[] = ["ostensivo", "interno", "restrito"];
+
+/** SI-64 — espelha `sigilo.HIPOTESE_LEGAL_PADRAO`: vale quando ninguém escreve outra. */
+export const HIPOTESE_LEGAL_PADRAO = "Informação pessoal (Lei nº 12.527/2011, art. 31)";
+
+/** SI-64 — mínimo de sigilo configurável no tipo/assunto. */
+export type NivelSigiloMinimo = "interno" | "restrito";
+
+/** Ordem da escada (rank). Restrito fica entre interno e reservado. */
+export const NIVEL_SIGILO_ORDEM: NivelSigilo[] = [
+  "ostensivo",
+  "interno",
+  "restrito",
+  "reservado",
+  "secreto",
+  "ultrassecreto",
+];
+
+/** SI-64 — o mínimo que vale para o assunto: o dele; se não tiver, o do tipo. */
+export function nivelMinimoDoAssunto(
+  assunto: Pick<Assunto, "nivel_sigilo_minimo" | "id_tipo_processo"> | undefined,
+  tipos: Pick<TipoProcesso, "id" | "nivel_sigilo_minimo">[] | undefined,
+): NivelSigiloMinimo | null {
+  if (!assunto) return null;
+  if (assunto.nivel_sigilo_minimo) return assunto.nivel_sigilo_minimo;
+  return tipos?.find((t) => t.id === assunto.id_tipo_processo)?.nivel_sigilo_minimo ?? null;
+}
 
 /** Graus de sigilo legal (LAI) que exigem TCI: fundamento + autoridade + prazo. */
 export const GRAUS_SIGILO_LEGAL: NivelSigilo[] = [
@@ -750,8 +785,10 @@ export interface ProcessoCreateInput {
   corpo?: string | null;
   numero_origem?: string | null;
   publico?: boolean;
-  /** ostensivo|interno na abertura; sigilo legal exige classificação posterior */
+  /** ostensivo|interno|restrito na abertura; sigilo legal exige classificação posterior */
   nivel_sigilo?: NivelSigilo;
+  /** SI-64 — hipótese legal do restrito; vazio = a padrão (LAI art. 31). */
+  hipotese_legal?: string | null;
   externo?: boolean;
   virtual?: boolean;
   /** "balcao"/"portal" vêm dos fluxos dedicados; aqui só interno|email */
@@ -6376,6 +6413,8 @@ export interface ProtocoloBalcaoPayload {
   observacao?: string | null;
   numero_origem?: string | null;
   publico?: boolean;
+  /** SI-64 — ostensivo|interno|restrito (o mínimo do assunto é conferido no backend). */
+  nivel_sigilo?: "ostensivo" | "interno" | "restrito";
   data_recepcao?: string | null;
   id_ccd_classe?: number | null;
 }

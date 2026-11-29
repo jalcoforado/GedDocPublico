@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 const NIVEIS_SIGILO: NivelSigilo[] = [
   "ostensivo",
   "interno",
+  "restrito",
   "reservado",
   "secreto",
   "ultrassecreto",

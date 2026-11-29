@@ -36,6 +36,9 @@ def run(
     tenant_slug: str,
     niveis_permitidos: Any = _SEM_NIVEIS,
 ) -> str | None:
+    from ..services.sigilo import AlcanceSigilo
+
+    niveis_permitidos = AlcanceSigilo.de_task(niveis_permitidos)
     if niveis_permitidos is _SEM_NIVEIS:
         niveis_permitidos = _NIVEIS_NA_FALTA
     return asyncio.run(
