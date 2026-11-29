@@ -58,7 +58,7 @@ from ..schemas.processo import (
     ProcessoListItem,
 )
 from . import cota_anexacao
-from .sigilo import filtro_visivel
+from .sigilo import corresponsavel_ativo_sql, filtro_visivel
 from .permanencia import No as NoDaLinha
 from .permanencia import calcular as calcular_permanencia
 from .prazos import calcular_prazo, inicio_do_prazo, prazo_da_caixa
@@ -570,8 +570,14 @@ async def list_processos(
         # lista cheia sob um rótulo que promete o contrário. Lista vazia é
         # errada de um jeito que a pessoa percebe na hora.
         if escopo is EscopoProcesso.meus:
+            # SI-76 — "meus" = sou o responsável OU um corresponsável ativo.
             base = (
-                base.where(Processo.id_usuario_responsavel == id_usuario_contexto)
+                base.where(
+                    or_(
+                        Processo.id_usuario_responsavel == id_usuario_contexto,
+                        corresponsavel_ativo_sql(id_usuario_contexto),
+                    )
+                )
                 if id_usuario_contexto is not None
                 else base.where(false())
             )

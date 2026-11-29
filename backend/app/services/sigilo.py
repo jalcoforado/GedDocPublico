@@ -22,7 +22,7 @@ Super-usuário ignora a checagem.
 
 **Restrito é a exceção à escada (SI-64, decisão de 2026-11-29).** Além de quem
 tem credencial `restrito` ou acima, o processo restrito é visto por quem tem
-VÍNCULO com ele: quem o abriu, o responsável, e as lotações (principal e
+VÍNCULO com ele: quem o abriu, o responsável, os corresponsáveis (SI-76), e as lotações (principal e
 secundárias) do usuário que forem a unidade dona, a unidade onde ele está ou
 uma unidade para onde ele foi enviado (recebido, ou ainda a receber — senão o
 destino não conseguiria recebê-lo). É o "restrito" do SEI: segue as unidades
@@ -211,6 +211,20 @@ async def ids_lotacao(db: AsyncSession, *, tenant_id: int, id_usuario: int) -> l
     return sorted(ids)
 
 
+def corresponsavel_ativo_sql(id_usuario: int):
+    """Predicado "o usuário é corresponsável ATIVO do processo" (SI-76).
+    Correlacionado com `Processo`. Serve ao vínculo do restrito e ao "Meus"
+    (`services/processos.py`): uma regra só para os dois."""
+    from ..models import ProcessoCorresponsavel as PC
+
+    return exists().where(
+        PC.id_processo == Processo.id,
+        PC.tenant_id == Processo.tenant_id,
+        PC.id_usuario == id_usuario,
+        PC.removido_em.is_(None),
+    )
+
+
 def vinculo_sql(*, id_usuario: int | None, ids_unidade: list[int]):
     """Predicado SQL "o usuário tem vínculo com o processo" (ver o docstring do
     módulo). Correlacionado com `Processo`. Sem id e sem lotação = falso."""
@@ -218,6 +232,7 @@ def vinculo_sql(*, id_usuario: int | None, ids_unidade: list[int]):
     if id_usuario is not None:
         partes.append(Processo.id_usuario == id_usuario)
         partes.append(Processo.id_usuario_responsavel == id_usuario)
+        partes.append(corresponsavel_ativo_sql(id_usuario))
     if ids_unidade:
         partes.append(Processo.id_unidade_proprietaria.in_(ids_unidade))
         partes.append(Processo.id_local_atual.in_(ids_unidade))
