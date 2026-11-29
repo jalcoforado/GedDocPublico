@@ -78,6 +78,13 @@ _PARADO_DESDE = func.coalesce(
 # Prazo do encaminhamento VIGENTE: o mais recente que não foi cancelado, esteja
 # pendente (processo em trânsito) ou recebido (processo na mesa de quem o
 # recebeu). Encaminhamento cancelado não obriga ninguém.
+#
+# SI-63: o recebido ANTES do último desarquivamento também não. Desarquivar
+# reinicia o prazo (decisão do PO, SI-60); o prazo daquele envio já tinha sido
+# cumprido ou estourado antes do arquivamento, e sem este corte o processo
+# reaberto aparecia "atrasado" na caixa no mesmo instante. Pendente não entra
+# no corte: processo em trânsito não se arquiva, então todo envio pendente é
+# posterior ao desarquivamento.
 _PRAZO_ENCAMINHAMENTO = (
     select(Encaminhamento.data_prazo)
     .where(
@@ -85,6 +92,11 @@ _PRAZO_ENCAMINHAMENTO = (
         Encaminhamento.tenant_id == Processo.tenant_id,
         Encaminhamento.excluido.is_(False),
         Encaminhamento.cancelado.is_(False),
+        or_(
+            Processo.data_reinicio_prazo.is_(None),
+            Encaminhamento.data_hora_recebimento.is_(None),
+            Encaminhamento.data_hora_recebimento > Processo.data_reinicio_prazo,
+        ),
     )
     .order_by(Encaminhamento.id.desc())
     .limit(1)

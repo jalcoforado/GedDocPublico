@@ -1,7 +1,7 @@
 # Relatórios do Protocolo
 
 > **Status:** vivo · **Autoridade sobre:** o que cada número de `/m/protocolo/relatorios` mede, quem vê, e as limitações conhecidas.
-> **Última verificação:** 2026-11-22 (SI-49: relatório salvo abre no resultado).
+> **Última verificação:** 2026-11-29 (SI-63: indicadores depois de desarquivar, cancelar recebimento e despachar).
 > Índice: [docs/INDEX.md](INDEX.md) · precedência: código > `CLAUDE.md` > este doc.
 
 Fonte de verdade executável: `backend/app/services/relatorios_comum.py` (as
@@ -41,7 +41,8 @@ e mostra "parado há N dias".
 principal** (decisão de 2026-11-14). O **prazo do serviço** (a promessa ao
 cidadão; o mesmo dos Relatórios) é a barra principal. O **prazo do envio** (o
 da caixa: o do encaminhamento vigente, ou o do serviço quando o envio não fixou
-um — o que pinta a linha na caixa) vem embaixo, menor, só em "Minha unidade",
+um — o que pinta a linha na caixa; envio recebido antes do último
+desarquivamento não é vigente, SI-63) vem embaixo, menor, só em "Minha unidade",
 porque é da mesa da unidade ativa, agora. Por isso os dois "vencidos" podem
 diferir. Por que o do serviço é o principal: vale igual para todos (o do envio
 depende de alguém preencher), fecha a conta com a lista do relatório, e mede o
@@ -128,7 +129,8 @@ entram: processo antigo pode ser de um serviço que saiu do catálogo.
   processos, abertos inclusive.) Por isso as contas da página fecham: arquivados
   de Prazos = Saída; em aberto de Prazos = Andamento; sem período, Entrada =
   Andamento + Saída — `test_as_contas_da_pagina_fecham` confere todas.
-- **Situação:** *arquivado* = tem movimentação de arquivamento; *em trânsito* =
+- **Situação:** *arquivado* = tem arquivamento **em vigor** (o desfeito por
+  desarquivamento, SI-60, não conta); *em trânsito* =
   envio ainda não recebido nem desfeito; *em andamento* = o resto. São as
   mesmas condições das caixas de trabalho. O campo `processo.ativo` **não é
   usado**: nenhuma parte do sistema o escreve.
@@ -148,13 +150,25 @@ entram: processo antigo pode ser de um serviço que saiu do catálogo.
   recebimento. Envio pendente ou recusado não é entrada.
 - **Atraso:** a estadia na unidade terminou (ou segue) depois do **fim do dia**
   do prazo do envio que trouxe o processo — a definição das caixas de trabalho.
-- **Prazo do serviço:** abertura + N dias **corridos** (o N é congelado na
-  abertura). Arquivado até o prazo = no prazo. Em aberto: *vencido* se já
+  Desarquivar abre uma estadia nova na mesma unidade, **sem** o prazo daquele
+  envio; a estadia anterior termina no arquivamento (SI-63).
+- **Prazo do serviço:** abertura — ou o último desarquivamento, que reinicia a
+  contagem (SI-60) — + N dias **corridos** (o N é congelado na abertura). Arquivado até o prazo = no prazo. Em aberto: *vencido* se já
   passou; *vencendo* se faltam 20% do prazo ou menos (mínimo 1 dia). Processo
   sem prazo de serviço (legado, ou serviço sem prazo) **fica fora da conta** e a
   página diz quantos são. A regra é a de `prazos.calcular_prazo` (a do detalhe
   do processo); a versão em SQL, que permite listar e contar, é comparada a ela
   por teste.
+- **Processo desarquivado** (SI-60; revisado no SI-63, 2026-11-29): vale o
+  **último** arquivamento em vigor. Ao desarquivar, o processo sai de
+  "arquivados" e do tempo médio até arquivar — **inclusive nos períodos
+  passados**: um relatório de outubro gerado de novo depois de o processo ser
+  desarquivado em novembro dá um arquivado a menos (decisão do usuário: o
+  número reflete o arquivamento que vale hoje, igual à caixa). O **tempo médio
+  até arquivar** conta da **abertura**, não do desarquivamento: mede a vida
+  inteira do processo, inclusive o tempo em que ficou arquivado. Só o prazo
+  conta do desarquivamento. Desarquivar e cancelar recebimento são
+  movimentações e tiram o processo de Parados; nenhum número conta despachos.
 - **Assinatura concluída:** realizada **e** com data de fim. Realizada sem data
   de fim conta como pendente.
 - **Sigiloso** (lista de processos): qualquer nível acima de ostensivo — sempre
@@ -263,6 +277,11 @@ consulta), `relatorios_salvos.py` (os salvos), `schemas/relatorio_montado.py`
 - **Dashboard executivo** (`/dashboard`) saiu do menu em 2026-08-07 e só abre
   pela URL, para quem tem a transação `dashboard`. O Ctrl+K "dashboard" leva ao
   Início, não a ele. O quadro "Ativos agora" dele ainda conta `processo.ativo`.
+- **Processo arquivado na tramitação** (achado no SI-63, não corrigido): a
+  última estadia do processo que continua arquivado fica **em aberto** — o
+  tempo nela segue crescendo e, se o envio tinha prazo, ela pode virar
+  "atrasada" depois do arquivamento. Só o desarquivado tem a estadia fechada
+  no arquivamento. Card separado.
 - **PDF da tramitação em segundo plano:** o botão "Gerar em background" saiu da
   tela em 2026-11-12. Gerava o mesmo PDF de 200 processos que o botão PDF,
   deixava o arquivo em Administração → Jobs (outro módulo) e o download
