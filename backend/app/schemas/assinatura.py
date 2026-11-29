@@ -118,6 +118,7 @@ class ValidacaoPublicaOut(BaseModel):
     integro: bool | None = None
     signatario: str | None = None
     processo_numero: str | None = None
+    # Hora de Brasília, sem fuso (SI-68) — a mesma do selo no PDF.
     assinado_em: datetime | None = None
     hash: str | None = None
     algoritmo: str | None = None

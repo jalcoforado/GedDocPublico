@@ -113,8 +113,58 @@ def test_selo_na_pagina_escolhida_sem_pagina_extra():
     assert "Maria Assinante" not in saida.pages[2].extract_text()
     texto = saida.pages[1].extract_text()
     assert "Secretária de Administração" in texto
-    assert "27/11/2026" in texto and "14:32" in texto
+    # 14:32 gravado (UTC) → 11:32 no selo (hora de Brasília).
+    assert "27/11/2026" in texto and "11:32" in texto and "(Brasília)" in texto
+    assert "14:32" not in texto
     assert "codigo-teste-123" in texto
+
+
+def test_selo_a_noite_nao_vira_o_dia():
+    """Data do selo = data oficial do documento (TCE). Assinar às 22h30 em
+    Brasília é 01h30 UTC do dia seguinte: o selo tem de dizer o dia certo."""
+    from dataclasses import replace
+
+    selo = replace(_selo(pagina=1), dt_assinatura=datetime(2026, 11, 28, 1, 30))  # UTC, como o banco guarda
+    texto = PdfReader(io.BytesIO(aplicar_selos_pdf_bytes(_pdf(1), [selo]))).pages[0].extract_text()
+    assert "27/11/2026" in texto and "22:30" in texto
+    assert "28/11/2026" not in texto
+
+
+def test_comprovantes_mostram_a_hora_de_brasilia():
+    """O comprovante interno converte o UTC gravado; o público recebe de
+    `validar_publico` já convertido e não pode converter de novo."""
+    from app.schemas.assinatura import EvidenciasOut, ValidacaoOut, ValidacaoPublicaOut
+    from app.services.pdf_comprovante_assinatura import (
+        gerar_comprovante_assinatura_pdf,
+        gerar_comprovante_publico_pdf,
+    )
+
+    ev = EvidenciasOut(
+        id_assinatura_anexo=1, id_anexo=2, id_processo=3,
+        numero_processo="P1/2026", anexo_descricao="Ofício",
+        nome_assinante="Maria", nivel="simples", status="assinada",
+        metodo_autenticacao="senha_bcrypt", documento_hash="a" * 64,
+        hash_algoritmo="sha256", documento_versao=1, ip_assinatura="203.0.113.7",
+        user_agent_assinatura="UA", dt_assinatura=datetime(2026, 11, 28, 1, 30),
+        id_audit_log=99, evidencias={},
+    )
+    val = ValidacaoOut(
+        id_assinatura_anexo=1, legado=False, integro=True, nivel="simples",
+        status="assinada", documento_hash="a" * 64, hash_atual="a" * 64,
+        dt_assinatura=datetime(2026, 11, 28, 1, 30), detalhe="Conteúdo íntegro.",
+    )
+    interno = PdfReader(io.BytesIO(gerar_comprovante_assinatura_pdf(ev, val))).pages[0].extract_text()
+    assert "27/11/2026 22:30" in interno and "28/11/2026 01:30" not in interno
+
+    pub = ValidacaoPublicaOut(
+        valido=True, integro=True, signatario="Maria", processo_numero="P1/2026",
+        assinado_em=datetime(2026, 11, 27, 22, 30), hash="a" * 64, algoritmo="sha256",
+        versao_documento=1, status="assinada",
+    )
+    publico = PdfReader(io.BytesIO(
+        gerar_comprovante_publico_pdf(pub, codigo="tok", url_validacao="https://x.test/validar/tok")
+    )).pages[0].extract_text()
+    assert "27/11/2026 22:30" in publico and "19:30" not in publico
 
 
 def test_selo_cai_no_ponto_da_tela_pagina_retrato():

@@ -25,6 +25,7 @@ from .pdf_selo_assinatura import SeloError, contar_paginas_pdf
 from .sigilo import assert_acesso_processo
 from .storage import obter_storage
 from .validacao_publica import status_validacao_publica
+from ..utils.relogio import agora_utc
 from ..models import (
     Anexo,
     AnexoProcesso,
@@ -204,8 +205,13 @@ def _registrar_assinatura_com_senha(
     validação pública.
 
     `posicao` (SI-68) é onde o selo aparece no PDF servido. O despacho não
-    passa posição e continua sem selo, como antes."""
-    now = datetime.now()
+    passa posição e continua sem selo, como antes.
+
+    `dt_assinatura` é gravada em UTC sem fuso (`agora_utc`), como o resto do
+    projeto: selo, /validar e comprovante convertem para Brasília na hora de
+    mostrar. Com `datetime.now()` a data oficial do documento dependeria do
+    fuso do servidor."""
+    now = agora_utc()
     aa.assinado = True
     aa.dt_assinatura = now
     aa.id_usuario = usuario_id

@@ -169,11 +169,19 @@ def _desenhar_selo(c: canvas.Canvas, x0: float, y0: float, selo: SeloAssinatura)
         y -= 8.5
         c.drawString(texto_x, y, _cabe(selo.cargo, "Helvetica", 6.5, largura_texto))
     if selo.dt_assinatura:
+        # A data do selo é a data oficial do documento (TCE): sai na hora de
+        # Brasília, não no UTC gravado — assinar às 22h não pode virar o dia.
+        from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+        quando = hora_local(selo.dt_assinatura)
         y -= 8.5
         c.drawString(
             texto_x,
             y,
-            f"em {selo.dt_assinatura.strftime('%d/%m/%Y')} às {selo.dt_assinatura.strftime('%H:%M')}",
+            _cabe(
+                f"em {quando.strftime('%d/%m/%Y')} às {quando.strftime('%H:%M')} (Brasília)",
+                "Helvetica", 6.5, largura_texto,
+            ),
         )
     if selo.codigo_validacao:
         y -= 8.5
