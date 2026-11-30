@@ -1414,8 +1414,17 @@ export function anexoInlineUrl(anexoId: number): string {
   return `${BROWSER_API_URL}/anexos/${anexoId}/download?inline=1`;
 }
 
-export function anexoCarimbadoUrl(anexoId: number, inline = true): string {
-  return `${BROWSER_API_URL}/anexos/${anexoId}/carimbado.pdf${inline ? "" : "?inline=false"}`;
+/** PDF carimbado do anexo. `processoId` diz qual número de processo vai no
+ *  carimbo — o mesmo anexo pode estar em mais de um processo (SI-70). */
+export function anexoCarimbadoUrl(
+  anexoId: number,
+  { processoId, inline = true }: { processoId?: number; inline?: boolean } = {},
+): string {
+  const params = new URLSearchParams();
+  if (processoId !== undefined) params.set("processo_id", String(processoId));
+  if (!inline) params.set("inline", "false");
+  const qs = params.toString();
+  return `${BROWSER_API_URL}/anexos/${anexoId}/carimbado.pdf${qs ? `?${qs}` : ""}`;
 }
 
 export function processoCapaUrl(processoId: number, inline = true): string {

@@ -41,6 +41,7 @@ async def gerar_processo_completo_pdf(detail: ProcessoDetail, *, tenant_slug: st
         try:
             carimbado_path = await carimbar_anexo_com_cache(
                 anexo_id=anexo.id,
+                processo_id=detail.id,
                 numero_processo=detail.numero_processo,
                 e_doc=anexo.e_doc or "",
                 tenant_slug=tenant_slug,

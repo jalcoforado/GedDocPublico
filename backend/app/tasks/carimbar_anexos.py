@@ -15,11 +15,10 @@ from sqlalchemy import and_, select
 from ..config import (
     get_settings,
     resolve_anexo_path,
-    tenant_carimbados_dir,
     tenant_jobs_dir,
 )
 from ..models import Anexo, AnexoProcesso, Job, Processo
-from ..services.pdf_carimbo import carimbar_pdf_bytes
+from ..services.pdf_carimbo import cache_path, carimbar_pdf_bytes
 from ._task_db import task_session_scope
 from .celery_app import celery_app
 
@@ -84,9 +83,9 @@ async def _run_async(
             nao_pdf = 0
             falhas: list[str] = []
 
-            carimbados_dir = tenant_carimbados_dir(tenant_slug)
             for anexo in rows:
-                cache = carimbados_dir / f"{anexo.id}.pdf"
+                # SI-70: mesma chave do download avulso (anexo + processo).
+                cache = cache_path(anexo.id, processo_id, tenant_slug)
                 if cache.exists():
                     cacheados += 1
                     continue

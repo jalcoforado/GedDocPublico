@@ -181,8 +181,11 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
                       onClick: () =>
                         setViewer({
                           title: `Carimbado — ${a.descricao ?? `Anexo #${a.id}`}`,
-                          src: anexoCarimbadoUrl(a.id),
-                          downloadUrl: anexoCarimbadoUrl(a.id, false),
+                          src: anexoCarimbadoUrl(a.id, { processoId: processo.id }),
+                          downloadUrl: anexoCarimbadoUrl(a.id, {
+                            processoId: processo.id,
+                            inline: false,
+                          }),
                         }),
                     },
                     {

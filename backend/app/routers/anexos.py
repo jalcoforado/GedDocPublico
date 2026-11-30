@@ -123,7 +123,7 @@ async def delete_endpoint(
         await delete_anexo(db, processo_id, anexo_id, tenant_id=tenant_id)
     except AnexoError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    invalidate_cache(anexo_id, tenant_slug=tenant_slug)
+    invalidate_cache(anexo_id, processo_id, tenant_slug)
 
 
 @router.get(
@@ -133,6 +133,14 @@ async def delete_endpoint(
 async def carimbado_endpoint(
     anexo_id: int,
     inline: bool = Query(True),
+    processo_id: int | None = Query(
+        None,
+        description=(
+            "Processo cujo número vai no carimbo (SI-70: o mesmo anexo pode "
+            "estar em mais de um processo). Sem ele, usa o primeiro processo "
+            "em que o anexo foi juntado."
+        ),
+    ),
     usuario: Usuario = Depends(get_current_user),
     tenant_id: int = Depends(require_tenant_id),
     tenant_slug: str = Depends(require_tenant_slug),
@@ -151,23 +159,33 @@ async def carimbado_endpoint(
             detail="Carimbamento disponível apenas para anexos PDF",
         )
 
-    row = (
-        await db.execute(
-            select(Processo.numero_processo)
-            .join(AnexoProcesso, AnexoProcesso.id_processo == Processo.id)
-            .where(
-                AnexoProcesso.id_anexo == anexo_id,
-                AnexoProcesso.tenant_id == tenant_id,
-                AnexoProcesso.excluido.is_(False),
-                Processo.tenant_id == tenant_id,
-            )
+    stmt = (
+        select(Processo.id, Processo.numero_processo)
+        .join(AnexoProcesso, AnexoProcesso.id_processo == Processo.id)
+        .where(
+            AnexoProcesso.id_anexo == anexo_id,
+            AnexoProcesso.tenant_id == tenant_id,
+            AnexoProcesso.excluido.is_(False),
+            Processo.tenant_id == tenant_id,
         )
-    ).first()
-    numero_processo = row[0] if row else "—"
+        .order_by(AnexoProcesso.id)
+        .limit(1)
+    )
+    if processo_id is not None:
+        stmt = stmt.where(Processo.id == processo_id)
+    row = (await db.execute(stmt)).first()
+    if row is None and processo_id is not None:
+        # Pediu um processo em que o anexo não está: não há número certo
+        # para carimbar.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Anexo não encontrado")
+    # Sem processo nenhum, carimba com "—" como antes (cache na chave 0).
+    processo_do_carimbo = row[0] if row else 0
+    numero_processo = (row[1] if row else None) or "—"
 
     try:
         carimbado_path = await carimbar_anexo_com_cache(
             anexo_id=anexo_id,
+            processo_id=processo_do_carimbo,
             numero_processo=numero_processo,
             e_doc=anexo.e_doc,
             tenant_slug=tenant_slug,

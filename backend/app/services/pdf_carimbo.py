@@ -8,8 +8,9 @@ pypdf + reportlab:
 Cabeçalho: número do processo + e_doc.
 Rodapé: página X/Y + data/hora atual.
 
-Cache: o carimbado é gravado em disco e reutilizado em chamadas subsequentes.
-Anexo é imutável após upload, então o cache é eterno (até soft-delete).
+Cache: o carimbado é gravado em disco e reutilizado em chamadas subsequentes,
+um arquivo por anexo **e processo** (SI-70). Anexo é imutável após upload,
+então o cache vale até o anexo sair daquele processo.
 """
 from __future__ import annotations
 
@@ -116,31 +117,48 @@ def carimbar_pdf_bytes(
     return out.getvalue()
 
 
-def _cache_path(anexo_id: int, tenant_slug: str | None = None) -> Path:
-    """Path do cache carimbado. Se tenant_slug, usa storage por tenant;
-    senão fallback ao path legacy global."""
-    if tenant_slug:
-        return tenant_carimbados_dir(tenant_slug) / f"{anexo_id}.pdf"
+def _legacy_dir() -> Path:
     settings = get_settings()
     legacy = Path(settings.uploads_dir) / "carimbados"
     legacy.mkdir(parents=True, exist_ok=True)
-    return legacy / f"{anexo_id}.pdf"
+    return legacy
+
+
+def cache_path(anexo_id: int, processo_id: int, tenant_slug: str) -> Path:
+    """Path do cache carimbado de um anexo **dentro de um processo**.
+
+    SI-70: o carimbo traz o número do processo, e o mesmo anexo pode estar em
+    mais de um processo (RF-11). Por isso a chave é anexo + processo — com a
+    chave só por anexo, o primeiro processo a carimbar ficava gravado no cache
+    e aparecia no carimbo de todos os outros."""
+    return tenant_carimbados_dir(tenant_slug) / f"{anexo_id}-p{processo_id}.pdf"
+
+
+def _caches_antigos(anexo_id: int, tenant_slug: str | None) -> list[Path]:
+    """Caches do formato anterior (`{anexo_id}.pdf`, sem o processo): não são
+    mais lidos, só apagados quando o anexo sai de um processo."""
+    paths = [_legacy_dir() / f"{anexo_id}.pdf"]
+    if tenant_slug:
+        paths.insert(0, tenant_carimbados_dir(tenant_slug) / f"{anexo_id}.pdf")
+    return paths
 
 
 async def carimbar_anexo_com_cache(
     *,
     anexo_id: int,
+    processo_id: int,
     numero_processo: str,
     e_doc: str,
     tenant_slug: str,
 ) -> Path:
-    """Retorna o path do PDF carimbado, gerando e cacheando se necessário.
+    """Retorna o path do PDF carimbado do anexo no processo dado, gerando e
+    cacheando se necessário.
 
     O original é lido pela abstração de storage (`services/storage.py`), não
     por caminho local. Levanta `FileNotFoundError` se o original não existir.
     **Não autoriza**: quem chama já tem de ter passado pelo guard de sigilo.
     O cache de carimbados continua no disco local."""
-    cache = _cache_path(anexo_id, tenant_slug)
+    cache = cache_path(anexo_id, processo_id, tenant_slug)
     if cache.exists():
         return cache
 
@@ -156,13 +174,10 @@ async def carimbar_anexo_com_cache(
     return cache
 
 
-def invalidate_cache(anexo_id: int, tenant_slug: str | None = None) -> None:
-    """Remove cache se existir (chamar no delete do anexo)."""
-    cache = _cache_path(anexo_id, tenant_slug)
-    if cache.exists():
-        cache.unlink(missing_ok=True)
-    # Também tenta o legacy global
-    if tenant_slug:
-        legacy = _cache_path(anexo_id, None)
-        if legacy.exists():
-            legacy.unlink(missing_ok=True)
+def invalidate_cache(anexo_id: int, processo_id: int, tenant_slug: str) -> None:
+    """Remove o cache do anexo naquele processo (chamar quando o anexo sai do
+    processo). O cache do mesmo anexo em outros processos fica — o carimbo de
+    lá continua valendo. Apaga também os caches do formato antigo."""
+    for path in (cache_path(anexo_id, processo_id, tenant_slug),
+                 *_caches_antigos(anexo_id, tenant_slug)):
+        path.unlink(missing_ok=True)

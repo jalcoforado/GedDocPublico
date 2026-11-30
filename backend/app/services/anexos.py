@@ -406,8 +406,16 @@ async def hash_anexo(
 
 async def delete_anexo(
     db: AsyncSession, processo_id: int, anexo_id: int, *, tenant_id: int
-) -> None:
-    """Soft delete: marca anexo + vínculo como excluído. Mantém arquivo físico."""
+) -> bool:
+    """Soft delete do anexo **neste processo**. Mantém arquivo físico.
+
+    SI-70 (RF-11): o mesmo anexo pode estar em mais de um processo. Excluir
+    aqui marca só o vínculo com `processo_id`; o anexo em si só é marcado
+    excluído quando não sobra vínculo ativo em processo nenhum — senão ele
+    sumiria dos outros processos que o usam.
+
+    Devolve `True` se o anexo em si foi excluído (não estava em outro
+    processo), `False` se só o vínculo saiu."""
     # Imutabilidade (Assinatura v2): anexo assinado não pode ser removido.
     if await anexo_esta_assinado(db, anexo_id, tenant_id=tenant_id):
         raise AnexoError(
@@ -439,17 +447,32 @@ async def delete_anexo(
     if vinculo is None:
         raise AnexoError("Anexo não está vinculado a este processo")
 
-    anexo.excluido = True
-    anexo.ativo = False
     vinculo.excluido = True
 
-    # Se este anexo foi gerado pela finalização de uma minuta, reverte a minuta
-    # para rascunho (limpa o vínculo) para que possa ser reeditada/refinalizada —
-    # em vez de deixá-la 'finalizada' apontando para um anexo excluído.
+    em_outro_processo = (
+        await db.execute(
+            select(AnexoProcesso.id).where(
+                AnexoProcesso.id_anexo == anexo_id,
+                AnexoProcesso.id_processo != processo_id,
+                AnexoProcesso.tenant_id == tenant_id,
+                AnexoProcesso.excluido.is_(False),
+            ).limit(1)
+        )
+    ).scalar_one_or_none() is not None
+    if not em_outro_processo:
+        anexo.excluido = True
+        anexo.ativo = False
+
+    # Se este anexo foi gerado pela finalização de uma minuta DESTE processo,
+    # reverte a minuta para rascunho (limpa o vínculo) para que possa ser
+    # reeditada/refinalizada — em vez de deixá-la 'finalizada' apontando para
+    # um documento que saiu do processo. A minuta de outro processo que use o
+    # mesmo anexo não é tocada: lá o documento continua.
     minuta = (
         await db.execute(
             select(Minuta).where(
                 Minuta.id_anexo_final == anexo_id,
+                Minuta.id_processo == processo_id,
                 Minuta.tenant_id == tenant_id,
                 Minuta.excluido.is_(False),
             )
@@ -462,3 +485,4 @@ async def delete_anexo(
         minuta.finalizada_em = None
 
     await db.commit()
+    return not em_outro_processo
