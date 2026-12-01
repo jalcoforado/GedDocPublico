@@ -291,6 +291,24 @@ function TransicaoEditor({
         onChange={(c) => patch({ condicao: c })}
       />
 
+      {/* SI-75 (RF-04 V4) — trava só esta transição; vale para todos. */}
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-surface-1 px-3 py-2.5 transition-colors duration-fast hover:bg-surface-2">
+        <Checkbox
+          checked={!!t.exige_aprovacao_documental}
+          onChange={(e) => patch({ exige_aprovacao_documental: e.target.checked })}
+          className="mt-0.5 h-4 w-4"
+        />
+        <span className="text-sm">
+          <span className="block font-medium text-foreground">
+            Exige aprovação documental
+          </span>
+          <span className="block text-xs text-foreground-muted">
+            Só libera quando nenhum documento do processo está aguardando
+            avaliação nem foi devolvido sem reenvio.
+          </span>
+        </span>
+      </label>
+
       <FormField
         label="Grupos permitidos"
         opcional
@@ -369,7 +387,8 @@ function CondicaoEditor({
           <>
             Em branco, sempre permite. Variáveis: <code>dias_aberto</code>,{" "}
             <code>estado_atual</code>, <code>estado_anterior</code>,{" "}
-            <code>numero_processo</code>, <code>externo</code>, <code>publico</code>; funções:{" "}
+            <code>numero_processo</code>, <code>externo</code>, <code>publico</code>,{" "}
+            <code>avaliacoes_pendentes</code>, <code>documentos_devolvidos</code>; funções:{" "}
             <code>len</code>, <code>min</code>, <code>max</code>, <code>dias_entre</code>.
           </>
         }

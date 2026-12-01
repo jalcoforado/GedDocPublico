@@ -53,6 +53,8 @@ export const AREAS: Area[] = [
       // 2026-10-20, referência: Painel de Controle do SEI) — fica.
       { modulo: "protocolo", href: "/m/protocolo/painel" },
       { modulo: "protocolo", href: ROTA_PROCESSOS },
+      // SI-74 — caixas "Para avaliar" e "Avaliações solicitadas" (abas).
+      { modulo: "protocolo", href: "/m/protocolo/avaliacoes" },
       { modulo: "protocolo", href: "/m/protocolo/protocolo/balcao" },
       { modulo: "protocolo", href: "/m/protocolo/relatorios" },
     ],

@@ -174,7 +174,33 @@ async def resumir_tramitacao(
             atrasou=False,
         )
 
+        arquivado_em: datetime | None = None
         for mov, flag in movs:
+            if flag == "ARQUIVAMENTO":
+                arquivado_em = mov.data_hora_movimentacao
+                continue
+            if flag == "DESARQUIVAMENTO" and etapa_atual is not None:
+                # SI-63: o desarquivamento abre uma etapa nova na mesma
+                # unidade, sem o prazo do envio antigo — o prazo reinicia
+                # (SI-60). A etapa anterior fecha no arquivamento: o tempo em
+                # que o processo ficou arquivado não é tempo de ninguém, e sem
+                # isso a etapa reaberta já nascia "atrasada".
+                etapa_atual.saiu_em = arquivado_em or mov.data_hora_movimentacao
+                etapa_atual.minutos_no_local = _delta_min(
+                    etapa_atual.chegou_em, etapa_atual.saiu_em
+                )
+                etapas.append(etapa_atual)
+                etapa_atual = TramitacaoEtapa(
+                    id_unidade=etapa_atual.id_unidade,
+                    unidade=etapa_atual.unidade,
+                    chegou_em=mov.data_hora_movimentacao,
+                    saiu_em=None,
+                    minutos_no_local=None,
+                    prazo_estipulado=None,
+                    atrasou=False,
+                )
+                arquivado_em = None
+                continue
             if flag != "ENCAMINHAMENTO":
                 continue
             enc_info = enc_por_mov.get(mov.id)

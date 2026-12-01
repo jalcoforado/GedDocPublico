@@ -55,11 +55,12 @@ O que o seed garante:
   no máximo 200 (`frontend/lib/assuntos.ts`, teto do `GET /assuntos`), em
   ordem alfabética, e cortam o resto **sem aviso**. O seed avisa quando o
   tenant passa disso; o teste reprova o arquivo se ele passar de 180.
-- **Tipo e assunto não carregam sigilo.** No SEI o nível de acesso é
-  configurado no tipo de processo; aqui, não. Um PAD aberto com pressa nasce
-  ostensivo. O JSON marca com `acesso_restrito_sugerido` o que o SEI costuma
-  tratar como restrito, mas **nada lê essa marca**: ela é insumo para o card
-  de sigilo por tipo e assunto.
+- **Sigilo mínimo por tipo e assunto (desde o SI-64).** O JSON marca com
+  `acesso_restrito_sugerido` o que o SEI costuma tratar como restrito, e o
+  seed grava o mínimo `restrito` nesses tipos e assuntos: na criação, sempre;
+  no que já existe, só se o mínimo estiver vazio. Ressalva: quem tirou o
+  mínimo de um sugerido o recebe de volta ao re-rodar o seed (o resumo lista
+  cada um). Regras em [sigilo-restrito](sigilo-restrito.md).
 - **Inativo sai da tela, não da API.** A abertura não oferece tipo nem
   assunto inativo (o já escolhido num rascunho continua aparecendo), mas o
   backend ainda aceita abrir processo com assunto inativo

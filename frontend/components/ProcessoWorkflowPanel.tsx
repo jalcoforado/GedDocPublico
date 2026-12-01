@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Clock, PlayCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Lock, PlayCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -198,12 +198,26 @@ export function ProcessoWorkflowPanel({ processoId }: Props) {
                     onClick={() =>
                       transitar.mutate({ instanceId: inst.id, para: t.para })
                     }
-                    disabled={transitar.isPending}
-                    title={`${t.de} → ${t.para}`}
+                    disabled={transitar.isPending || t.bloqueada}
+                    title={t.motivo_bloqueio ?? `${t.de} → ${t.para}`}
                   >
+                    {t.bloqueada && <Lock className="mr-1 h-3.5 w-3.5" aria-hidden />}
                     {t.label}
                   </Button>
-                  {unidDest != null && (
+                  {/* SI-75 — travada pela aprovação documental: fica à vista,
+                      desabilitada, dizendo o que falta e onde resolver. */}
+                  {t.bloqueada && t.motivo_bloqueio && (
+                    <span className="text-xs text-warning-soft-foreground">
+                      {t.motivo_bloqueio}{" "}
+                      <Link
+                        href={`/m/protocolo/processos/${processoId}?tab=documentos`}
+                        className="underline underline-offset-2"
+                      >
+                        Ver documentos
+                      </Link>
+                    </span>
+                  )}
+                  {!t.bloqueada && unidDest != null && (
                     <span className="text-xs text-muted-foreground">
                       → será encaminhado pra unidade #{unidDest}
                     </span>

@@ -30,6 +30,7 @@ function isTabId(v: string | null): v is TabId {
 
 import { AcoesProcesso } from "@/components/AcoesProcesso";
 import { AnexosProcesso } from "@/components/AnexosProcesso";
+import { separarVersoes } from "@/lib/versoes-anexo";
 import { MinutasProcesso } from "@/components/MinutasProcesso";
 import { CancelarComplementacaoDialog } from "@/components/CancelarComplementacaoDialog";
 import { ChecklistDocumentosCard } from "@/components/ChecklistDocumentosCard";
@@ -45,6 +46,7 @@ import { AssinaturasProcesso } from "@/components/AssinaturasProcesso";
 import { AssistenteProcesso } from "@/components/AssistenteProcesso";
 import { PermanenciaNoBadge, PermanenciaResumo } from "@/components/Permanencia";
 import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
+import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -392,6 +394,9 @@ export default function ProcessoDetailPage() {
 
   const p = q.data;
   const podeAtualizarProcesso = can("processo", "atualizar");
+  // SI-72 — a aba conta documentos, não arquivos: a versão substituída fica
+  // recolhida sob a vigente e não entra no número.
+  const qtdDocumentos = separarVersoes(p.anexos).principais.length;
 
   return (
     <div className="space-y-6">
@@ -582,8 +587,8 @@ export default function ProcessoDetailPage() {
             },
             {
               value: "documentos",
-              label: <ComContagem rotulo="Documentos" n={p.anexos.length} />,
-              nomeAcessivel: `Documentos (${p.anexos.length})`,
+              label: <ComContagem rotulo="Documentos" n={qtdDocumentos} />,
+              nomeAcessivel: `Documentos (${qtdDocumentos})`,
             },
             { value: "relacionados", label: "Relacionados" },
           ]}
@@ -660,6 +665,23 @@ export default function ProcessoDetailPage() {
                   </div>
                 )}
               </dl>
+            </CardContent>
+          </Card>
+
+          {/* SI-76 — corresponsáveis. Na Visão, logo abaixo dos dados: é
+              "quem acompanha", estado do processo como o responsável do
+              cabeçalho, e não um ato de tramitação. */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Corresponsáveis</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CorresponsaveisProcesso
+                processoId={p.id}
+                podeEditar={can("processo", "atualizar")}
+                usuarioAtualId={user?.id ?? null}
+                rascunho={p.situacao === "rascunho"}
+              />
             </CardContent>
           </Card>
 

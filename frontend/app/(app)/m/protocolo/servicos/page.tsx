@@ -46,7 +46,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useAssuntosAll } from "@/lib/assuntos";
 
-const NIVEIS_SIGILO = ["ostensivo", "interno", "reservado", "secreto", "ultrassecreto"];
+const NIVEIS_SIGILO = ["ostensivo", "interno", "restrito", "reservado", "secreto", "ultrassecreto"];
 
 const EMPTY: ServicoInput = {
   nome: "",

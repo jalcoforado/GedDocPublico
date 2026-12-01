@@ -410,6 +410,17 @@ async def detail_endpoint(
     )
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processo não encontrado")
+    # SI-64 — abrir processo restrito ou acima fica registrado na auditoria.
+    from ..services.sigilo import registrar_acesso
+
+    await registrar_acesso(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=user.id,
+        processo_id=processo_id,
+        acao="processo.acessado",
+        nivel_sigilo=detail.nivel_sigilo,
+    )
     return detail
 
 

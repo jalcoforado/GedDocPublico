@@ -65,6 +65,8 @@ EVENTOS_NOTIFICACAO: dict[str, tuple[str, ...]] = {
     "pagamento_andamento": ("in_app",),
     # Protocolo: o destino recusou o que eu encaminhei (`acoes_processo.avisar_recusa`).
     "encaminhamento_recusado": ("in_app",),
+    # Protocolo: fui incluído como corresponsável (`services/corresponsaveis.py`).
+    "corresponsavel_adicionado": ("in_app",),
 }
 
 # Rótulo pra tela de preferências. Chave ausente cai no próprio código do
@@ -75,6 +77,7 @@ EVENTO_LABEL: dict[str, str] = {
     "pagamento_devolvido": "Pagamentos: minha solicitação foi devolvida ou encerrada",
     "pagamento_andamento": "Pagamentos: minha solicitação foi autorizada ou paga",
     "encaminhamento_recusado": "Protocolo: um encaminhamento que enviei foi recusado",
+    "corresponsavel_adicionado": "Protocolo: fui incluído como corresponsável de um processo",
 }
 
 

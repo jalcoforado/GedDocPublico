@@ -34,7 +34,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { UnidadePicker } from "@/components/UnidadePicker";
 import {
+  api,
   ccdApi,
+  NIVEL_SIGILO_LABEL,
+  nivelMinimoDoAssunto,
   protocoloApi,
   protocoloComprovantePdfUrl,
   protocoloEtiquetaPdfUrl,
@@ -169,6 +172,12 @@ export default function ProtocoloBalcaoPage() {
     queryFn: () => protocoloApi.listEspecies(false),
   });
   const assuntosQ = useAssuntosAll();
+  // SI-64 — o mínimo de sigilo do assunto vem do assunto ou, se ele não tiver,
+  // do tipo; por isso a lista de tipos (a mesma queryKey da abertura).
+  const tiposProcessoQ = useQuery({
+    queryKey: ["tipos-processo"],
+    queryFn: () => api.tiposProcesso.list(),
+  });
   const ccdTreeQ = useQuery({
     queryKey: ["ccd-tree"],
     queryFn: () => ccdApi.tree(),
@@ -259,6 +268,14 @@ export default function ProtocoloBalcaoPage() {
   const falta = (campoId: string) =>
     tentouEnviar && faltando.some((f) => f.campoId === campoId);
 
+  const nivelMinimo = nivelMinimoDoAssunto(
+    assuntosQ.data?.find((a) => a.id === form.id_assunto),
+    tiposProcessoQ.data,
+  );
+  const restritoObrigatorio = nivelMinimo === "restrito";
+  const nivelSigilo: "ostensivo" | "interno" | "restrito" =
+    !form.publico || restritoObrigatorio ? "restrito" : (nivelMinimo ?? "ostensivo");
+
   const submitM = useMutation({
     mutationFn: () =>
       protocoloApi.protocolarBalcao({
@@ -269,7 +286,8 @@ export default function ProtocoloBalcaoPage() {
         id_ccd_classe: form.id_ccd_classe ? Number(form.id_ccd_classe) : null,
         numero_origem: form.numero_origem || null,
         observacao: form.observacao || null,
-        publico: form.publico,
+        publico: nivelSigilo === "ostensivo",
+        nivel_sigilo: nivelSigilo,
       }),
     onSuccess: (data) => {
       setLastProtocolo(data);
@@ -638,11 +656,19 @@ export default function ProtocoloBalcaoPage() {
                 />
               </FormField>
 
-              {/* Ligar/desligar: checkbox, com o padrão (público) dito no texto. */}
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-surface-1 px-3 py-2.5 transition-colors duration-fast hover:bg-surface-2">
+              {/* Ligar/desligar: checkbox, com o padrão dito no texto. SI-64:
+                  "Sigiloso" gravava `interno` (todo servidor via); agora é o
+                  restrito de verdade, e o mínimo do assunto pode travá-lo. */}
+              <label
+                className={cn(
+                  "flex items-start gap-2.5 rounded-md border border-border bg-surface-1 px-3 py-2.5 transition-colors duration-fast",
+                  restritoObrigatorio ? "cursor-not-allowed opacity-80" : "cursor-pointer hover:bg-surface-2",
+                )}
+              >
                 <input
                   type="checkbox"
-                  checked={!form.publico}
+                  checked={!form.publico || restritoObrigatorio}
+                  disabled={restritoObrigatorio}
                   onChange={(e) =>
                     setForm({ ...form, publico: !e.target.checked })
                   }
@@ -651,12 +677,19 @@ export default function ProtocoloBalcaoPage() {
                 <span className="flex-1 text-sm">
                   <span className="flex items-center gap-2 font-medium text-foreground">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sigiloso
+                    Restrito
                   </span>
                   <span className="block text-xs text-foreground-muted">
-                    Marque se o conteúdo é restrito (LGPD, sigilo profissional).
-                    Sem marcar, o processo é público.
+                    Dado pessoal: só veem quem abriu, a unidade dona e as
+                    unidades para onde ele for enviado, e cada acesso fica
+                    registrado. Sem marcar, o processo é{" "}
+                    {nivelMinimo === "interno" ? "interno (todo servidor vê)" : "público"}.
                   </span>
+                  {nivelMinimo && (
+                    <span className="mt-1 block text-xs text-foreground-muted">
+                      Este assunto exige no mínimo o nível {NIVEL_SIGILO_LABEL[nivelMinimo]}.
+                    </span>
+                  )}
                 </span>
               </label>
             </SectionCard>
