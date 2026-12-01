@@ -58,6 +58,7 @@ from ..schemas.processo import (
     ProcessoListItem,
 )
 from . import cota_anexacao
+from .sigilo import filtro_visivel
 from .permanencia import No as NoDaLinha
 from .permanencia import calcular as calcular_permanencia
 from .prazos import calcular_prazo, inicio_do_prazo, prazo_da_caixa
@@ -415,7 +416,7 @@ async def contar_caixas(
     )
     stmt = tenant_filter(stmt, Processo, tenant_id)
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     linha = (await db.execute(stmt)).one()
     return CaixasContagem(**{c.value: getattr(linha, c.value) for c in CaixaProcesso})
 
@@ -461,7 +462,7 @@ async def painel_unidade(
         )
         stmt = tenant_filter(stmt, Processo, tenant_id)
         if niveis_permitidos is not None:
-            stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+            stmt = stmt.where(filtro_visivel(niveis_permitidos))
         return stmt
 
     agora = datetime.now()
@@ -554,7 +555,7 @@ async def list_processos(
     # Sigilo gradual — None = sem restrição (super-usuário); senão filtra pelos
     # níveis que a credencial do servidor alcança.
     if niveis_permitidos is not None:
-        base = base.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        base = base.where(filtro_visivel(niveis_permitidos))
 
     # F2 — recorte por responsabilidade. Some-se ao filtro de sigilo, nunca o
     # substitui: escopo diz "o que é meu", sigilo diz "o que posso ver", e um
@@ -798,7 +799,7 @@ async def get_processo_detail(
     # Sigilo gradual — fora dos níveis acessíveis retorna None (404), sem
     # vazar a existência do processo sigiloso.
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     # Rascunho de outra pessoa também é 404 (SI-16), inclusive para
     # super-usuário — mesma regra de `sigilo.assert_acesso_processo`.
     stmt = stmt.where(

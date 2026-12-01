@@ -14,6 +14,9 @@ class TipoProcesso(Base):
     )
     tipo_processo: Mapped[str | None] = mapped_column(String(200), nullable=True)
     exige_processo_pai: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # SI-64 — sigilo mínimo de quem abre por este tipo/assunto (interno|restrito;
+    # NULL = sem mínimo). No assunto vale o dele; se NULL, o do tipo.
+    nivel_sigilo_minimo: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
@@ -31,6 +34,9 @@ class Assunto(Base):
         ForeignKey("protocolos.tipo_processo.id"), nullable=False
     )
     exige_processo_pai: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # SI-64 — sigilo mínimo de quem abre por este tipo/assunto (interno|restrito;
+    # NULL = sem mínimo). No assunto vale o dele; se NULL, o do tipo.
+    nivel_sigilo_minimo: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # E2 (benchmark SUiTE) — hierarquia local (por tenant), autoreferente.

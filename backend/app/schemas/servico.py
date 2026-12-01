@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-NivelSigilo = Literal["ostensivo", "interno", "reservado", "secreto", "ultrassecreto"]
+NivelSigilo = Literal["ostensivo", "interno", "restrito", "reservado", "secreto", "ultrassecreto"]
 CanalEntrada = Literal["balcao", "portal", "email", "api", "interno"]
 SLUG_PATTERN = r"^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$"
 

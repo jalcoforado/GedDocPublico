@@ -1,7 +1,7 @@
 {
   "fonte": "Sugestão gerada por IA (Claude) em 2026-11-21 para o card SI-54, a pedido da reunião de 2026-11-17: tipos de processo e assuntos comuns em prefeituras brasileiras de pequeno e médio porte, organizados no modelo do SEI (grupo do SEI = tipo; especificação do SEI = assunto). NÃO é levantamento da prefeitura nem cópia de órgão algum; vale até a prefeitura trazer o dela.",
   "revisao_po": "pendente",
-  "acesso_restrito_sugerido": "Informativo, NÃO aplicado pelo seed: tipo e assunto não carregam sigilo no sistema (card próprio aberto a partir do SI-54). Marca o que o SEI costuma tratar como acesso restrito: dado pessoal, de saúde, disciplinar ou de vulnerabilidade social (LAI art. 31).",
+  "acesso_restrito_sugerido": "Aplicado pelo seed desde o SI-64: o tipo ou assunto marcado recebe o sigilo mínimo restrito (na criação, ou se o mínimo estiver vazio). Marca o que o SEI costuma tratar como acesso restrito: dado pessoal, de saúde, disciplinar ou de vulnerabilidade social (LAI art. 31).",
   "tipos": [
     {
       "nome": "Atendimento ao Cidadão e Ouvidoria",

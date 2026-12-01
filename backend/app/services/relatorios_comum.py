@@ -44,6 +44,7 @@ from ..schemas.relatorio_assinaturas import AssinaturasFiltro
 # período, data base); só a lista de datas base muda.
 FiltroComum = RelatorioFiltro | AssinaturasFiltro
 from .processos import condicao_arquivado, condicao_em_transito
+from .sigilo import filtro_visivel
 
 FUSO_RELATORIO = ZoneInfo("America/Fortaleza")
 
@@ -263,7 +264,7 @@ def aplicar_filtros_processo(
         Processo.situacao != "rascunho",
     )
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     if f.id_unidade:
         stmt = stmt.where(condicao_unidade(f.id_unidade, f.modo_unidade, tenant_id))
     if f.id_assunto:

@@ -41,6 +41,9 @@ import { useToast } from "@/components/ui/toast";
 import { UnidadePicker } from "@/components/UnidadePicker";
 import {
   api,
+  HIPOTESE_LEGAL_PADRAO,
+  NIVEL_SIGILO_LABEL,
+  nivelMinimoDoAssunto,
   organogramaApi,
   type ProcessoCreateInput,
   type ProcessoDetail,
@@ -85,10 +88,23 @@ type FormState = {
   observacao: string;
   corpo: string;
   numero_origem: string;
-  publico: boolean;
+  /** SI-64 — o "Sigiloso" de antes gravava `interno` e não restringia nada. */
+  nivel_sigilo: NivelAbertura;
+  /** Hipótese legal do restrito; vazio = a padrão (LAI art. 31). */
+  hipotese_legal: string;
   externo: boolean;
   canal_entrada: "interno" | "email";
 };
+
+type NivelAbertura = "ostensivo" | "interno" | "restrito";
+
+const RANK_ABERTURA: Record<NivelAbertura, number> = { ostensivo: 0, interno: 1, restrito: 2 };
+
+function nivelDeAbertura(nivel: string | undefined, publico?: boolean): NivelAbertura {
+  if (nivel === "interno" || nivel === "restrito" || nivel === "ostensivo") return nivel;
+  // Autosave antigo (antes do SI-64) guardava só `publico`.
+  return publico === false ? "interno" : "ostensivo";
+}
 
 const DRAFT_KEY = "aprimora.novo-processo.draft.v1";
 
@@ -102,7 +118,8 @@ function formDoRascunho(p: ProcessoDetail): FormState {
     observacao: p.observacao ?? "",
     corpo: p.corpo ?? "",
     numero_origem: p.numero_origem ?? "",
-    publico: p.publico,
+    nivel_sigilo: nivelDeAbertura(p.nivel_sigilo, p.publico),
+    hipotese_legal: p.nivel_sigilo === "restrito" ? (p.sigilo_fundamento_legal ?? "") : "",
     externo: p.externo,
     canal_entrada: p.canal_entrada === "email" ? "email" : "interno",
   };
@@ -133,7 +150,8 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
     observacao: "",
     corpo: "",
     numero_origem: "",
-    publico: true,
+    nivel_sigilo: "ostensivo",
+    hipotese_legal: "",
     externo: false,
     canal_entrada: "interno",
   });
@@ -160,8 +178,13 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
     try {
       const raw = window.localStorage.getItem(DRAFT_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<FormState>;
-        setForm((f) => ({ ...f, ...parsed }));
+        const parsed = JSON.parse(raw) as Partial<FormState> & { publico?: boolean };
+        const { publico, ...resto } = parsed;
+        setForm((f) => ({
+          ...f,
+          ...resto,
+          nivel_sigilo: nivelDeAbertura(resto.nivel_sigilo, publico),
+        }));
       }
     } catch {
       // ignore corrupted drafts
@@ -232,6 +255,28 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       currentAssunto && (id === "" || currentAssunto.id_tipo_processo === id);
     setForm({ ...form, id_tipo_processo: id, id_assunto: keepAssunto ? form.id_assunto : "" });
   }
+
+  // SI-64 — sigilo mínimo do assunto (o dele; se não tiver, o do tipo). Ao
+  // escolher um assunto marcado, o nível já sobe sozinho; as opções abaixo do
+  // mínimo ficam desabilitadas. O backend recusa abaixo dele de qualquer jeito.
+  const nivelMinimo = useMemo(
+    () =>
+      nivelMinimoDoAssunto(
+        assuntosQ.data?.find((a) => a.id === form.id_assunto),
+        tiposProcessoQ.data,
+      ),
+    [assuntosQ.data, tiposProcessoQ.data, form.id_assunto],
+  );
+  useEffect(() => {
+    if (nivelMinimo && RANK_ABERTURA[form.nivel_sigilo] < RANK_ABERTURA[nivelMinimo]) {
+      setForm((f) => ({ ...f, nivel_sigilo: nivelMinimo }));
+    }
+  }, [nivelMinimo, form.nivel_sigilo]);
+  const abaixoDoMinimo = (n: NivelAbertura) =>
+    nivelMinimo !== null && RANK_ABERTURA[n] < RANK_ABERTURA[nivelMinimo];
+  const motivoMinimo = nivelMinimo
+    ? `Este assunto exige no mínimo o nível ${NIVEL_SIGILO_LABEL[nivelMinimo]}.`
+    : undefined;
 
   const templateOptions = useMemo<ComboboxOption[]>(() => {
     return (templatesQ.data ?? []).map((t) => ({
@@ -400,7 +445,10 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       observacao: form.observacao || null,
       corpo: form.corpo || null,
       numero_origem: form.numero_origem || null,
-      publico: form.publico,
+      publico: form.nivel_sigilo === "ostensivo",
+      nivel_sigilo: form.nivel_sigilo,
+      hipotese_legal:
+        form.nivel_sigilo === "restrito" ? form.hipotese_legal.trim() || null : null,
       externo: form.externo,
       canal_entrada: form.canal_entrada,
       virtual: true,
@@ -447,7 +495,8 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       observacao: "",
       corpo: "",
       numero_origem: "",
-      publico: true,
+      nivel_sigilo: "ostensivo",
+      hipotese_legal: "",
       externo: false,
       canal_entrada: "interno",
     });
@@ -810,33 +859,59 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
               />
             </FormField>
 
-            {/* Rótulos e textos mantidos de propósito (decisão de 2026-11-04):
-                hoje `publico=false` grava o nível `interno`
-                (services/sigilo.py), que todo servidor alcança pela credencial
-                padrão, e nenhum acesso é registrado em auditoria. O
-                comportamento do sigilo será ajustado em tarefa própria; ao
-                mudá-lo, revisar estes textos. */}
-            <EscolhaSegmentada
+            {/* SI-64 — cada texto diz o que o backend faz de fato
+                (services/sigilo.py). Reservado e acima não entram aqui: pedem
+                TCI e ficam em "Classificar sigilo", no processo. */}
+            <EscolhaSegmentada<NivelAbertura>
               nome="visibilidade"
               titulo="Visibilidade"
               moldura={false}
-              valor={form.publico ? "publico" : "sigiloso"}
-              onChange={(v) => setForm({ ...form, publico: v === "publico" })}
+              valor={form.nivel_sigilo}
+              onChange={(v) => setForm({ ...form, nivel_sigilo: v })}
               opcoes={[
                 {
-                  valor: "publico",
+                  valor: "ostensivo",
                   rotulo: "Público",
                   icon: Globe,
-                  descricao: "Qualquer servidor pode visualizar este processo.",
+                  descricao: "Sem restrição de acesso: todo servidor pode ver este processo.",
+                  disabled: abaixoDoMinimo("ostensivo"),
+                  title: abaixoDoMinimo("ostensivo") ? motivoMinimo : undefined,
                 },
                 {
-                  valor: "sigiloso",
-                  rotulo: "Sigiloso",
+                  valor: "interno",
+                  rotulo: "Interno",
+                  icon: Building2,
+                  descricao: "Não é público, mas todo servidor da prefeitura pode ver.",
+                  disabled: abaixoDoMinimo("interno"),
+                  title: abaixoDoMinimo("interno") ? motivoMinimo : undefined,
+                },
+                {
+                  valor: "restrito",
+                  rotulo: "Restrito",
                   icon: Lock,
-                  descricao: "Apenas usuários autorizados poderão ver. Audit log marcará acessos.",
+                  descricao:
+                    "Dado pessoal. Só veem quem abriu, a unidade dona e as unidades para onde ele for enviado. Cada acesso fica registrado.",
                 },
               ]}
             />
+            {nivelMinimo && (
+              <p className="-mt-2 text-xs text-foreground-muted">{motivoMinimo}</p>
+            )}
+            {form.nivel_sigilo === "restrito" && (
+              <FormField
+                label="Hipótese legal"
+                opcional
+                hint="Por que o acesso é restrito. Se ficar em branco, vale a informação pessoal da LAI."
+              >
+                <Input
+                  id="hipotese-legal"
+                  value={form.hipotese_legal}
+                  onChange={(e) => setForm({ ...form, hipotese_legal: e.target.value })}
+                  placeholder={HIPOTESE_LEGAL_PADRAO}
+                  maxLength={2000}
+                />
+              </FormField>
+            )}
             <EscolhaSegmentada
               nome="origem-processo"
               titulo="Origem"

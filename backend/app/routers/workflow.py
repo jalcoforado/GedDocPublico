@@ -48,6 +48,7 @@ from ..schemas.workflow import (
 from ..services.sigilo import (
     SigiloAcessoError,
     assert_acesso_processo,
+    filtro_visivel,
     niveis_acesso_usuario,
 )
 from ..services.workflow_dsl import WorkflowExprError, evaluate_expr
@@ -466,7 +467,7 @@ async def list_workflow_instances(
         )
     )
     if niveis is not None:
-        visivel = visivel.where(Processo.nivel_sigilo.in_(niveis))
+        visivel = visivel.where(filtro_visivel(niveis))
     stmt = stmt.where(WorkflowInstance.id_processo.is_(None) | visivel.exists())
     if id_processo is not None:
         stmt = stmt.where(WorkflowInstance.id_processo == id_processo)

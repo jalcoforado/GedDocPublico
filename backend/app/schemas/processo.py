@@ -14,11 +14,13 @@ class ProcessoCreate(BaseModel):
     observacao: str | None = Field(default=None, max_length=10000)
     corpo: str | None = Field(default=None, max_length=50000)
     numero_origem: str | None = None
-    # `publico` é entrada legada; `nivel_sigilo` (ostensivo|interno) tem
+    # `publico` é entrada legada; `nivel_sigilo` (ostensivo|interno|restrito) tem
     # precedência quando != ostensivo. Sigilo legal (reservado+) só via
     # endpoint de classificação, que captura o TCI.
     publico: bool = True
     nivel_sigilo: str = "ostensivo"
+    # SI-64 — hipótese legal do restrito (vazio = a padrão, LAI art. 31).
+    hipotese_legal: str | None = Field(default=None, max_length=2000)
     externo: bool = False
     virtual: bool = True
     # Só "interno"/"email" aqui — "balcao" e "portal" são setados pelos
@@ -49,6 +51,8 @@ class RascunhoUpdate(BaseModel):
     numero_origem: str | None = None
     publico: bool = True
     nivel_sigilo: str = "ostensivo"
+    # SI-64 — hipótese legal do restrito (vazio = a padrão, LAI art. 31).
+    hipotese_legal: str | None = Field(default=None, max_length=2000)
     externo: bool = False
     canal_entrada: Literal["interno", "email"] = "interno"
 

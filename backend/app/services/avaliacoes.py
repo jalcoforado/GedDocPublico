@@ -37,7 +37,17 @@ from ..schemas.avaliacao import (
     AvaliadorOpcao,
 )
 from ..schemas.common import Paginated
-from .sigilo import SigiloAcessoError, assert_acesso_processo, niveis_permitidos, pode_acessar
+from .sigilo import (
+    NIVEL_RESTRITO,
+    AlcanceSigilo,
+    SigiloAcessoError,
+    assert_acesso_processo,
+    filtro_visivel,
+    ids_lotacao,
+    niveis_permitidos,
+    pode_acessar,
+    tem_vinculo,
+)
 
 log = logging.getLogger(__name__)
 
@@ -197,6 +207,12 @@ async def _motivo_inelegivel(
         return f"{avaliador.nome} não tem permissão para avaliar documentos."
     if not pode_acessar(
         avaliador.nivel_acesso_sigilo, processo.nivel_sigilo, is_super=perms.is_super_usuario
+    ) and not (
+        # Restrito (SI-64): quem tem vínculo com o processo também vê.
+        processo.nivel_sigilo == NIVEL_RESTRITO
+        and await tem_vinculo(
+            db, tenant_id=tenant_id, processo_id=processo.id, id_usuario=avaliador.id
+        )
     ):
         return f"{avaliador.nome} não tem credencial de acesso para o sigilo deste processo."
     return None
@@ -542,7 +558,15 @@ async def listar_meus(
         filtro.append(AvaliacaoPedido.prazo <= f.prazo_ate)
     perms = await load_permissions(db, usuario.id, tenant_id=tenant_id)
     if not perms.is_super_usuario:
-        filtro.append(Processo.nivel_sigilo.in_(niveis_permitidos(usuario.nivel_acesso_sigilo)))
+        filtro.append(
+            filtro_visivel(
+                AlcanceSigilo(
+                    niveis_permitidos(usuario.nivel_acesso_sigilo),
+                    id_usuario=usuario.id,
+                    ids_unidade=await ids_lotacao(db, tenant_id=tenant_id, id_usuario=usuario.id),
+                )
+            )
+        )
 
     base = select(AvaliacaoPedido).join(Processo, Processo.id == AvaliacaoPedido.id_processo)
     total = (
