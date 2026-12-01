@@ -60,6 +60,7 @@ from ..services.acoes_processo import (
     atribuir_responsavel,
     ForaDaUnidadeError,
     ProcessoNaoEncontradoError,
+    UnidadeDestinoNaoEncontradaError,
     avisar_cancelamento_recebimento,
     avisar_recusa,
     cancelar_encaminhamento,
@@ -939,6 +940,9 @@ async def encaminhar_endpoint(
             usuario_id=current.id,
             is_super_usuario=is_super,
         )
+    except UnidadeDestinoNaoEncontradaError as e:
+        # SI-80 — destino de outro município (ou inexistente): 404, não 400.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except AcaoError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     detail = await get_processo_detail(db, processo_id, tenant_id=tenant_id, usuario_id=current.id)
