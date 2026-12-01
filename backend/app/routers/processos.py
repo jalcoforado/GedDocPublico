@@ -60,6 +60,7 @@ from ..services.acoes_processo import (
     atribuir_responsavel,
     ForaDaUnidadeError,
     ProcessoNaoEncontradoError,
+    UnidadeDestinoNaoEncontradaError,
     avisar_cancelamento_recebimento,
     avisar_recusa,
     cancelar_encaminhamento,
@@ -75,6 +76,7 @@ from ..services.pdf_comprovante import gerar_comprovante_pdf
 from ..services.pdf_etiqueta import gerar_etiqueta_pdf
 from ..services.pdf_folha_ocorrencias import gerar_folha_ocorrencias_pdf
 from ..services.pdf_montagem import gerar_processo_completo_pdf
+from ..services.pdf_selo_assinatura import selos_dos_anexos
 from ..services.checklist_documentos import calcular_checklist
 from ..services import complementacao_documental as _comp_svc
 from ..services.complementacao_documental import ComplementacaoError
@@ -939,6 +941,9 @@ async def encaminhar_endpoint(
             usuario_id=current.id,
             is_super_usuario=is_super,
         )
+    except UnidadeDestinoNaoEncontradaError as e:
+        # SI-80 — destino de outro município (ou inexistente): 404, não 400.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except AcaoError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     detail = await get_processo_detail(db, processo_id, tenant_id=tenant_id, usuario_id=current.id)
@@ -1161,7 +1166,10 @@ async def completo_pdf_endpoint(
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processo não encontrado")
     _recusar_pdf_se_rascunho(detail)
-    pdf_bytes = await gerar_processo_completo_pdf(detail, tenant_slug=tenant_slug)
+    selos = await selos_dos_anexos(
+        db, [a.id for a in detail.anexos], tenant_id=tenant_id, tenant_slug=tenant_slug
+    )
+    pdf_bytes = await gerar_processo_completo_pdf(detail, tenant_slug=tenant_slug, selos=selos)
     fname = f"processo-completo-{detail.numero_processo.replace('/', '_')}.pdf"
     return _pdf_response(pdf_bytes, inline=inline, fname=fname)
 

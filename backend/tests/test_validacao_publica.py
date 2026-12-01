@@ -21,6 +21,7 @@ from app.schemas.assinatura import EvidenciasOut, ValidacaoPublicaOut
 from app.services import validacao_publica_throttle as throttle
 from app.services.assinaturas import assinar, consultar_evidencias
 from app.services.pdf_comprovante_assinatura import gerar_comprovante_publico_pdf
+from app.services.relatorios_comum import hora_local
 from app.services.validacao_publica import (
     revogar_validacao_publica,
     status_validacao_publica,
@@ -68,6 +69,13 @@ async def test_token_valido_integro(admin_engine, v2_env):
     assert r.signatario  # nome do servidor exibido
     assert r.hash and len(r.hash) == 64
     assert r.processo_numero  # processo ostensivo → exibe número
+    # SI-68: hora de Brasília (a mesma do selo), não o UTC gravado.
+    async with _session(admin_engine) as s:
+        gravado = (await s.execute(
+            text("SELECT dt_assinatura FROM protocolos.assinatura_anexo WHERE id = :i"),
+            {"i": _aa_id},
+        )).scalar_one()
+    assert r.assinado_em == hora_local(gravado) != gravado
     # audita a validação pública positiva
     async with _session(admin_engine) as s:
         assert await _conta_audit(s, v2_env["tenant_id"], "assinatura.validada_publica") == 1

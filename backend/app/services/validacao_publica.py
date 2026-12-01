@@ -57,6 +57,15 @@ class ValidacaoPublicaError(Exception):
     pass
 
 
+def _hora_brasilia(dt: datetime | None) -> datetime | None:
+    """`dt_assinatura` (UTC sem fuso) → hora de Brasília, sem fuso (SI-68).
+    A mesma do selo no PDF: a data da assinatura é a data oficial do
+    documento e não pode mudar de dia conforme o fuso."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt)
+
+
 def status_validacao_publica(
     *,
     codigo_validacao: str | None,
@@ -232,7 +241,9 @@ async def validar_publico(
         integro=integro,
         signatario=nome,
         processo_numero=proc.numero_processo,
-        assinado_em=aa.dt_assinatura,
+        # Hora de Brasília, sem fuso: a tela pública e o comprovante público
+        # mostram como vem (o navegador não converte data sem fuso).
+        assinado_em=_hora_brasilia(aa.dt_assinatura),
         hash=aa.documento_hash,
         algoritmo=aa.hash_algoritmo or "sha256",
         versao_documento=aa.documento_versao,
