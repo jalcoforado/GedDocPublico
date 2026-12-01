@@ -56,6 +56,13 @@ class ProcessoNaoEncontradoError(AcaoError):
     outro tenant e não confirma que ele existe."""
 
 
+class UnidadeDestinoNaoEncontradaError(AcaoError):
+    """SI-80 — unidade de destino inexistente, excluída ou de outro município.
+    O router devolve 404: a FK do Postgres não filtra prefeitura (regra das FKs
+    "soft" no CLAUDE.md), e sem esta conferência um id de unidade de outra
+    prefeitura passava e o processo "saía" do município."""
+
+
 class ForaDaUnidadeError(AcaoError):
     """Quem tenta o ato não é da unidade a que ele cabe. O router devolve 403:
     é falta de competência para o ato, não estado inválido do processo."""
@@ -206,6 +213,25 @@ async def _encaminhamento_pendente(
     ).scalar_one_or_none()
 
 
+async def _exigir_unidade_do_municipio(
+    db: AsyncSession, id_unidade: int, tenant_id: int
+) -> None:
+    """Unidade existente, não excluída e da mesma prefeitura; senão
+    `UnidadeDestinoNaoEncontradaError` (404 — não confirma que o id existe
+    em outro município)."""
+    existe = (
+        await db.execute(
+            select(UnidadeTrabalho.id).where(
+                UnidadeTrabalho.id == id_unidade,
+                UnidadeTrabalho.tenant_id == tenant_id,
+                UnidadeTrabalho.excluido.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if existe is None:
+        raise UnidadeDestinoNaoEncontradaError("Unidade de destino não encontrada")
+
+
 async def encaminhar(
     db: AsyncSession,
     processo_id: int,
@@ -226,6 +252,10 @@ async def encaminhar(
         raise AcaoError(
             "Processo arquivado não pode ser encaminhado. Desarquive-o antes."
         )
+
+    # SI-80 — o destino vem do pedido: tem de ser unidade viva DESTE município.
+    # Antes de numerar o rascunho, para não emitir número de um envio recusado.
+    await _exigir_unidade_do_municipio(db, payload.id_unidade_destino, tenant_id)
 
     # E3 (benchmark SUiTE) — primeira tramitação de um rascunho emite o
     # número (+ NUP, se opt-in) e marca situacao='protocolado'. Workflow só
