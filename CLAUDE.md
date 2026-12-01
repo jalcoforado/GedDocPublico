@@ -331,7 +331,7 @@ Além de tenant, módulo e permissão, processo tem `nivel_sigilo` (`ostensivo` 
 `restrito` → `reservado` → `secreto` → `ultrassecreto`) e usuário tem a credencial `nivel_acesso_sigilo`. Regra:
 alcança o que for **≤** sua credencial; super-usuário passa. **Exceção, desde o SI-64:** o `restrito`
 (dado pessoal, LAI art. 31) é visto também por quem tem **vínculo** com o processo — quem abriu,
-o responsável, e as lotações na unidade dona, onde ele está ou para onde foi enviado. Por isso
+o responsável, os corresponsáveis (SI-76, `docs/corresponsaveis.md`), e as lotações na unidade dona, onde ele está ou para onde foi enviado. Por isso
 listagem filtra sigilo **só** com `sigilo.filtro_visivel(niveis)`, nunca com
 `Processo.nivel_sigilo.in_(niveis)`, que não enxerga o vínculo e esconde o processo da própria
 unidade (`tests/test_guarda_sigilo_restrito.py` reprova). Tipo e assunto têm sigilo **mínimo**

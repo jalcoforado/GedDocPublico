@@ -12,6 +12,7 @@ from .routers import (
     admin_tenants,
     anexos,
     avaliacoes,
+    corresponsaveis,
     assinaturas,
     assuntos,
     audit,
@@ -117,6 +118,7 @@ app.include_router(processos.router, prefix="/api/v2")
 app.include_router(protocolo.router, prefix="/api/v2")
 app.include_router(anexos.router, prefix="/api/v2")
 app.include_router(avaliacoes.router, prefix="/api/v2")
+app.include_router(corresponsaveis.router, prefix="/api/v2")
 app.include_router(assinaturas.router, prefix="/api/v2")
 app.include_router(validacao_publica.router, prefix="/api/v2")
 app.include_router(admin_tenants.router, prefix="/api/v2")

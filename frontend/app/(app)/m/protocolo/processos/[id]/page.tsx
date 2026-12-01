@@ -46,6 +46,7 @@ import { AssinaturasProcesso } from "@/components/AssinaturasProcesso";
 import { AssistenteProcesso } from "@/components/AssistenteProcesso";
 import { PermanenciaNoBadge, PermanenciaResumo } from "@/components/Permanencia";
 import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
+import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -664,6 +665,23 @@ export default function ProcessoDetailPage() {
                   </div>
                 )}
               </dl>
+            </CardContent>
+          </Card>
+
+          {/* SI-76 — corresponsáveis. Na Visão, logo abaixo dos dados: é
+              "quem acompanha", estado do processo como o responsável do
+              cabeçalho, e não um ato de tramitação. */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Corresponsáveis</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CorresponsaveisProcesso
+                processoId={p.id}
+                podeEditar={can("processo", "atualizar")}
+                usuarioAtualId={user?.id ?? null}
+                rascunho={p.situacao === "rascunho"}
+              />
             </CardContent>
           </Card>
 

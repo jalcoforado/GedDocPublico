@@ -71,6 +71,9 @@ vi.mock("@/components/AcoesProcesso", () => ({
 vi.mock("@/components/AnexosProcesso", () => ({
   AnexosProcesso: () => <div data-testid="anexos-processo" />,
 }));
+vi.mock("@/components/CorresponsaveisProcesso", () => ({
+  CorresponsaveisProcesso: () => <div data-testid="corresponsaveis" />,
+}));
 vi.mock("@/components/ProcessoTrail", () => ({
   ProcessoTrail: () => <div data-testid="processo-trail" />,
 }));

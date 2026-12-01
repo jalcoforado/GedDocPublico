@@ -515,6 +515,24 @@ export interface AvaliadorOpcao {
   cargo: string | null;
 }
 
+/** SI-76 — uma linha do histórico de corresponsáveis (`ativo=false` = removido). */
+export interface Corresponsavel {
+  id: number;
+  id_usuario: number;
+  nome: string | null;
+  unidade: string | null;
+  ativo: boolean;
+  id_usuario_adicionou: number;
+  nome_adicionou: string | null;
+  adicionado_em: string;
+  id_usuario_removeu: number | null;
+  nome_removeu: string | null;
+  removido_em: string | null;
+}
+
+/** SI-76 — servidor que pode ser adicionado como corresponsável. */
+export type CorresponsavelOpcao = AvaliadorOpcao;
+
 export interface NovaVersaoInput {
   file: File;
   /** O que mudou em relação à versão anterior (opcional, até 1000). */
@@ -4117,6 +4135,25 @@ export const api = {
   transacoes: () => request<Transacao[]>("/catalogo/transacoes"),
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
+
+  /** SI-76 (RF-09) — corresponsáveis pelo processo. POST/DELETE devolvem a lista atualizada. */
+  corresponsaveis: {
+    doProcesso: (processoId: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`),
+    candidatos: (processoId: number, q?: string) =>
+      request<CorresponsavelOpcao[]>(
+        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q })}`,
+      ),
+    adicionar: (processoId: number, idUsuario: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`, {
+        method: "POST",
+        body: JSON.stringify({ id_usuario: idUsuario }),
+      }),
+    remover: (processoId: number, idUsuario: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
+        method: "DELETE",
+      }),
+  },
 
   /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */
   avaliacoes: {
