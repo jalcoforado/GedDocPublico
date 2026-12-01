@@ -43,6 +43,9 @@ const PERMISSOES_ESPERADAS: Record<string, { perm?: string; anyOf?: string[] }> 
   "/m/protocolo/workflow": {},
   "/m/protocolo/relatorios": { perm: "processo" },
   "/m/protocolo/protocolo/balcao": { perm: "processo" },
+  // SI-74 — uma tela, duas abas ("Para avaliar" e "Avaliações solicitadas").
+  // O avaliador pode não ter `processo`: basta `documento_avaliar`.
+  "/m/protocolo/avaliacoes": { anyOf: ["processo", "documento_avaliar"] },
   // Tela-índice do menu único: sem poda própria — cada cartão dela é podado
   // pela permissão do item que leva.
   "/m/protocolo/cadastros": {},

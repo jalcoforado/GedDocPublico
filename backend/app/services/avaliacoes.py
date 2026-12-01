@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -34,6 +34,7 @@ from ..schemas.avaliacao import (
     AvaliacaoItemOut,
     AvaliacaoPedidoCreate,
     AvaliacaoPedidoOut,
+    AvaliadorOpcao,
 )
 from ..schemas.common import Paginated
 from .sigilo import SigiloAcessoError, assert_acesso_processo, niveis_permitidos, pode_acessar
@@ -123,6 +124,49 @@ async def anexo_aguarda_avaliacao(db: AsyncSession, anexo_id: int, *, tenant_id:
     ).first() is not None
 
 
+def _sem_reenvio():
+    """Condição "este item não foi reenviado" (não há item apontando para ele)."""
+    reenvio = AvaliacaoDocumento.__table__.alias("reenvio")
+    return ~select(reenvio.c.id).where(
+        reenvio.c.id_avaliacao_anterior == AvaliacaoDocumento.id
+    ).exists()
+
+
+async def _devolvido_sem_reenvio_da_cadeia(
+    db: AsyncSession, anexo: Anexo, *, tenant_id: int
+) -> int | None:
+    """O item devolvido, ainda não reenviado, de uma versão ANTERIOR deste
+    documento — o que esta versão corrige. `None` se não houver."""
+    anteriores: list[int] = []
+    atual = anexo.id_anexo_anterior
+    for _ in range(100):  # cadeia curta; o teto evita laço em dado ruim
+        if atual is None:
+            break
+        anteriores.append(atual)
+        atual = (
+            await db.execute(
+                select(Anexo.id_anexo_anterior).where(
+                    Anexo.id == atual, Anexo.tenant_id == tenant_id
+                )
+            )
+        ).scalar_one_or_none()
+    if not anteriores:
+        return None
+    return (
+        await db.execute(
+            select(AvaliacaoDocumento.id)
+            .where(
+                AvaliacaoDocumento.id_anexo.in_(anteriores),
+                AvaliacaoDocumento.tenant_id == tenant_id,
+                AvaliacaoDocumento.resultado == "devolvido",
+                _sem_reenvio(),
+            )
+            .order_by(AvaliacaoDocumento.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
 async def anexo_tem_avaliacao(db: AsyncSession, anexo_id: int, *, tenant_id: int) -> bool:
     return (
         await db.execute(
@@ -139,14 +183,31 @@ async def anexo_tem_avaliacao(db: AsyncSession, anexo_id: int, *, tenant_id: int
 # ---------------------------------------------------------------------------
 
 
+async def _motivo_inelegivel(
+    db: AsyncSession, avaliador: Usuario, processo: Processo, *, tenant_id: int
+) -> str | None:
+    """Por que este servidor (ativo, do município) não pode avaliar o processo;
+    `None` se pode. Regra única do pedido e da lista de elegíveis (SI-74)."""
+    from .permissoes import load_permissions  # lazy: evita ciclo de import
+
+    perms = await load_permissions(db, avaliador.id, tenant_id=tenant_id)
+    if TRANSACAO in perms.codigos_bloqueados:
+        return "Avaliação de documento indisponível: módulo não contratado."
+    if not perms.is_super_usuario and not any(p.codigo == TRANSACAO for p in perms.items):
+        return f"{avaliador.nome} não tem permissão para avaliar documentos."
+    if not pode_acessar(
+        avaliador.nivel_acesso_sigilo, processo.nivel_sigilo, is_super=perms.is_super_usuario
+    ):
+        return f"{avaliador.nome} não tem credencial de acesso para o sigilo deste processo."
+    return None
+
+
 async def _validar_avaliador(
     db: AsyncSession, id_avaliador: int, processo: Processo, *, tenant_id: int, solicitante_id: int
 ) -> Usuario:
     """Servidor ATIVO do mesmo município, com a transação e a credencial de
     sigilo do processo. Não precisa ser da unidade do processo (regra do card).
     A FK não confere município: a consulta filtra o tenant."""
-    from .permissoes import load_permissions  # lazy: evita ciclo de import
-
     if id_avaliador == solicitante_id:
         raise AvaliacaoInvalida("Quem pede a avaliação não pode ser o avaliador.")
     avaliador = (
@@ -161,20 +222,71 @@ async def _validar_avaliador(
     ).scalar_one_or_none()
     if avaliador is None:
         raise AvaliacaoInvalida("Avaliador não encontrado entre os servidores do município.")
-    perms = await load_permissions(db, avaliador.id, tenant_id=tenant_id)
-    if TRANSACAO in perms.codigos_bloqueados:
-        raise AvaliacaoInvalida("Avaliação de documento indisponível: módulo não contratado.")
-    if not perms.is_super_usuario and not any(p.codigo == TRANSACAO for p in perms.items):
-        raise AvaliacaoInvalida(
-            f"{avaliador.nome} não tem permissão para avaliar documentos."
-        )
-    if not pode_acessar(
-        avaliador.nivel_acesso_sigilo, processo.nivel_sigilo, is_super=perms.is_super_usuario
-    ):
-        raise AvaliacaoInvalida(
-            f"{avaliador.nome} não tem credencial de acesso para o sigilo deste processo."
-        )
+    motivo = await _motivo_inelegivel(db, avaliador, processo, tenant_id=tenant_id)
+    if motivo:
+        raise AvaliacaoInvalida(motivo)
     return avaliador
+
+
+# Quantos servidores a busca examina e quantos elegíveis devolve. A
+# elegibilidade é conferida um a um com a MESMA regra do pedido (a permissão
+# vem de grupos; um atalho em SQL divergiria dela); o teto mantém a busca
+# barata em município grande — quem não aparece, aparece digitando o nome.
+_AVALIADORES_EXAMINADOS = 300
+_AVALIADORES_DEVOLVIDOS = 20
+
+
+async def listar_avaliadores(
+    db: AsyncSession,
+    processo_id: int,
+    *,
+    tenant_id: int,
+    usuario: Usuario,
+    busca: str | None,
+) -> list[AvaliadorOpcao]:
+    """Quem pode avaliar documentos DESTE processo (SI-74), para o seletor do
+    "Pedir avaliação". Exclui quem pergunta (não há autoavaliação). O sigilo
+    de quem pergunta é conferido no router, antes."""
+    from ..models import UnidadeTrabalho
+
+    processo = (
+        await db.execute(
+            select(Processo).where(
+                Processo.id == processo_id,
+                Processo.tenant_id == tenant_id,
+                Processo.excluido.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if processo is None:
+        raise AvaliacaoNaoEncontrada("Processo não encontrado")
+    stmt = (
+        select(Usuario, UnidadeTrabalho.unidade_trabalho)
+        .outerjoin(
+            UnidadeTrabalho,
+            (UnidadeTrabalho.id == Usuario.id_unidade_trabalho)
+            & (UnidadeTrabalho.tenant_id == tenant_id),
+        )
+        .where(
+            Usuario.tenant_id == tenant_id,
+            Usuario.excluido.is_(False),
+            Usuario.ativo.is_(True),
+            Usuario.id != usuario.id,
+        )
+        .order_by(Usuario.nome, Usuario.id)
+        .limit(_AVALIADORES_EXAMINADOS)
+    )
+    termo = (busca or "").strip()
+    if termo:
+        termo = termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = stmt.where(Usuario.nome.ilike(f"%{termo}%", escape="\\"))
+    saida: list[AvaliadorOpcao] = []
+    for u, unidade in (await db.execute(stmt)).all():
+        if await _motivo_inelegivel(db, u, processo, tenant_id=tenant_id) is None:
+            saida.append(AvaliadorOpcao(id=u.id, nome=u.nome, unidade=unidade, cargo=u.cargo))
+            if len(saida) >= _AVALIADORES_DEVOLVIDOS:
+                break
+    return saida
 
 
 async def criar_pedido(
@@ -223,6 +335,16 @@ async def criar_pedido(
         except AnexoConflito as e:
             raise AvaliacaoConflito(f"Documento #{anexo_id}: {e}")
 
+    # SI-74 — a versão que corrige um devolvido, pedida num pedido NOVO, conta
+    # como reenvio dele: sem a ligação o devolvido ficava "sem reenvio" para
+    # sempre (botão de reenviar na versão já aprovada e, no SI-75, processo
+    # travado por uma pendência que já foi resolvida).
+    corrige: dict[int, int] = {}
+    for a in anexos:
+        devolvido = await _devolvido_sem_reenvio_da_cadeia(db, a, tenant_id=tenant_id)
+        if devolvido is not None:
+            corrige[a.id] = devolvido
+
     pedido = AvaliacaoPedido(
         tenant_id=tenant_id,
         id_processo=processo_id,
@@ -237,7 +359,14 @@ async def criar_pedido(
     db.add(pedido)
     await db.flush()
     for a in anexos:
-        db.add(AvaliacaoDocumento(tenant_id=tenant_id, id_pedido=pedido.id, id_anexo=a.id))
+        db.add(
+            AvaliacaoDocumento(
+                tenant_id=tenant_id,
+                id_pedido=pedido.id,
+                id_anexo=a.id,
+                id_avaliacao_anterior=corrige.get(a.id),
+            )
+        )
     await audit_log(
         db,
         tenant_id=tenant_id,
@@ -250,13 +379,15 @@ async def criar_pedido(
             "id_avaliador": avaliador.id,
             "id_anexos": [a.id for a in anexos],
             "prazo": dados.prazo.isoformat() if dados.prazo else None,
+            # Devolvidos que este pedido corrige (id do item devolvido por anexo).
+            "corrige": {str(k): v for k, v in corrige.items()} or None,
         },
     )
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise AvaliacaoConflito("Um dos documentos já aguarda avaliação.")
+        raise AvaliacaoConflito("Um dos documentos já aguarda avaliação ou já foi reenviado.")
 
     # A resposta sai antes do aviso: se a notificação falhar, o rollback dela
     # expira os objetos da sessão, e o pedido já está gravado.
@@ -333,6 +464,22 @@ async def listar_do_processo(
     return await _montar(db, list(pedidos), tenant_id=tenant_id)
 
 
+@dataclass(frozen=True)
+class FiltrosAvaliacao:
+    """Filtros das caixas (SI-74). Datas inclusivas nas duas pontas."""
+
+    numero: str | None = None
+    # Há documento devolvido que ainda não voltou (nem por reenvio, nem por
+    # pedido novo): pede ação de quem tramita.
+    precisa_corrigir: bool = False
+    # Pendente com prazo antes de hoje.
+    prazo_vencido: bool = False
+    criado_de: date | None = None
+    criado_ate: date | None = None
+    prazo_de: date | None = None
+    prazo_ate: date | None = None
+
+
 async def listar_meus(
     db: AsyncSession,
     *,
@@ -342,11 +489,15 @@ async def listar_meus(
     situacao: str | None,
     page: int,
     page_size: int,
+    filtros: FiltrosAvaliacao | None = None,
 ) -> Paginated[AvaliacaoPedidoOut]:
     """Caixas "Para avaliar" (`papel=avaliador`) e "Avaliações solicitadas"
     (`papel=solicitante`). Só pedidos do próprio usuário e de processos que a
-    credencial dele alcança hoje (ela pode ter baixado depois do pedido)."""
+    credencial dele alcança hoje (ela pode ter baixado depois do pedido).
+    Filtros da tela (SI-74) em `FiltrosAvaliacao`."""
     from .permissoes import load_permissions
+
+    f = filtros or FiltrosAvaliacao()
 
     coluna = (
         AvaliacaoPedido.id_usuario_avaliador
@@ -361,6 +512,34 @@ async def listar_meus(
     ]
     if situacao is not None:
         filtro.append(AvaliacaoPedido.situacao == situacao)
+    if f.numero:
+        termo = f.numero.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filtro.append(Processo.numero_processo.ilike(f"%{termo}%", escape="\\"))
+    if f.precisa_corrigir:
+        filtro.append(
+            select(AvaliacaoDocumento.id)
+            .where(
+                AvaliacaoDocumento.id_pedido == AvaliacaoPedido.id,
+                AvaliacaoDocumento.tenant_id == tenant_id,
+                AvaliacaoDocumento.resultado == "devolvido",
+                _sem_reenvio(),
+            )
+            .exists()
+        )
+    if f.prazo_vencido:
+        filtro += [
+            AvaliacaoPedido.situacao == "pendente",
+            AvaliacaoPedido.prazo < date.today(),
+        ]
+    if f.criado_de:
+        filtro.append(AvaliacaoPedido.criado_em >= datetime.combine(f.criado_de, time.min))
+    if f.criado_ate:
+        ate = datetime.combine(f.criado_ate + timedelta(days=1), time.min)
+        filtro.append(AvaliacaoPedido.criado_em < ate)
+    if f.prazo_de:
+        filtro.append(AvaliacaoPedido.prazo >= f.prazo_de)
+    if f.prazo_ate:
+        filtro.append(AvaliacaoPedido.prazo <= f.prazo_ate)
     perms = await load_permissions(db, usuario.id, tenant_id=tenant_id)
     if not perms.is_super_usuario:
         filtro.append(Processo.nivel_sigilo.in_(niveis_permitidos(usuario.nivel_acesso_sigilo)))
@@ -421,9 +600,48 @@ async def _montar(
             .order_by(AvaliacaoDocumento.id)
         )
     ).all()
-    reenvio_de = {
-        i.id_avaliacao_anterior: i.id for i, _, _ in itens if i.id_avaliacao_anterior is not None
+    # Reenvio e devolvido corrigido podem estar em OUTRO pedido (SI-74: pedido
+    # novo com a versão corrigida conta como reenvio): busca pelos ids.
+    ids_itens = [i.id for i, _, _ in itens]
+    reenvio_de: dict[int, tuple[int, int, int]] = {}  # devolvido -> (item, pedido, versão)
+    if ids_itens:
+        for anterior, rid, rpedido, rversao in (
+            await db.execute(
+                select(
+                    AvaliacaoDocumento.id_avaliacao_anterior,
+                    AvaliacaoDocumento.id,
+                    AvaliacaoDocumento.id_pedido,
+                    Anexo.versao,
+                )
+                .join(Anexo, Anexo.id == AvaliacaoDocumento.id_anexo)
+                .where(
+                    AvaliacaoDocumento.id_avaliacao_anterior.in_(ids_itens),
+                    AvaliacaoDocumento.tenant_id == tenant_id,
+                )
+            )
+        ).all():
+            reenvio_de[anterior] = (rid, rpedido, rversao or 1)
+    ids_anteriores = {
+        i.id_avaliacao_anterior for i, _, _ in itens if i.id_avaliacao_anterior is not None
     }
+    anterior_de: dict[int, tuple[int, int, str | None]] = {}  # item -> (pedido, versão, just.)
+    if ids_anteriores:
+        for aid, apedido, aversao, ajust in (
+            await db.execute(
+                select(
+                    AvaliacaoDocumento.id,
+                    AvaliacaoDocumento.id_pedido,
+                    Anexo.versao,
+                    AvaliacaoDocumento.justificativa,
+                )
+                .join(Anexo, Anexo.id == AvaliacaoDocumento.id_anexo)
+                .where(
+                    AvaliacaoDocumento.id.in_(ids_anteriores),
+                    AvaliacaoDocumento.tenant_id == tenant_id,
+                )
+            )
+        ).all():
+            anterior_de[aid] = (apedido, aversao or 1, ajust)
     uids = {p.id_usuario_solicitante for p in pedidos} | {p.id_usuario_avaliador for p in pedidos}
     nomes = dict(
         (await db.execute(
@@ -444,6 +662,7 @@ async def _montar(
     por_pedido: dict[int, list[AvaliacaoItemOut]] = {p.id: [] for p in pedidos}
     for item, descricao, versao in itens:
         reenviado = reenvio_de.get(item.id)
+        anterior = anterior_de.get(item.id_avaliacao_anterior) if item.id_avaliacao_anterior else None
         pode = False
         if item.resultado == "devolvido" and reenviado is None:
             pode = await _vigente_de(db, item.id_anexo, tenant_id=tenant_id) != item.id_anexo
@@ -458,7 +677,12 @@ async def _montar(
                 id_usuario_decisao=item.id_usuario_decisao,
                 decidido_em=item.decidido_em,
                 id_avaliacao_anterior=item.id_avaliacao_anterior,
-                id_avaliacao_reenvio=reenviado,
+                id_pedido_anterior=anterior[0] if anterior else None,
+                versao_anterior=anterior[1] if anterior else None,
+                justificativa_anterior=anterior[2] if anterior else None,
+                id_avaliacao_reenvio=reenviado[0] if reenviado else None,
+                id_pedido_reenvio=reenviado[1] if reenviado else None,
+                versao_reenvio=reenviado[2] if reenviado else None,
                 pode_reenviar=pode,
             )
         )
@@ -477,6 +701,10 @@ async def _montar(
             criado_em=p.criado_em,
             concluido_em=p.concluido_em,
             itens=por_pedido[p.id],
+            precisa_corrigir=any(
+                i.situacao == "devolvido" and i.id_avaliacao_reenvio is None
+                for i in por_pedido[p.id]
+            ),
         )
         for p in pedidos
     ]
@@ -709,7 +937,8 @@ async def _avisar(
     pedido_id: int,
 ) -> None:
     """Notificação in-app. Roda DEPOIS do commit e nunca desfaz o ato (mesmo
-    contrato de `acoes_processo.avisar_cancelamento_recebimento`)."""
+    contrato de `acoes_processo.avisar_cancelamento_recebimento`). Leva para a
+    tela do pedido (SI-74), onde se decide e se acompanha."""
     from . import notificacoes
     from .notificacoes import Destinatario
 
@@ -722,7 +951,7 @@ async def _avisar(
             tipo=tipo,
             titulo=titulo,
             mensagem=mensagem[:500],
-            link_url=f"/m/protocolo/processos/{processo_id}",
+            link_url=f"/m/protocolo/avaliacoes/{pedido_id}",
             payload={"id_processo": processo_id, "id_pedido": pedido_id},
         )
     except Exception:  # noqa: BLE001 — notificação é cortesia

@@ -18,6 +18,7 @@ vi.mock("@/lib/api", () => ({
     tiposAnexo: { list: vi.fn() },
     processos: { uploadAnexo: vi.fn(), deleteAnexo: vi.fn(), enviarNovaVersao: vi.fn() },
     jobs: { carimbarAnexos: vi.fn() },
+    avaliacoes: { doProcesso: vi.fn(() => Promise.resolve([])), avaliadores: vi.fn(() => Promise.resolve([])) },
   },
   anexoCarimbadoUrl: () => "",
   anexoDownloadUrl: () => "",
@@ -155,9 +156,9 @@ describe("lista de anexos com versões", () => {
     const linhaTxt = linhaDe(/^Comprovante$/);
     expect(aVista(linhaPdf)).toEqual(["Abrir", "Enviar nova versão"]);
     expect(aVista(linhaTxt)).toEqual(["Abrir", "Enviar nova versão"]);
-    // Graves por último; Carimbar só no PDF.
-    expect(await doMenu(linhaPdf)).toEqual(["Carimbar", "Baixar", "Desentranhar", "Excluir"]);
-    expect(await doMenu(linhaTxt)).toEqual(["Baixar", "Desentranhar", "Excluir"]);
+    // Graves por último; Carimbar só no PDF. SI-74: "Pedir avaliação" abre o ⋯.
+    expect(await doMenu(linhaPdf)).toEqual(["Pedir avaliação", "Carimbar", "Baixar", "Desentranhar", "Excluir"]);
+    expect(await doMenu(linhaTxt)).toEqual(["Pedir avaliação", "Baixar", "Desentranhar", "Excluir"]);
   });
 
   it("sem permissão de excluir processo, não há Desentranhar", async () => {

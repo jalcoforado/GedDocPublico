@@ -1,7 +1,7 @@
 # Avaliação de documentos do processo
 
 > **Status:** vivo · **Autoridade sobre:** pedido de avaliação, decisão por documento (aprovar/devolver), reenvio do devolvido e o que fica travado enquanto há avaliação.
-> **Última verificação:** 2026-11-26 (SI-73, RF-04 V2).
+> **Última verificação:** 2026-11-28 (SI-74, RF-04 V3 — telas).
 > Índice: [docs/INDEX.md](INDEX.md) · precedência: código > `CLAUDE.md` > este doc.
 
 Fonte de verdade executável: `backend/app/services/avaliacoes.py`,
@@ -23,8 +23,9 @@ da versão 1 não vale para a versão 2.
 | Rota | Quem | O quê |
 |---|---|---|
 | `POST /processos/{id}/avaliacoes` | `processo`/`atualizar` | Pede: `id_avaliador`, `id_anexos`, `orientacao?`, `prazo?`. |
+| `GET /processos/{id}/avaliadores?q=` | `processo`/`atualizar` | Quem pode avaliar ESTE processo (seletor do "Pedir avaliação"): a mesma regra do pedido, sem quem pergunta; até 20, busca por nome. |
 | `GET /processos/{id}/avaliacoes` | `processo` ou `documento_avaliar` | Pedidos do processo, do mais novo ao mais antigo. |
-| `GET /avaliacoes?papel=avaliador\|solicitante&situacao=pendente\|concluida` | idem | Caixas "Para avaliar" e "Avaliações solicitadas" (paginado; só os pedidos do próprio usuário). |
+| `GET /avaliacoes?papel=avaliador\|solicitante&situacao=pendente\|concluida` | idem | Caixas "Para avaliar" e "Avaliações solicitadas" (paginado; só os pedidos do próprio usuário). Filtros (SI-74): `numero`, `precisa_corrigir`, `prazo_vencido`, `criado_de`/`criado_ate`, `prazo_de`/`prazo_ate` (datas inclusivas). |
 | `GET /avaliacoes/{pedido}` | idem | Um pedido. |
 | `POST /avaliacoes/{pedido}/decisoes` | `documento_avaliar` **e** ser o avaliador designado | `{"decisoes": [{"id_item", "resultado", "justificativa?"}]}`, várias de uma vez. |
 | `POST /avaliacoes/{pedido}/itens/{item}/reenviar` | `processo`/`atualizar` | Volta para avaliação a versão corrigida de um devolvido. |
@@ -53,6 +54,13 @@ mais recente **daquela versão** (`aguardando`, `aprovado`, `devolvido` ou nulo)
   O reenvio é um item novo no mesmo pedido, com a versão corrigida, ligado ao
   devolvido (`id_avaliacao_anterior`); o pedido volta a `pendente`. Cada
   devolvido é reenviado uma vez.
+- **Pedido novo também conta como reenvio (SI-74):** se um pedido novo inclui
+  a versão que corrige um devolvido ainda não reenviado (qualquer versão
+  posterior da mesma cadeia), o item novo nasce ligado ao devolvido, mesmo em
+  outro pedido. Sem isso o devolvido ficava "sem reenvio" para sempre: botão de
+  reenviar na versão já aprovada e pendência fantasma para a trava do SI-75.
+  A saída traz o outro pedido (`id_pedido_anterior`/`id_pedido_reenvio`) e o
+  pedido traz `precisa_corrigir` (há devolvido que ainda não voltou).
 - **Situação do pedido:** `pendente` enquanto houver documento aguardando;
   `concluida` quando todos foram decididos.
 - **Sigilo:** toda rota confere o acesso ao processo antes de ler o pedido;
@@ -61,7 +69,7 @@ mais recente **daquela versão** (`aguardando`, `aprovado`, `devolvido` ou nulo)
 
 ## Avisos
 
-In-app, com `link_url` para `/m/protocolo/processos/{id}`:
+In-app, com `link_url` para a tela do pedido, `/m/protocolo/avaliacoes/{pedido}` (SI-74; até o SI-73 ia para o processo):
 
 | Tipo | Para quem | Quando |
 |---|---|---|
@@ -80,9 +88,36 @@ e `processo.avaliacao_reenviada`.
 aguardando e quantos foram devolvidos sem reenvio; `.livre` é a condição
 "exige aprovação documental".
 
+## Telas (SI-74)
+
+- **Menu → Avaliações** (`/m/protocolo/avaliacoes`): UM item, com as abas
+  "Para avaliar" (`papel=avaliador`) e "Avaliações solicitadas"
+  (`papel=solicitante`), cada uma com o contador de pendentes. Visível com
+  `processo` ou `documento_avaliar` (a mesma leitura do backend). Abre nas
+  pendentes; filtros de situação, nº do processo, prazo vencido, datas do
+  pedido e do prazo e, em "Avaliações solicitadas", "precisa corrigir" (que
+  passa a situação para Todas: devolvido costuma estar em pedido concluído).
+  Documentos em selos coloridos (amarelo aguardando, verde aprovado, vermelho
+  devolvido) e selo vermelho "precisa corrigir" para quem pediu.
+- **Devolvido sem versão nova** (aba Documentos): a linha diz o próximo passo
+  e "Enviar nova versão" sai em destaque; o reenvio só aparece na versão
+  corrigida.
+- **Tela do pedido** (`/m/protocolo/avaliacoes/{id}`): orientação, prazo e os
+  documentos. O avaliador designado marca Aprovar/Devolver (justificativa ao
+  devolver) e envia tudo junto (um aviso). Quem tramita reenvia o devolvido
+  que já tem versão nova, ou é levado à aba Documentos para corrigir.
+- **Aba Documentos do processo**: botão "Pedir avaliação" (só os avaliáveis
+  para marcar; avaliador pela rota de elegíveis), "Pedir avaliação" no ⋯ de
+  cada linha (já marcado), selo aguardando/aprovado/devolvido por versão com
+  link para o pedido, e "Reenviar para avaliação" à vista na versão que
+  corrige um devolvido.
+
+Regras de tela em `frontend/lib/avaliacoes.ts`; testes em
+`frontend/components/__tests__/AvaliacaoDocumentos.test.tsx`.
+
 ## Fora deste card
 
-- Telas (SI-74) e trava no fluxo (SI-75).
+- Trava no fluxo (SI-75).
 - Cancelar um pedido.
 - Desentranhar um documento em avaliação continua possível.
 - A permissão do avaliador é conferida, no pedido, pelos grupos globais dele

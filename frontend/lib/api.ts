@@ -396,6 +396,88 @@ export interface AnexoNoProcesso {
   aceita_nova_versao?: boolean;
   /** Gerado por "Redigir documento": a versão redigida começa do texto dele. */
   redigido?: boolean;
+  /** SI-73 — avaliação mais recente DESTA versão; `null` = nunca avaliada. */
+  avaliacao?: SituacaoAvaliacao | null;
+}
+
+// --- SI-73/SI-74 (RF-04): avaliação de documentos -----------------------------
+
+export type SituacaoAvaliacao = "aguardando" | "aprovado" | "devolvido";
+
+/** Espelha `AvaliacaoItemOut` — um documento (a versão exata) de um pedido. */
+export interface AvaliacaoItem {
+  id: number;
+  id_anexo: number;
+  descricao_anexo: string | null;
+  versao: number;
+  situacao: SituacaoAvaliacao;
+  justificativa: string | null;
+  id_usuario_decisao: number | null;
+  decidido_em: string | null;
+  /** Reenvio: o item devolvido que este corrige (pode estar em outro pedido). */
+  id_avaliacao_anterior: number | null;
+  id_pedido_anterior?: number | null;
+  versao_anterior?: number | null;
+  justificativa_anterior?: string | null;
+  /** Devolvido já reenviado: o item novo, com a versão corrigida (pelo
+   *  "Reenviar" ou num pedido novo, SI-74). */
+  id_avaliacao_reenvio: number | null;
+  id_pedido_reenvio?: number | null;
+  versao_reenvio?: number | null;
+  /** Devolvido cujo documento já tem versão nova, ainda não reenviada. */
+  pode_reenviar: boolean;
+}
+
+/** Espelha `AvaliacaoPedidoOut`. */
+export interface AvaliacaoPedido {
+  id: number;
+  id_processo: number;
+  numero_processo: string | null;
+  id_usuario_solicitante: number;
+  nome_solicitante: string | null;
+  id_usuario_avaliador: number;
+  nome_avaliador: string | null;
+  orientacao: string | null;
+  prazo: string | null;
+  situacao: "pendente" | "concluida";
+  criado_em: string;
+  concluido_em: string | null;
+  itens: AvaliacaoItem[];
+  /** Há devolvido que ainda não voltou ao avaliador (pede ação de quem tramita). */
+  precisa_corrigir?: boolean;
+}
+
+/** Filtros das caixas (SI-74); datas AAAA-MM-DD, inclusivas. */
+export interface FiltrosAvaliacao {
+  situacao?: "pendente" | "concluida";
+  numero?: string;
+  precisa_corrigir?: boolean;
+  prazo_vencido?: boolean;
+  criado_de?: string;
+  criado_ate?: string;
+  prazo_de?: string;
+  prazo_ate?: string;
+}
+
+export interface AvaliacaoPedidoInput {
+  id_avaliador: number;
+  id_anexos: number[];
+  orientacao?: string | null;
+  prazo?: string | null;
+}
+
+export interface DecisaoDocumentoInput {
+  id_item: number;
+  resultado: "aprovado" | "devolvido";
+  justificativa?: string | null;
+}
+
+/** Espelha `AvaliadorOpcao` — quem pode avaliar documentos de um processo. */
+export interface AvaliadorOpcao {
+  id: number;
+  nome: string;
+  unidade: string | null;
+  cargo: string | null;
 }
 
 export interface NovaVersaoInput {
@@ -3998,6 +4080,32 @@ export const api = {
   transacoes: () => request<Transacao[]>("/catalogo/transacoes"),
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
+
+  /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */
+  avaliacoes: {
+    avaliadores: (processoId: number, q?: string) =>
+      request<AvaliadorOpcao[]>(`/processos/${processoId}/avaliadores${qs({ q })}`),
+    pedir: (processoId: number, body: AvaliacaoPedidoInput) =>
+      request<AvaliacaoPedido>(`/processos/${processoId}/avaliacoes`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    doProcesso: (processoId: number) =>
+      request<AvaliacaoPedido[]>(`/processos/${processoId}/avaliacoes`),
+    minhas: (
+      params: { papel: "avaliador" | "solicitante"; page?: number; page_size?: number } & FiltrosAvaliacao,
+    ) => request<Paginated<AvaliacaoPedido>>(`/avaliacoes${qs({ ...params })}`),
+    obter: (pedidoId: number) => request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}`),
+    decidir: (pedidoId: number, decisoes: DecisaoDocumentoInput[]) =>
+      request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}/decisoes`, {
+        method: "POST",
+        body: JSON.stringify({ decisoes }),
+      }),
+    reenviar: (pedidoId: number, itemId: number) =>
+      request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}/itens/${itemId}/reenviar`, {
+        method: "POST",
+      }),
+  },
 
   assinaturas: {
     minhasPendentes: () =>
