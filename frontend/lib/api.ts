@@ -6053,6 +6053,8 @@ export interface WorkflowTransicao {
   condicao: string | null;
   grupos_permitidos: string[];
   evento: "manual" | "abertura" | "encaminhamento" | "recebimento";
+  /** SI-75 — só libera sem avaliação pendente nem devolvido sem reenvio. */
+  exige_aprovacao_documental?: boolean;
 }
 
 export interface WorkflowDSL {
@@ -6102,6 +6104,11 @@ export interface TransicaoDisponivel {
   label: string;
   descricao: string | null;
   grupos_permitidos: string[];
+  /** SI-75 — a transição exige aprovação documental. */
+  exige_aprovacao_documental: boolean;
+  /** SI-75 — travada pela aprovação documental: botão desabilitado com o motivo. */
+  bloqueada: boolean;
+  motivo_bloqueio: string | null;
 }
 
 export interface WorkflowInstance {

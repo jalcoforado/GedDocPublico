@@ -45,6 +45,11 @@ from ..schemas.workflow import (
     WorkflowTransicaoExec,
     WorkflowTransicaoLogOut,
 )
+from ..services.sigilo import (
+    SigiloAcessoError,
+    assert_acesso_processo,
+    niveis_acesso_usuario,
+)
 from ..services.workflow_dsl import WorkflowExprError, evaluate_expr
 from ..services.workflow_engine import (
     WorkflowEngineError,
@@ -52,7 +57,7 @@ from ..services.workflow_engine import (
     executar_transicao,
     iniciar,
     migrar_instance,
-    transicoes_disponiveis,
+    transicoes_do_momento,
 )
 
 router = APIRouter(prefix="/workflow-definitions", tags=["workflow"])
@@ -359,9 +364,29 @@ async def test_expr(
 instances_router = APIRouter(prefix="/workflow-instances", tags=["workflow"])
 
 
+async def _exigir_acesso_ao_processo(
+    db: AsyncSession, processo_id: int | None, tenant_id: int, usuario: Usuario
+) -> None:
+    """Sigilo do processo (SI-75): 404, nunca 403 — 403 confirmaria que existe.
+    Instância de outra entidade (transporte) não tem processo: nada a checar."""
+    try:
+        await assert_acesso_processo(
+            db, tenant_id=tenant_id, processo_id=processo_id, usuario=usuario
+        )
+    except SigiloAcessoError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="WorkflowInstance não encontrada"
+        )
+
+
 async def _get_instance_or_404(
-    db: AsyncSession, instance_id: int, tenant_id: int
+    db: AsyncSession, instance_id: int, tenant_id: int, usuario: Usuario
 ) -> WorkflowInstance:
+    """Carrega a instância do tenant E confere o sigilo do processo dela.
+
+    Até o SI-75 só filtrava o tenant: qualquer servidor com a transação
+    `processo` transitava (e lia o contexto de) processo sigiloso iterando
+    o id da instância. Toda rota por `instance_id` passa por aqui."""
     inst = (
         await db.execute(
             select(WorkflowInstance).where(
@@ -374,7 +399,37 @@ async def _get_instance_or_404(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="WorkflowInstance não encontrada"
         )
+    await _exigir_acesso_ao_processo(db, inst.id_processo, tenant_id, usuario)
     return inst
+
+
+async def _detalhe(
+    db: AsyncSession, inst: WorkflowInstance, usuario: Usuario, tenant_id: int
+) -> WorkflowInstanceDetail:
+    """Detalhe com as transições do momento: as livres e, depois, as travadas
+    pela aprovação documental (SI-75), marcadas `bloqueada` com o motivo."""
+    livres, travadas, contexto = await transicoes_do_momento(db, inst, usuario=usuario)
+
+    def _item(t: dict, motivo: str | None = None) -> TransicaoDisponivel:
+        return TransicaoDisponivel(
+            de=t["de"],
+            para=t["para"],
+            label=t["label"],
+            descricao=t.get("descricao"),
+            grupos_permitidos=t.get("grupos_permitidos", []),
+            exige_aprovacao_documental=bool(t.get("exige_aprovacao_documental")),
+            bloqueada=motivo is not None,
+            motivo_bloqueio=motivo,
+        )
+
+    log = await carregar_log(db, inst.id, tenant_id)
+    return WorkflowInstanceDetail(
+        **WorkflowInstanceOut.model_validate(inst).model_dump(),
+        transicoes_disponiveis=[_item(t) for t in livres]
+        + [_item(t, motivo) for t, motivo in travadas],
+        log=[WorkflowTransicaoLogOut.model_validate(le) for le in log],
+        contexto_atual=contexto,
+    )
 
 
 @instances_router.get(
@@ -386,13 +441,33 @@ async def _get_instance_or_404(
     ],
 )
 async def list_workflow_instances(
-    _: Usuario = Depends(get_current_user),
+    current: Usuario = Depends(get_current_user),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
     id_processo: int | None = Query(None),
     apenas_ativas: bool = Query(True),
 ):
     stmt = select(WorkflowInstance).where(WorkflowInstance.tenant_id == tenant_id)
+    # Sigilo (SI-75): esconde instância de processo fora da credencial e
+    # rascunho alheio — as duas regras de `assert_acesso_processo`, em lote.
+    # Instância sem processo (transporte) continua aparecendo.
+    niveis = await niveis_acesso_usuario(db, current, tenant_id=tenant_id)
+    visivel = (
+        select(Processo.id)
+        .where(
+            Processo.id == WorkflowInstance.id_processo,
+            Processo.tenant_id == tenant_id,
+            # coalesce: com situacao/id_usuario NULL a negação daria NULL e
+            # esconderia processo que não é rascunho.
+            ~(
+                (func.coalesce(Processo.situacao, "") == "rascunho")
+                & (func.coalesce(Processo.id_usuario, 0) != current.id)
+            ),
+        )
+    )
+    if niveis is not None:
+        visivel = visivel.where(Processo.nivel_sigilo.in_(niveis))
+    stmt = stmt.where(WorkflowInstance.id_processo.is_(None) | visivel.exists())
     if id_processo is not None:
         stmt = stmt.where(WorkflowInstance.id_processo == id_processo)
     if apenas_ativas:
@@ -416,24 +491,8 @@ async def get_workflow_instance(
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
-    inst = await _get_instance_or_404(db, instance_id, tenant_id)
-    disponiveis, contexto = await transicoes_disponiveis(db, inst, usuario=current)
-    log = await carregar_log(db, instance_id, tenant_id)
-    return WorkflowInstanceDetail(
-        **WorkflowInstanceOut.model_validate(inst).model_dump(),
-        transicoes_disponiveis=[
-            TransicaoDisponivel(
-                de=t["de"],
-                para=t["para"],
-                label=t["label"],
-                descricao=t.get("descricao"),
-                grupos_permitidos=t.get("grupos_permitidos", []),
-            )
-            for t in disponiveis
-        ],
-        log=[WorkflowTransicaoLogOut.model_validate(le) for le in log],
-        contexto_atual=contexto,
-    )
+    inst = await _get_instance_or_404(db, instance_id, tenant_id, current)
+    return await _detalhe(db, inst, current, tenant_id)
 
 
 @instances_router.post(
@@ -490,7 +549,7 @@ async def migrar(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="`mapa_estados` deve ser dict[str,str] ou null",
         )
-    inst = await _get_instance_or_404(db, instance_id, tenant_id)
+    inst = await _get_instance_or_404(db, instance_id, tenant_id, current)
     try:
         inst = await migrar_instance(
             db,
@@ -518,7 +577,9 @@ async def transicionar(
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
-    inst = await _get_instance_or_404(db, instance_id, tenant_id)
+    # Sigilo ANTES de tudo (SI-75): a autorização vem antes de resolver o
+    # recurso, senão a mensagem distingue "existe" de "não existe".
+    inst = await _get_instance_or_404(db, instance_id, tenant_id, current)
     try:
         inst = await executar_transicao(
             db,
@@ -529,24 +590,8 @@ async def transicionar(
         )
     except WorkflowEngineError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    # Retorna detail completo (com transições disponíveis do novo estado)
-    disponiveis, contexto = await transicoes_disponiveis(db, inst, usuario=current)
-    log = await carregar_log(db, instance_id, tenant_id)
-    return WorkflowInstanceDetail(
-        **WorkflowInstanceOut.model_validate(inst).model_dump(),
-        transicoes_disponiveis=[
-            TransicaoDisponivel(
-                de=t["de"],
-                para=t["para"],
-                label=t["label"],
-                descricao=t.get("descricao"),
-                grupos_permitidos=t.get("grupos_permitidos", []),
-            )
-            for t in disponiveis
-        ],
-        log=[WorkflowTransicaoLogOut.model_validate(le) for le in log],
-        contexto_atual=contexto,
-    )
+    # Retorna detail completo (com transições do novo estado)
+    return await _detalhe(db, inst, current, tenant_id)
 
 
 # ===== Mapeamento tipo_processo → workflow (Fase 20b) =====
@@ -758,6 +803,7 @@ async def get_workflow_do_processo(
     db: AsyncSession = Depends(get_db),
 ):
     """Retorna a WorkflowInstance ATIVA do processo (ou None se não há)."""
+    await _exigir_acesso_ao_processo(db, processo_id, tenant_id, current)
     inst = (
         await db.execute(
             select(WorkflowInstance).where(
@@ -769,20 +815,4 @@ async def get_workflow_do_processo(
     ).scalar_one_or_none()
     if inst is None:
         return None
-    disponiveis, contexto = await transicoes_disponiveis(db, inst, usuario=current)
-    log = await carregar_log(db, inst.id, tenant_id)
-    return WorkflowInstanceDetail(
-        **WorkflowInstanceOut.model_validate(inst).model_dump(),
-        transicoes_disponiveis=[
-            TransicaoDisponivel(
-                de=t["de"],
-                para=t["para"],
-                label=t["label"],
-                descricao=t.get("descricao"),
-                grupos_permitidos=t.get("grupos_permitidos", []),
-            )
-            for t in disponiveis
-        ],
-        log=[WorkflowTransicaoLogOut.model_validate(le) for le in log],
-        contexto_atual=contexto,
-    )
+    return await _detalhe(db, inst, current, tenant_id)

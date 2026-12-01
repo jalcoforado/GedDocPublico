@@ -1,7 +1,7 @@
 # Avaliação de documentos do processo
 
-> **Status:** vivo · **Autoridade sobre:** pedido de avaliação, decisão por documento (aprovar/devolver), reenvio do devolvido e o que fica travado enquanto há avaliação.
-> **Última verificação:** 2026-11-28 (SI-74, RF-04 V3 — telas).
+> **Status:** vivo · **Autoridade sobre:** pedido de avaliação, decisão por documento (aprovar/devolver), reenvio do devolvido e o que fica travado enquanto há avaliação, inclusive a transição de workflow marcada "exige aprovação documental".
+> **Última verificação:** 2026-11-28 (SI-75, RF-04 V4 — trava no fluxo).
 > Índice: [docs/INDEX.md](INDEX.md) · precedência: código > `CLAUDE.md` > este doc.
 
 Fonte de verdade executável: `backend/app/services/avaliacoes.py`,
@@ -82,11 +82,35 @@ O aviso sai depois do commit; se falhar, o ato continua valendo.
 Trilha: `audit_log` com `processo.avaliacao_solicitada`, `processo.avaliacao_decidida`
 e `processo.avaliacao_reenviada`.
 
-## Para a trava no fluxo (SI-75)
+## Trava no fluxo (SI-75)
 
-`services.avaliacoes.pendencias_do_processo` devolve quantos documentos estão
-aguardando e quantos foram devolvidos sem reenvio; `.livre` é a condição
-"exige aprovação documental".
+Quem desenha o workflow marca a **transição** com "Exige aprovação documental"
+(`exige_aprovacao_documental` no DSL, caixinha no editor; a seta ganha um 🔒
+no diagrama). Regra em `workflow_engine.motivo_trava_documental`; teste em
+`backend/tests/test_workflow_trava_documental.py`.
+
+- Libera só quando o processo não tem documento **aguardando** avaliação nem
+  **devolvido sem reenvio** (`avaliacoes.pendencias_do_processo`).
+- Trava **só a transição marcada**; as outras saídas do estado seguem.
+- Vale para **todos**, inclusive super-usuário: é regra do processo, não permissão.
+- Na tela (`ProcessoWorkflowPanel`), a travada aparece **desabilitada**, com o
+  motivo ("1 documento em avaliação e 2 devolvidos sem reenvio") e o link
+  para a aba Documentos. O backend a devolve em `transicoes_disponiveis` com
+  `bloqueada=true` e `motivo_bloqueio`; transicionar mesmo assim é **400**.
+- **Eventos automáticos** (encaminhamento/recebimento): a travada não dispara,
+  como uma condição falsa; o encaminhamento em si segue.
+- **Modo strict:** o encaminhamento que só caberia na transição travada leva
+  400 com o motivo, e `destinos-permitidos` não oferece o destino — o
+  processo não escapa da trava pelo encaminhamento.
+- As mesmas contagens ficam no contexto das condições como
+  `avaliacoes_pendentes` e `documentos_devolvidos`.
+
+**Sigilo nas rotas de workflow** (corrigido junto): `POST
+/workflow-instances/{id}/transicao`, `GET /workflow-instances/{id}`, `POST
+.../migrar` e `GET /processos/{id}/workflow` passam por
+`assert_acesso_processo` (404); `GET /workflow-instances` esconde a instância
+de processo fora da credencial e de rascunho alheio. Até aqui só filtravam o
+tenant.
 
 ## Telas (SI-74)
 
@@ -117,7 +141,6 @@ Regras de tela em `frontend/lib/avaliacoes.ts`; testes em
 
 ## Fora deste card
 
-- Trava no fluxo (SI-75).
 - Cancelar um pedido.
 - Desentranhar um documento em avaliação continua possível.
 - A permissão do avaliador é conferida, no pedido, pelos grupos globais dele
