@@ -55,7 +55,13 @@ function abrir(redigido: boolean) {
 }
 
 beforeEach(() => {
-  create.mockReset().mockResolvedValue({ id: 9, corpo_html: "<p>texto</p>", versao: 1, origem: "interno" });
+  // A resposta tem de ter o que o servidor sempre devolve: desde o SI-67 o
+  // diálogo sincroniza título, destinatário e modelo com ela logo depois de
+  // criar, e um `titulo` ausente quebrava o render (erro não tratado no CI).
+  create.mockReset().mockResolvedValue({
+    id: 9, titulo: "Parecer técnico", destinatario: null, corpo_html: "<p>texto</p>",
+    versao: 1, origem: "interno", id_template_origem: null,
+  });
 });
 
 describe("Redigir nova versão (SI-72)", () => {
