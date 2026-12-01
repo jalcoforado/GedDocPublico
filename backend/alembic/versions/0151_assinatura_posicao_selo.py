@@ -1,7 +1,7 @@
 """Posição do selo da assinatura com senha na página do documento (SI-68).
 
-Revision ID: 0147
-Revises: 0146
+Revision ID: 0151
+Revises: 0150
 Create Date: 2026-11-27
 
 Quem assina escolhe onde o selo aparece no PDF: página e canto superior
@@ -33,8 +33,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0147"
-down_revision: str | Sequence[str] | None = "0146"
+revision: str = "0151"
+down_revision: str | Sequence[str] | None = "0150"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

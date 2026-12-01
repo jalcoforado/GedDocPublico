@@ -132,7 +132,7 @@ class AssinaturaAnexo(Base):
     validacao_expira_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # SI-68 — onde o selo aparece no PDF servido: página (1-based) e canto
     # superior esquerdo em fração da página vista na tela (0–1). As três nulas
-    # = assinatura sem selo (legado, não-PDF, despacho). Migration 0147.
+    # = assinatura sem selo (legado, não-PDF, despacho). Migration 0151.
     selo_pagina: Mapped[int | None] = mapped_column(Integer, nullable=True)
     selo_x: Mapped[float | None] = mapped_column(Float, nullable=True)
     selo_y: Mapped[float | None] = mapped_column(Float, nullable=True)
