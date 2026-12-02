@@ -1128,6 +1128,21 @@ export interface GerencialResposta {
     complementacao_respondida: number;
     dias_medio_resposta: number | null;
   };
+  /** SI-81 — avaliação de documentos (RF-04). A fila é a de hoje (bate com a
+   * caixa "Para avaliar"); concluídos, decisões, taxa e tempo, no período. */
+  avaliacao: {
+    pendentes: number;
+    prazo_vencido: number;
+    devolvidos_sem_correcao: number;
+    concluidos: number;
+    documentos_decididos: number;
+    documentos_devolvidos: number;
+    /** % devolvidos ÷ decididos; null sem decisão no período. */
+    taxa_devolucao: number | null;
+    /** Por documento decidido: da entrada no pedido (ou do reenvio) à decisão. */
+    minutos_medio_decisao: number | null;
+    por_avaliador: { id_usuario: number; nome: string | null; pendentes: number; concluidos: number }[];
+  };
 }
 
 /** Uma visão = a lista de um número do grupo Documentação. */
@@ -1184,7 +1199,8 @@ export type ColunaMontado =
   | "ultima_movimentacao" | "dias_parado" | "prazo_situacao" | "prazo_previsto"
   | "doc_situacao" | "doc_obrigatorios" | "complementacao"
   | "tram_envios" | "tram_unidades" | "tram_atrasos" | "tram_ultimo_envio" | "tram_unidade_mais_tempo"
-  | "ass_pedidas" | "ass_concluidas" | "ass_pendentes" | "ass_ultima_conclusao";
+  | "ass_pedidas" | "ass_concluidas" | "ass_pendentes" | "ass_ultima_conclusao"
+  | "aval_pendentes" | "corresponsaveis";
 export type OrdemMontado =
   | "numero" | "aberto_em" | "arquivado_em" | "ultima_movimentacao"
   | "assunto" | "servico" | "unidade_dona" | "local_atual";
@@ -1215,6 +1231,7 @@ export interface FiltrosMontado {
   complementacao_aberta?: boolean;
   com_atraso?: boolean;
   assinatura_pendente?: boolean;
+  tem_corresponsavel?: boolean;
 }
 
 export interface DefinicaoMontado {
