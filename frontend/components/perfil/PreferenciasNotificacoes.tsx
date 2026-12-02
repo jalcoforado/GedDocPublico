@@ -23,6 +23,7 @@ import {
   type NotificacaoPreferenciaEvento,
 } from "@/lib/api";
 import { aplicarMascara } from "@/lib/mascaras";
+import { cn } from "@/lib/utils";
 
 const CANAL_ICON: Record<"in_app" | "email" | "whatsapp", React.ComponentType<{ className?: string }>> = {
   in_app: Bell,
@@ -41,6 +42,11 @@ function telefoneLegivel(t: string): string {
   const m = /^\+?55(\d{10,11})$/.exec(t);
   return m ? `+55 ${aplicarMascara("telefone", m[1]).valor}` : t;
 }
+
+/** Por que a caixa do canal está travada, para a dica de passar o mouse. */
+const MOTIVO_TRAVADO: Partial<Record<"in_app" | "email" | "whatsapp", string>> = {
+  whatsapp: "Salve um celular com WhatsApp, mais abaixo, para ligar este canal.",
+};
 
 const CANAL_LABEL: Record<"in_app" | "email" | "whatsapp", string> = {
   in_app: "No app",
@@ -80,10 +86,16 @@ function CelulaCanal({
       </div>
     );
   }
+  // Travada (WhatsApp sem telefone salvo): a dica diz por quê, no passar do
+  // mouse e para o leitor de tela (`aria-describedby` aponta para o aviso
+  // abaixo da tabela). Antes a caixa só ficava apagada, sem explicação.
   return (
     <label
-      className="flex cursor-pointer flex-col items-center gap-1 rounded-md px-3 py-2 hover:bg-muted"
-      title={CANAL_LABEL[canal]}
+      className={cn(
+        "flex flex-col items-center gap-1 rounded-md px-3 py-2",
+        disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-muted",
+      )}
+      title={disabled ? MOTIVO_TRAVADO[canal] ?? CANAL_LABEL[canal] : CANAL_LABEL[canal]}
     >
       <Icon className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
       <Checkbox
@@ -91,6 +103,7 @@ function CelulaCanal({
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         aria-label={`${CANAL_LABEL[canal]} — ${evento}`}
+        aria-describedby={disabled && canal === "whatsapp" ? "aviso-telefone-whatsapp" : undefined}
       />
     </label>
   );
@@ -241,7 +254,7 @@ export function PreferenciasNotificacoes() {
               </TBody>
             </Table>
             {p.some((l) => l.whatsapp !== null) && !telSalvo && (
-              <p className="text-xs text-foreground-muted">
+              <p id="aviso-telefone-whatsapp" className="text-xs text-foreground-muted">
                 Adicione seu telefone abaixo para poder ligar o canal WhatsApp.
               </p>
             )}
