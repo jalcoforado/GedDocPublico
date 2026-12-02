@@ -26,6 +26,14 @@ from ..config import get_settings, tenant_carimbados_dir
 
 APRIMORA = HexColor("#1e3a5f")
 GRAY = HexColor("#6b7280")
+SUBSTITUIDO = HexColor("#b45309")
+
+
+def texto_substituido(versao_substituta: int) -> str:
+    return (
+        f"DOCUMENTO SUBSTITUÍDO PELA VERSÃO {versao_substituta}"
+        " · mantido no processo como histórico"
+    )
 
 
 class CarimboError(Exception):
@@ -41,6 +49,8 @@ def _gerar_overlay_pagina(
     pagina_idx: int,
     total_paginas: int,
     emitido_em: str,
+    versao: int = 1,
+    substituido_pela_versao: int | None = None,
 ) -> bytes:
     """Cria um PDF de uma página única do tamanho dado, contendo só o carimbo."""
     buf = BytesIO()
@@ -53,9 +63,24 @@ def _gerar_overlay_pagina(
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Helvetica-Bold", 8)
     c.drawString(8, height - header_h + 4, f"APRIMORA · Processo {numero_processo}")
-    if e_doc:
+    direita = f"e-doc: {e_doc}" if e_doc else ""
+    if versao > 1:
+        direita = f"{direita} · versão {versao}" if direita else f"versão {versao}"
+    if direita:
         c.setFont("Helvetica", 7.5)
-        c.drawRightString(width - 8, height - header_h + 4, f"e-doc: {e_doc}")
+        c.drawRightString(width - 8, height - header_h + 4, direita)
+
+    # SI-72 — faixa da versão substituída, logo abaixo do cabeçalho.
+    if substituido_pela_versao is not None:
+        faixa_h = 13
+        c.setFillColor(SUBSTITUIDO)
+        c.rect(0, height - header_h - faixa_h, width, faixa_h, fill=1, stroke=0)
+        c.setFillColor(HexColor("#ffffff"))
+        c.setFont("Helvetica-Bold", 7.5)
+        c.drawCentredString(
+            width / 2, height - header_h - faixa_h + 4,
+            texto_substituido(substituido_pela_versao),
+        )
 
     # Rodapé (faixa inferior fina)
     footer_h = 12
@@ -76,6 +101,8 @@ def carimbar_pdf_bytes(
     *,
     numero_processo: str,
     e_doc: str,
+    versao: int = 1,
+    substituido_pela_versao: int | None = None,
 ) -> bytes:
     """Recebe bytes do PDF original, devolve bytes do PDF carimbado."""
     try:
@@ -102,6 +129,8 @@ def carimbar_pdf_bytes(
             pagina_idx=idx,
             total_paginas=total,
             emitido_em=now_str,
+            versao=versao,
+            substituido_pela_versao=substituido_pela_versao,
         )
         overlay_page = PdfReader(BytesIO(overlay_bytes)).pages[0]
         try:
@@ -150,6 +179,8 @@ async def carimbar_anexo_com_cache(
     numero_processo: str,
     e_doc: str,
     tenant_slug: str,
+    versao: int = 1,
+    substituido_pela_versao: int | None = None,
 ) -> Path:
     """Retorna o path do PDF carimbado do anexo no processo dado, gerando e
     cacheando se necessário.
@@ -169,6 +200,8 @@ async def carimbar_anexo_com_cache(
         original_bytes,
         numero_processo=numero_processo,
         e_doc=e_doc,
+        versao=versao,
+        substituido_pela_versao=substituido_pela_versao,
     )
     cache.write_bytes(stamped)
     return cache

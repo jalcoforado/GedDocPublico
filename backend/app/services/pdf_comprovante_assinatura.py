@@ -37,6 +37,26 @@ def _fmt_dt(s) -> str:
     return s.strftime("%d/%m/%Y %H:%M:%S")
 
 
+def _em_brasilia(s):
+    """UTC sem fuso (como o banco guarda) → hora de Brasília (SI-68). O PDF é
+    lido fora do navegador, que não converte nada; e a data da assinatura é a
+    data oficial do documento, a mesma do selo."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    if isinstance(s, str):
+        try:
+            s = datetime.fromisoformat(s)
+        except ValueError:
+            return s
+    return hora_local(s)
+
+
+def _agora_brasilia():
+    from ..utils.relogio import agora_utc
+
+    return _em_brasilia(agora_utc())
+
+
 def _row(c: canvas.Canvas, x: float, y: float, label: str, value: str) -> None:
     c.setFillColor(GRAY)
     c.setFont("Helvetica", 7)
@@ -69,7 +89,10 @@ def gerar_comprovante_assinatura_pdf(
 
     y -= 1.1 * cm
     _row(c, x, y, "Assinante", f"{evidencias.nome_assinante or '—'}")
-    _row(c, x + 9 * cm, y, "Data/hora da assinatura", _fmt_dt(evidencias.dt_assinatura))
+    _row(
+        c, x + 9 * cm, y, "Data/hora da assinatura (Brasília)",
+        _fmt_dt(_em_brasilia(evidencias.dt_assinatura) if evidencias.dt_assinatura else None),
+    )
 
     y -= 1.1 * cm
     _row(c, x, y, "Status", evidencias.status)
@@ -118,7 +141,7 @@ def gerar_comprovante_assinatura_pdf(
     # Rodapé
     c.setFillColor(GRAY)
     c.setFont("Helvetica", 7)
-    c.drawString(x, 1.5 * cm, f"Emitido em {_fmt_dt(datetime.now())} · aprimora")
+    c.drawString(x, 1.5 * cm, f"Emitido em {_fmt_dt(_agora_brasilia())} (hora de Brasília) · aprimora")
 
     c.showPage()
     c.save()
@@ -174,7 +197,8 @@ def gerar_comprovante_publico_pdf(
 
     y -= 1.4 * cm
     _row(c, x, y, "Assinante", resultado.signatario or "—")
-    _row(c, x + 9 * cm, y, "Data/hora da assinatura", _fmt_dt(resultado.assinado_em))
+    # `assinado_em` já vem em Brasília de `validar_publico` — não converter de novo.
+    _row(c, x + 9 * cm, y, "Data/hora da assinatura (Brasília)", _fmt_dt(resultado.assinado_em))
 
     y -= 1.1 * cm
     _row(c, x, y, "Processo", resultado.processo_numero or "—")
@@ -197,7 +221,7 @@ def gerar_comprovante_publico_pdf(
 
     c.setFillColor(GRAY)
     c.setFont("Helvetica", 7)
-    c.drawString(x, 1.5 * cm, f"Emitido em {_fmt_dt(datetime.now())} · aprimora")
+    c.drawString(x, 1.5 * cm, f"Emitido em {_fmt_dt(_agora_brasilia())} (hora de Brasília) · aprimora")
 
     c.showPage()
     c.save()

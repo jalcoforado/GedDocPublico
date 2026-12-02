@@ -74,6 +74,11 @@ class MinutaCreate(BaseModel):
     # é no instante da criação, não há como preencher depois e re-resolver).
     destinatario: str | None = Field(default=None, max_length=300)
     finalidade: MinutaFinalidade = "documento"
+    # SI-72 — redigir a VERSÃO NOVA de um anexo do processo: ao finalizar, o PDF
+    # entra como versão seguinte dele. Sem template nem corpo, e com o anterior
+    # também redigido, o rascunho já nasce com o texto do anterior.
+    id_anexo_substitui: int | None = None
+    motivo_versao: str | None = Field(default=None, max_length=1000)
 
 
 class MinutaUpdate(BaseModel):
@@ -81,6 +86,21 @@ class MinutaUpdate(BaseModel):
     corpo_html: str | None = None
     destinatario: str | None = Field(default=None, max_length=300)
     # Lock otimista: versão que o cliente carregou. Se divergir da atual → 409.
+    versao: int | None = None
+
+
+class MinutaAplicarModelo(BaseModel):
+    """SI-67 — trocar o modelo de um rascunho já aberto no editor.
+
+    `id_template` nulo = documento em branco. O texto atual é SUBSTITUÍDO (a
+    tela avisa antes); a versão anterior continua no histórico da minuta.
+    """
+
+    id_template: int | None = None
+    # Alimenta {{destinatario.nome}} na resolução e fica gravado na minuta: a
+    # pessoa pode ter mudado o destinatário na tela sem salvar.
+    destinatario: str | None = Field(default=None, max_length=300)
+    # Lock otimista, como no salvar.
     versao: int | None = None
 
 
@@ -105,6 +125,8 @@ class MinutaOut(BaseModel):
     finalizada_em: datetime | None
     criado_em: datetime
     atualizado_em: datetime | None
+    id_anexo_substitui: int | None = None
+    motivo_versao: str | None = None
 
 
 class MinutaListItem(BaseModel):
@@ -121,6 +143,7 @@ class MinutaListItem(BaseModel):
     id_usuario_criacao: int
     criado_em: datetime
     atualizado_em: datetime | None
+    id_anexo_substitui: int | None = None
 
 
 class DespachoConcluidoOut(BaseModel):

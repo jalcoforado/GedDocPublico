@@ -18,9 +18,17 @@ from pypdf import PdfReader, PdfWriter
 from ..schemas.processo import ProcessoDetail
 from .pdf_capa import gerar_capa_pdf
 from .pdf_carimbo import CarimboError, carimbar_anexo_com_cache
+from .pdf_selo_assinatura import SeloAssinatura, aplicar_selos_pdf_bytes
 
 
-async def gerar_processo_completo_pdf(detail: ProcessoDetail, *, tenant_slug: str) -> bytes:
+async def gerar_processo_completo_pdf(
+    detail: ProcessoDetail,
+    *,
+    tenant_slug: str,
+    selos: dict[int, list[SeloAssinatura]] | None = None,
+) -> bytes:
+    """`selos` (SI-68): por id de anexo, os selos das assinaturas posicionadas,
+    desenhados por cima do carimbo — os mesmos do `carimbado.pdf` avulso."""
     writer = PdfWriter()
 
     # 1. Capa
@@ -34,8 +42,17 @@ async def gerar_processo_completo_pdf(detail: ProcessoDetail, *, tenant_slug: st
         if a.e_doc and a.e_doc.lower().endswith(".pdf")
     ]
     pdf_anexos.sort(key=lambda a: (a.ordem if a.ordem is not None else 9999, a.id))
+    # SI-72 — a versão substituída continua no PDF (folha não se renumera),
+    # mas com a faixa "substituído pela versão N".
+    por_id = {a.id: a for a in detail.anexos}
 
     for anexo in pdf_anexos:
+        # A sucessora pode não estar na lista (desentranhada); a versão dela é
+        # sempre a desta + 1.
+        substituta = None
+        if anexo.id_anexo_substituto is not None:
+            sucessora = por_id.get(anexo.id_anexo_substituto)
+            substituta = sucessora.versao if sucessora else (anexo.versao or 1) + 1
         # O original é lido pela abstração de storage (services/storage.py),
         # que mantém o fallback legado (Sobral) do download avulso.
         try:
@@ -45,6 +62,8 @@ async def gerar_processo_completo_pdf(detail: ProcessoDetail, *, tenant_slug: st
                 numero_processo=detail.numero_processo,
                 e_doc=anexo.e_doc or "",
                 tenant_slug=tenant_slug,
+                versao=anexo.versao or 1,
+                substituido_pela_versao=substituta,
             )
         except CarimboError:
             # PDF corrompido — pula em vez de quebrar a montagem inteira.
@@ -53,7 +72,13 @@ async def gerar_processo_completo_pdf(detail: ProcessoDetail, *, tenant_slug: st
             # Arquivo ausente do storage — pula, como antes da abstração.
             continue
         try:
-            for p in PdfReader(str(carimbado_path)).pages:
+            do_anexo = (selos or {}).get(anexo.id)
+            origem = (
+                BytesIO(aplicar_selos_pdf_bytes(carimbado_path.read_bytes(), do_anexo))
+                if do_anexo
+                else str(carimbado_path)
+            )
+            for p in PdfReader(origem).pages:
                 writer.add_page(p)
         except Exception:
             continue

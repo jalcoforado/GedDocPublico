@@ -28,6 +28,7 @@ from ..models import (
     Usuario,
 )
 from ..schemas.minuta import (
+    MinutaAplicarModelo,
     MinutaCreate,
     MinutaUpdate,
     TemplateDocumentoCreate,
@@ -397,6 +398,20 @@ async def listar_historico_minuta(
     return list((await db.execute(stmt)).scalars().all())
 
 
+async def _alvo_de_versao_http(
+    db: AsyncSession, processo_id: int, anexo_id: int, *, tenant_id: int, travar: bool
+):
+    """`anexos.alvo_de_versao` com os erros já em HTTP (minuta fala HTTP)."""
+    try:
+        return await anexos_svc.alvo_de_versao(
+            db, processo_id, anexo_id, tenant_id=tenant_id, travar=travar
+        )
+    except anexos_svc.AnexoNaoEncontrado as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except anexos_svc.AnexoConflito as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+
+
 async def criar_minuta(
     db: AsyncSession,
     *,
@@ -414,6 +429,28 @@ async def criar_minuta(
             detail="Despacho é redigido no editor do sistema, não no Google Docs.",
         )
 
+    # SI-72 — rascunho que vai virar a versão nova de um anexo do processo.
+    texto_anterior: str | None = None
+    if payload.id_anexo_substitui is not None:
+        if payload.finalidade != "documento":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Despacho não é versão de outro documento.",
+            )
+        anterior = await _alvo_de_versao_http(
+            db, processo_id, payload.id_anexo_substitui, tenant_id=tenant_id, travar=False
+        )
+        origem_anterior = (
+            await db.execute(
+                select(Minuta.corpo_html).where(
+                    Minuta.id_anexo_final == anterior.id,
+                    Minuta.tenant_id == tenant_id,
+                    Minuta.excluido.is_(False),
+                )
+            )
+        ).scalars().first()
+        texto_anterior = origem_anterior
+
     corpo_html: str | None
     if payload.origem == "google":
         # O documento vive no Google Docs até o import (PR-D). Sem corpo local.
@@ -429,7 +466,9 @@ async def criar_minuta(
         corpo_html = ph.resolve(template.corpo_html, contexto)
         corpo_html = sanitizar_html(corpo_html)
     else:
-        corpo_html = payload.corpo_html or ""
+        # Versão nova de documento redigido, sem texto informado: começa do
+        # texto da versão anterior — corrigir, não reescrever.
+        corpo_html = payload.corpo_html or texto_anterior or ""
         corpo_html = sanitizar_html(corpo_html)
 
     agora = _utcnow()
@@ -446,6 +485,8 @@ async def criar_minuta(
         corpo_html=corpo_html,
         id_usuario_criacao=usuario.id,
         criado_em=agora,
+        id_anexo_substitui=payload.id_anexo_substitui,
+        motivo_versao=(payload.motivo_versao or "").strip() or None,
     )
     db.add(m)
     await db.flush()
@@ -536,6 +577,90 @@ async def atualizar_minuta(
         entidade="minuta",
         id_entidade=m.id,
         payload={"id_processo": m.id_processo},
+    )
+    await db.commit()
+
+    return m
+
+
+async def aplicar_modelo_na_minuta(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    minuta_id: int,
+    usuario: Usuario,
+    payload: MinutaAplicarModelo,
+) -> Minuta:
+    """Troca o modelo de um rascunho a qualquer momento (SI-67).
+
+    Até aqui o modelo só era escolhido ao CRIAR a minuta: para trocar, a
+    pessoa apagava o rascunho e começava outro. Agora o editor tem o botão
+    "Modelos de documentos", como no Suite. O corpo é refeito a partir do
+    modelo com os campos automáticos do processo (`services/placeholders.py`)
+    e SUBSTITUI o texto atual — a tela avisa antes. Nada se perde: a troca
+    sobe a versão e o texto anterior fica em `minuta_historico`.
+
+    A rota chama `obter_minuta_autorizada` antes (sigilo do processo e
+    rascunho de despacho alheio); aqui ficam as regras do rascunho.
+    """
+    m = await obter_minuta(db, tenant_id=tenant_id, minuta_id=minuta_id)
+    if m.status != "rascunho":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Minuta finalizada/cancelada não pode ser editada.",
+        )
+    if m.origem != "interno":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Documento do Google Docs é editado lá; o modelo não se troca por aqui.",
+        )
+    if payload.versao is not None and payload.versao != m.versao:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A minuta foi alterada por outra pessoa. Recarregue antes de trocar o modelo.",
+        )
+
+    dados = payload.model_dump(exclude_unset=True)
+    if "destinatario" in dados:
+        m.destinatario = dados["destinatario"]
+
+    if payload.id_template is None:
+        corpo_html = ""
+    else:
+        template = await obter_template(db, tenant_id=tenant_id, template_id=payload.id_template)
+        processo = await _obter_processo(db, tenant_id=tenant_id, processo_id=m.id_processo)
+        contexto = await ph.build_context(
+            db, tenant_id=tenant_id, processo=processo, usuario=usuario,
+            destinatario=m.destinatario,
+        )
+        corpo_html = sanitizar_html(ph.resolve(template.corpo_html, contexto))
+
+    agora = _utcnow()
+    m.id_template_origem = payload.id_template
+    m.corpo_html = corpo_html
+    m.atualizado_em = agora
+    m.versao += 1
+    db.add(
+        MinutaHistorico(
+            tenant_id=tenant_id,
+            id_minuta=m.id,
+            versao=m.versao,
+            corpo_html=corpo_html,
+            id_usuario=usuario.id,
+            criado_em=agora,
+        )
+    )
+    await db.commit()
+    await db.refresh(m)
+
+    await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=usuario.id,
+        acao="minuta.modelo_trocado",
+        entidade="minuta",
+        id_entidade=m.id,
+        payload={"id_processo": m.id_processo, "id_template": payload.id_template},
     )
     await db.commit()
 
@@ -839,19 +964,33 @@ async def virar_anexo_sem_commit(
             timbre=papel_timbrado(tenant),
         )
 
-    anexo = await anexos_svc._criar_anexo_from_bytes(
-        db,
-        m.id_processo,
-        content=pdf_bytes,
-        filename=f"{m.titulo}.pdf",
-        tenant_id=tenant_id,
-        tenant_slug=tenant_slug,
-        descricao=m.titulo,
-        id_tipo_anexo=None,
-        publico=publico,
-        usuario_id=usuario_id,
-        commit=False,
-    )
+    if m.id_anexo_substitui is not None:
+        # SI-72 — versão redigida: revalida AGORA, com trava (entre criar o
+        # rascunho e finalizar, outra versão pode ter chegado — aí 409 e o
+        # rascunho fica para ser refeito sobre a vigente).
+        anterior = await _alvo_de_versao_http(
+            db, m.id_processo, m.id_anexo_substitui, tenant_id=tenant_id, travar=True
+        )
+        anexo = await anexos_svc.criar_versao_sem_commit(
+            db, anterior, m.id_processo,
+            content=pdf_bytes, filename=f"{m.titulo}.pdf",
+            tenant_id=tenant_id, tenant_slug=tenant_slug, usuario_id=usuario_id,
+            motivo=m.motivo_versao, descricao=m.titulo,
+        )
+    else:
+        anexo = await anexos_svc._criar_anexo_from_bytes(
+            db,
+            m.id_processo,
+            content=pdf_bytes,
+            filename=f"{m.titulo}.pdf",
+            tenant_id=tenant_id,
+            tenant_slug=tenant_slug,
+            descricao=m.titulo,
+            id_tipo_anexo=None,
+            publico=publico,
+            usuario_id=usuario_id,
+            commit=False,
+        )
     await db.flush()  # garante anexo.id
 
     m.status = "finalizada"

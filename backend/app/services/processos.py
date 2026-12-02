@@ -18,10 +18,12 @@ from ..models import (
     Anexo,
     AnexoProcesso,
     AssinaturaAnexo,
+    AvaliacaoDocumento,
     Assunto,
     Despacho,
     Encaminhamento,
     Manifestante,
+    Minuta,
     Movimentacao,
     Prioridade,
     Processo,
@@ -56,6 +58,7 @@ from ..schemas.processo import (
     ProcessoListItem,
 )
 from . import cota_anexacao
+from .sigilo import corresponsavel_ativo_sql, filtro_visivel
 from .permanencia import No as NoDaLinha
 from .permanencia import calcular as calcular_permanencia
 from .prazos import calcular_prazo, inicio_do_prazo, prazo_da_caixa
@@ -75,6 +78,13 @@ _PARADO_DESDE = func.coalesce(
 # Prazo do encaminhamento VIGENTE: o mais recente que não foi cancelado, esteja
 # pendente (processo em trânsito) ou recebido (processo na mesa de quem o
 # recebeu). Encaminhamento cancelado não obriga ninguém.
+#
+# SI-63: o recebido ANTES do último desarquivamento também não. Desarquivar
+# reinicia o prazo (decisão do PO, SI-60); o prazo daquele envio já tinha sido
+# cumprido ou estourado antes do arquivamento, e sem este corte o processo
+# reaberto aparecia "atrasado" na caixa no mesmo instante. Pendente não entra
+# no corte: processo em trânsito não se arquiva, então todo envio pendente é
+# posterior ao desarquivamento.
 _PRAZO_ENCAMINHAMENTO = (
     select(Encaminhamento.data_prazo)
     .where(
@@ -82,6 +92,11 @@ _PRAZO_ENCAMINHAMENTO = (
         Encaminhamento.tenant_id == Processo.tenant_id,
         Encaminhamento.excluido.is_(False),
         Encaminhamento.cancelado.is_(False),
+        or_(
+            Processo.data_reinicio_prazo.is_(None),
+            Encaminhamento.data_hora_recebimento.is_(None),
+            Encaminhamento.data_hora_recebimento > Processo.data_reinicio_prazo,
+        ),
     )
     .order_by(Encaminhamento.id.desc())
     .limit(1)
@@ -413,7 +428,7 @@ async def contar_caixas(
     )
     stmt = tenant_filter(stmt, Processo, tenant_id)
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     linha = (await db.execute(stmt)).one()
     return CaixasContagem(**{c.value: getattr(linha, c.value) for c in CaixaProcesso})
 
@@ -459,7 +474,7 @@ async def painel_unidade(
         )
         stmt = tenant_filter(stmt, Processo, tenant_id)
         if niveis_permitidos is not None:
-            stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+            stmt = stmt.where(filtro_visivel(niveis_permitidos))
         return stmt
 
     agora = datetime.now()
@@ -552,7 +567,7 @@ async def list_processos(
     # Sigilo gradual — None = sem restrição (super-usuário); senão filtra pelos
     # níveis que a credencial do servidor alcança.
     if niveis_permitidos is not None:
-        base = base.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        base = base.where(filtro_visivel(niveis_permitidos))
 
     # F2 — recorte por responsabilidade. Some-se ao filtro de sigilo, nunca o
     # substitui: escopo diz "o que é meu", sigilo diz "o que posso ver", e um
@@ -567,8 +582,14 @@ async def list_processos(
         # lista cheia sob um rótulo que promete o contrário. Lista vazia é
         # errada de um jeito que a pessoa percebe na hora.
         if escopo is EscopoProcesso.meus:
+            # SI-76 — "meus" = sou o responsável OU um corresponsável ativo.
             base = (
-                base.where(Processo.id_usuario_responsavel == id_usuario_contexto)
+                base.where(
+                    or_(
+                        Processo.id_usuario_responsavel == id_usuario_contexto,
+                        corresponsavel_ativo_sql(id_usuario_contexto),
+                    )
+                )
                 if id_usuario_contexto is not None
                 else base.where(false())
             )
@@ -796,7 +817,7 @@ async def get_processo_detail(
     # Sigilo gradual — fora dos níveis acessíveis retorna None (404), sem
     # vazar a existência do processo sigiloso.
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     # Rascunho de outra pessoa também é 404 (SI-16), inclusive para
     # super-usuário — mesma regra de `sigilo.assert_acesso_processo`.
     stmt = stmt.where(
@@ -1092,6 +1113,53 @@ async def _load_anexos(
     )
     rows = (await db.execute(stmt)).all()
 
+    # SI-72 — versões. A substituída fica na lista (mesmo número, mesmas
+    # folhas); aqui só se descobre quem substituiu quem e quem aceita versão
+    # nova. Mesmas regras de `anexos.motivo_sem_nova_versao`, em lote.
+    ids = [a.id for a, _ap, _t in rows]
+    substituto: dict[int, int] = {}
+    de_minuta: set[int] = set()
+    if ids:
+        substituto = {
+            anterior: novo
+            for novo, anterior in (
+                await db.execute(
+                    select(Anexo.id, Anexo.id_anexo_anterior).where(
+                        Anexo.id_anexo_anterior.in_(ids),
+                        Anexo.tenant_id == tenant_id,
+                        Anexo.excluido.is_(False),
+                    )
+                )
+            ).all()
+        }
+        de_minuta = set(
+            (
+                await db.execute(
+                    select(Minuta.id_anexo_final).where(
+                        Minuta.id_anexo_final.in_(ids),
+                        Minuta.tenant_id == tenant_id,
+                        Minuta.excluido.is_(False),
+                    )
+                )
+            ).scalars().all()
+        )
+    principais = {ap.id_anexo_principal for _a, ap, _t in rows if ap.id_anexo_principal}
+
+    # SI-73 — avaliação mais recente de cada versão (o maior id vence).
+    avaliacao: dict[int, str] = {}
+    if ids:
+        for id_anexo, resultado in (
+            await db.execute(
+                select(AvaliacaoDocumento.id_anexo, AvaliacaoDocumento.resultado)
+                .where(
+                    AvaliacaoDocumento.id_anexo.in_(ids),
+                    AvaliacaoDocumento.tenant_id == tenant_id,
+                )
+                .order_by(AvaliacaoDocumento.id)
+            )
+        ).all():
+            avaliacao[id_anexo] = resultado or "aguardando"
+
     # F8 — numeração cumulativa. `PAGINAS_CAPA` é a página fixa que
     # `pdf_capa.py` sempre gera (um `showPage()` só). Mesmo filtro de
     # "conta no PDF consolidado" que `pdf_montagem.py` usa (extensão .pdf);
@@ -1120,6 +1188,19 @@ async def _load_anexos(
                 documento_numero=idx,
                 pagina_processo=pagina_processo,
                 id_anexo_principal=ap.id_anexo_principal,
+                versao=a.versao or 1,
+                id_anexo_anterior=a.id_anexo_anterior,
+                id_anexo_substituto=substituto.get(a.id),
+                motivo_versao=a.motivo_versao,
+                aceita_nova_versao=(
+                    a.id not in substituto
+                    and not ap.anexo_herdado
+                    and ap.id_anexo_principal is None
+                    and a.id not in principais
+                    and avaliacao.get(a.id) != "aguardando"
+                ),
+                redigido=a.id in de_minuta,
+                avaliacao=avaliacao.get(a.id),
             )
         )
     return resultado

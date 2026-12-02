@@ -40,6 +40,46 @@ def _ext_of(filename: str) -> str:
     return filename.rsplit(".", 1)[1].strip().lower()[:10]
 
 
+def contar_paginas_pdf(content: bytes) -> int | None:
+    """Páginas do PDF, lidas pela árvore de páginas (pypdf).
+
+    Até o SI-72 a conta era `content.count(b"/Type /Page")`, que também casa
+    com o nó `/Type /Pages` da árvore: um PDF de 17 páginas virava 18, e o
+    erro se propagava para as "fls." de todo documento seguinte. Em PDF com
+    object streams comprimidos a mesma busca contava a menos. A busca textual
+    fica só como último recurso, para PDF que o pypdf não consegue abrir, e
+    descontando os nós `/Pages`.
+    """
+    try:
+        from io import BytesIO
+
+        from pypdf import PdfReader
+
+        return len(PdfReader(BytesIO(content)).pages) or None
+    except Exception:  # noqa: BLE001 — PDF malformado: cai na estimativa
+        try:
+            n = content.count(b"/Type /Page") - content.count(b"/Type /Pages")
+            return n if n > 0 else None
+        except Exception:  # noqa: BLE001
+            return None
+
+
+async def _ler_upload(file: UploadFile) -> bytes:
+    """Valida nome, extensão e tamanho do arquivo enviado e devolve os bytes.
+    Comum ao upload avulso e à versão nova (SI-72)."""
+    settings = get_settings()
+    if not file.filename:
+        raise AnexoError("Arquivo sem nome")
+    ext = _ext_of(file.filename)
+    if ext not in ALLOWED_EXTS:
+        raise AnexoError(f"Extensão '.{ext}' não permitida")
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise AnexoError(f"Arquivo excede {settings.max_upload_size_mb} MB")
+    return content
+
+
 async def upload_anexo(
     db: AsyncSession,
     processo_id: int,
@@ -55,18 +95,7 @@ async def upload_anexo(
 ) -> Anexo:
     """Recebe um `UploadFile` (upload manual): valida nome/extensão/tamanho e
     delega a criação do anexo ao núcleo `_criar_anexo_from_bytes`."""
-    settings = get_settings()
-
-    if not file.filename:
-        raise AnexoError("Arquivo sem nome")
-    ext = _ext_of(file.filename)
-    if ext not in ALLOWED_EXTS:
-        raise AnexoError(f"Extensão '.{ext}' não permitida")
-
-    max_bytes = settings.max_upload_size_mb * 1024 * 1024
-    content = await file.read(max_bytes + 1)
-    if len(content) > max_bytes:
-        raise AnexoError(f"Arquivo excede {settings.max_upload_size_mb} MB")
+    content = await _ler_upload(file)
 
     return await _criar_anexo_from_bytes(
         db,
@@ -95,6 +124,9 @@ async def _persistir_arquivo(
     publico: bool,
     usuario_id: int | None,
     documento_exigido_key: str | None = None,
+    id_anexo_anterior: int | None = None,
+    versao: int = 1,
+    motivo_versao: str | None = None,
 ) -> Anexo:
     """Núcleo PURO de persistência: valida extensão, grava o arquivo no storage
     do tenant e cria a linha `Anexo`. NÃO valida processo, NÃO cria vínculo
@@ -111,12 +143,7 @@ async def _persistir_arquivo(
     if ext not in ALLOWED_EXTS:
         raise AnexoError(f"Extensão '.{ext}' não permitida")
 
-    qtd_paginas = None
-    if ext == "pdf":
-        try:
-            qtd_paginas = content.count(b"/Type /Page") or None
-        except Exception:
-            qtd_paginas = None
+    qtd_paginas = contar_paginas_pdf(content) if ext == "pdf" else None
 
     anexo = Anexo(
         tenant_id=tenant_id,
@@ -129,8 +156,13 @@ async def _persistir_arquivo(
         qtd_paginas=qtd_paginas,
         tamanho_bytes=len(content),
         documento_exigido_key=documento_exigido_key,
+        id_anexo_anterior=id_anexo_anterior,
+        versao=versao,
+        motivo_versao=motivo_versao,
     )
     db.add(anexo)
+    # O flush vem ANTES de gravar no storage: na versão nova (SI-72) é ele que
+    # esbarra no índice único da sucessora, e aí nenhum byte fica órfão.
     await db.flush()
 
     e_doc = f"{anexo.id}.{ext}"
@@ -157,6 +189,9 @@ async def _criar_anexo_from_bytes(
     documento_exigido_key: str | None = None,
     commit: bool = True,
     id_anexo_principal: int | None = None,
+    id_anexo_anterior: int | None = None,
+    versao: int = 1,
+    motivo_versao: str | None = None,
 ) -> Anexo:
     """Núcleo compartilhado da criação de anexo a partir de bytes em memória.
 
@@ -232,6 +267,9 @@ async def _criar_anexo_from_bytes(
         publico=publico,
         usuario_id=usuario_id,
         documento_exigido_key=documento_exigido_key,
+        id_anexo_anterior=id_anexo_anterior,
+        versao=versao,
+        motivo_versao=motivo_versao,
     )
 
     next_ordem = (
@@ -367,9 +405,23 @@ async def get_anexo_path_autorizado(
             )
         except SigiloAcessoError:
             continue
-        return await get_anexo_path(
+        resultado = await get_anexo_path(
             db, anexo_id, tenant_id=tenant_id, tenant_slug=tenant_slug
         )
+        # SI-64 — documento de processo restrito ou acima: quem abriu fica
+        # registrado. Aqui, e não em cada rota, porque toda via que serve o
+        # arquivo passa por esta função.
+        from .sigilo import registrar_acesso
+
+        await registrar_acesso(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=usuario.id,
+            processo_id=processo_id,
+            acao="processo.anexo_acessado",
+            payload={"id_anexo": anexo_id},
+        )
+        return resultado
     raise SigiloAcessoError("Anexo não encontrado")
 
 
@@ -433,6 +485,27 @@ async def delete_anexo(
     ).scalar_one_or_none()
     if anexo is None:
         raise AnexoError("Anexo não encontrado")
+
+    # SI-72: a versão SUBSTITUÍDA é histórico e não sai. A VIGENTE pode ser
+    # excluída (arquivo errado enviado por engano), desde que não assinada —
+    # checado acima; a anterior volta a ser a vigente, porque a sucessora
+    # excluída deixa de contar (`sucessora_de` e o índice único olham só
+    # `excluido = false`).
+    if await sucessora_de(db, anexo_id, tenant_id=tenant_id) is not None:
+        raise AnexoError(
+            "Este documento já foi substituído por uma versão posterior e "
+            "faz parte do histórico; não pode ser excluído."
+        )
+    # SI-73: documento com avaliação registrada (aguardando ou decidida) não
+    # sai. Excluir a correção "ressuscitaria" a versão devolvida, e excluir a
+    # aprovada apagaria do processo o que o avaliador aprovou.
+    from .avaliacoes import anexo_tem_avaliacao  # lazy: evita ciclo de import
+
+    if await anexo_tem_avaliacao(db, anexo_id, tenant_id=tenant_id):
+        raise AnexoError(
+            "Este documento tem avaliação registrada e faz parte do histórico; "
+            "não pode ser excluído. Envie uma versão nova se precisar corrigi-lo."
+        )
 
     vinculo = (
         await db.execute(

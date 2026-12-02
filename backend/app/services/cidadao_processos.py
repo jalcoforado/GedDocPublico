@@ -188,7 +188,18 @@ async def get_meu_detail(
         for mov, acao, ut in movs
     ]
 
-    # Anexos públicos do processo — cidadão não vê sigilosos.
+    # Anexos públicos do processo — cidadão não vê sigilosos. Desde o SI-72,
+    # só a versão vigente: a substituída fica no processo, não no portal.
+    Sucessora = aliased(Anexo, name="sucessora")
+    substituido = (
+        select(Sucessora.id)
+        .where(
+            Sucessora.id_anexo_anterior == Anexo.id,
+            Sucessora.tenant_id == tenant_id,
+            Sucessora.excluido.is_(False),
+        )
+        .exists()
+    )
     anexos_rows = (
         await db.execute(
             select(Anexo)
@@ -201,6 +212,7 @@ async def get_meu_detail(
                 Anexo.publico.is_(True),
                 Anexo.excluido.is_(False),
                 Anexo.ativo.is_(True),
+                ~substituido,
             )
             .order_by(AnexoProcesso.ordem)
         )
@@ -411,6 +423,14 @@ async def _criar_processo_publico(
     if sugestoes and sugestoes[0].score >= 0.3:
         id_ccd = sugestoes[0].id_ccd_classe
 
+    # SI-64 — o cidadão não escolhe nível: o mínimo do assunto SOBE o nível
+    # (uma denúncia pelo portal nasce restrita como a do balcão).
+    from .sigilo import aplicar_minimo, hipotese_legal_para
+
+    nivel_sigilo = await aplicar_minimo(
+        db, tenant_id=tenant_id, id_assunto=id_assunto, nivel=nivel_sigilo, elevar=True
+    )
+
     processo = Processo(
         tenant_id=tenant_id,
         id_assunto=id_assunto,
@@ -420,6 +440,7 @@ async def _criar_processo_publico(
         corpo=corpo,
         numero_processo=numero_processo,
         nivel_sigilo=nivel_sigilo,
+        sigilo_fundamento_legal=hipotese_legal_para(nivel_sigilo, None),
         externo=True,
         virtual=True,
         data_hora_abertura=now,
