@@ -160,7 +160,8 @@ export function WorkflowDiagram({
       id: `e${i}`,
       source: t.de,
       target: t.para,
-      label: t.label,
+      // SI-75 — a seta que exige aprovação documental se reconhece no desenho.
+      label: t.exige_aprovacao_documental ? `🔒 ${t.label}` : t.label,
       ...ROTULO_TRANSICAO,
       labelBgPadding: [4, 2],
       style: {

@@ -7,6 +7,7 @@ from .assinatura import (
 from .apensamento import ProcessoApensamento, ProcessoVolume
 from .assunto import Assunto, AssuntoTipoProcessoTipoAnexo, TipoAnexo, TipoProcesso
 from .audit import AuditLog
+from .avaliacao import AvaliacaoDocumento, AvaliacaoPedido
 from .ccd import CcdClasse, TtdRegra
 from .complementacao_documental import ComplementacaoDocumental
 from .especie_documental import EspecieDocumental
@@ -120,6 +121,7 @@ from .transporte_regulado import (
     VeiculoDocumento as VeiculoDocumentoRegulado,
     VeiculoAvaliacao,
 )
+from .corresponsavel import ProcessoCorresponsavel
 from .marcador import Marcador, ProcessoFavorito, ProcessoMarcador
 from .relatorio_salvo import RelatorioSalvo
 from .unidade_trabalho import TipoUnidadeTrabalho, UnidadeTrabalho
@@ -143,6 +145,8 @@ __all__ = [
     "Assunto",
     "AssuntoTipoProcessoTipoAnexo",
     "AuditLog",
+    "AvaliacaoDocumento",
+    "AvaliacaoPedido",
     "Alcada",
     "Bairro",
     "BloqueioSaldo",
@@ -168,6 +172,7 @@ __all__ = [
     "Prioridade",
     "Processo",
     "ProcessoApensamento",
+    "ProcessoCorresponsavel",
     "ProcessoFavorito",
     "RelatorioSalvo",
     "ProcessoMarcador",

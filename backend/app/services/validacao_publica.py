@@ -57,6 +57,15 @@ class ValidacaoPublicaError(Exception):
     pass
 
 
+def _hora_brasilia(dt: datetime | None) -> datetime | None:
+    """`dt_assinatura` (UTC sem fuso) → hora de Brasília, sem fuso (SI-68).
+    A mesma do selo no PDF: a data da assinatura é a data oficial do
+    documento e não pode mudar de dia conforme o fuso."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt)
+
+
 def status_validacao_publica(
     *,
     codigo_validacao: str | None,
@@ -216,18 +225,32 @@ async def validar_publico(
         if integro
         else "Documento alterado após a assinatura (hash divergente)."
     )
+    # SI-72: o processo pode ter juntado uma versão nova deste documento. A
+    # assinatura segue válida para este arquivo, mas quem confere precisa
+    # saber que ele não é mais o vigente.
+    substituido = (
+        await anexos_svc.sucessora_de(db, aa.id_anexo, tenant_id=tenant_id)
+    ) is not None
+    if substituido:
+        detalhe += (
+            " Atenção: este documento foi substituído no processo por uma "
+            "versão posterior."
+        )
     return ValidacaoPublicaOut(
         valido=True,
         integro=integro,
         signatario=nome,
         processo_numero=proc.numero_processo,
-        assinado_em=aa.dt_assinatura,
+        # Hora de Brasília, sem fuso: a tela pública e o comprovante público
+        # mostram como vem (o navegador não converte data sem fuso).
+        assinado_em=_hora_brasilia(aa.dt_assinatura),
         hash=aa.documento_hash,
         algoritmo=aa.hash_algoritmo or "sha256",
         versao_documento=aa.documento_versao,
         status="assinada",
         detalhe=detalhe,
         aviso=AVISO,
+        substituido=substituido,
     )
 
 

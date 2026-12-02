@@ -2,6 +2,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   FolderTree,
@@ -52,6 +53,15 @@ export const menuProtocolo: MenuModulo = {
         // O painel abre o grupo: é a porta do módulo (ver `raiz` acima).
         { label: "Painel de controle", href: "/m/protocolo/painel", icon: LayoutDashboard, perm: "processo" },
         { label: "Caixas de trabalho", href: ROTA_PROCESSOS, icon: Rows3, perm: "processo" },
+        // SI-74 — "Para avaliar" e "Avaliações solicitadas" são ABAS desta
+        // tela (mesma regra das caixas). `anyOf`: o avaliador pode ter só
+        // `documento_avaliar`; é a mesma leitura do backend (`/avaliacoes`).
+        {
+          label: "Avaliações",
+          href: "/m/protocolo/avaliacoes",
+          icon: ClipboardCheck,
+          anyOf: ["processo", "documento_avaliar"],
+        },
         { label: "Balcão", href: "/m/protocolo/protocolo/balcao", icon: Inbox, perm: "processo" },
         { label: "Relatórios", href: "/m/protocolo/relatorios", icon: BarChart3, perm: "processo" },
         // Índice do resto do módulo (`/m/protocolo/cadastros`): os três grupos

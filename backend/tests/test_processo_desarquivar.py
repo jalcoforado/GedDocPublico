@@ -224,6 +224,86 @@ async def test_dashboard_deixa_de_contar_o_desarquivado(admin_engine, cen):
     assert await _arquivados() == 0
 
 
+async def _recebido_com_prazo_vencido(engine, cen) -> None:
+    """`arquivado` chegou a A por um envio de B, recebido há 20 dias com prazo
+    vencido há 10 — o caso real de quem arquiva depois de estourar o prazo do
+    envio. Grava também a movimentação do envio: é dela que a tramitação lê
+    as etapas."""
+    pid = cen["procs"]["arquivado"]
+    async with _sm(engine)() as s:
+        mov_id = (await s.execute(text("""
+            INSERT INTO protocolos.movimentacao
+                (tenant_id, id_processo, id_unidade_responsavel, id_acao, id_usuario,
+                 data_hora_movimentacao, ativo, excluido)
+            SELECT :t, :p, :b, a.id, :u, :quando, true, false
+              FROM protocolos.acao a WHERE a.flag = 'ENCAMINHAMENTO' AND NOT a.excluido
+             LIMIT 1
+            RETURNING id
+        """), {"t": cen["tenant"].id, "p": pid, "b": cen["b"], "u": cen["operador"],
+               "quando": datetime.now() - timedelta(days=21)})).scalar_one()
+        await s.execute(text("""
+            INSERT INTO protocolos.encaminhamento
+                (tenant_id, id_processo, id_unidade_origem, id_unidade_destino,
+                 id_prioridade, quantidade_folhas, externo, recebido,
+                 data_hora_recebimento, data_prazo, cancelado, recusado,
+                 id_usuario, ativo, excluido, id_movimentacao)
+            VALUES (:t, :p, :b, :a, :prio, 0, false, true, :receb, :prazo, false,
+                    false, :u, true, false, :mov)
+        """), {"t": cen["tenant"].id, "p": pid, "a": cen["a"], "b": cen["b"],
+               "prio": cen["prioridade"], "u": cen["operador"], "mov": mov_id,
+               "receb": datetime.now() - timedelta(days=20),
+               "prazo": (datetime.now() - timedelta(days=10)).date()})
+        await s.commit()
+
+
+@pytest.mark.asyncio
+async def test_prazo_do_envio_antigo_nao_vale_depois_de_desarquivar(admin_engine, cen):
+    """SI-63. O prazo do envio que trouxe o processo já tinha estourado antes
+    do arquivamento. Desarquivar reinicia o prazo (SI-60): a caixa não pode
+    pintar o processo reaberto de "atrasado" no mesmo instante."""
+    await _recebido_com_prazo_vencido(admin_engine, cen)
+
+    await _desarquiva(admin_engine, cen)
+
+    d = await _detalhe(admin_engine, cen)
+    assert d.prazo_caixa_status != "atrasado"
+    assert d.prazo_caixa_origem != "encaminhamento"
+    # Envio NOVO, depois do desarquivamento, volta a obrigar.
+    async with _sm(admin_engine)() as s:
+        await encaminhar(
+            s, cen["procs"]["arquivado"],
+            EncaminharRequest(id_unidade_destino=cen["b"], id_prioridade=cen["prioridade"],
+                              data_prazo=datetime.now().date()),
+            tenant_id=cen["tenant"].id, usuario_id=cen["operador"], is_super_usuario=True,
+        )
+    d = await _detalhe(admin_engine, cen)
+    assert (d.prazo_caixa_status, d.prazo_caixa_origem) == ("vencendo", "encaminhamento")
+
+
+@pytest.mark.asyncio
+async def test_tramitacao_reabre_a_etapa_sem_o_prazo_antigo(admin_engine, cen):
+    """SI-63. Na tramitação, a etapa em A fecha no arquivamento e o
+    desarquivamento abre outra, sem o prazo do envio antigo — senão o
+    processo reaberto já sai do relatório com etapa "atrasada"."""
+    from app.services.relatorios_tramitacao import resumir_tramitacao
+
+    await _recebido_com_prazo_vencido(admin_engine, cen)
+    await _desarquiva(admin_engine, cen)
+
+    pid = cen["procs"]["arquivado"]
+    async with _sm(admin_engine)() as s:
+        r = (await resumir_tramitacao(
+            s, [(pid, datetime.now() - timedelta(days=30), cen["b"], "B")],
+            tenant_id=cen["tenant"].id, agora=datetime.now(),
+        ))[pid]
+    ultima, anterior = r.etapas[-1], r.etapas[-2]
+    assert ultima.id_unidade == cen["a"] and ultima.saiu_em is None
+    assert ultima.prazo_estipulado is None and ultima.atrasou is False
+    assert anterior.id_unidade == cen["a"] and anterior.saiu_em <= ultima.chegou_em
+    # A etapa de antes do arquivamento estourou de verdade: isso continua lá.
+    assert anterior.atrasou is True
+
+
 # --------------------------------------------------------------------------
 # O que é bloqueado, e com qual mensagem
 # --------------------------------------------------------------------------

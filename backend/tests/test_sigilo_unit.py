@@ -26,9 +26,11 @@ from app.services.sigilo import (
 
 
 def test_niveis_ordem_e_ranks():
-    assert NIVEIS == ("ostensivo", "interno", "reservado", "secreto", "ultrassecreto")
+    # SI-64: `restrito` (LAI art. 31) entre interno e reservado.
+    assert NIVEIS == ("ostensivo", "interno", "restrito", "reservado", "secreto", "ultrassecreto")
     assert NIVEL_RANK["ostensivo"] == 0
-    assert NIVEL_RANK["ultrassecreto"] == 4
+    assert NIVEL_RANK["ultrassecreto"] == 5
+    assert NIVEL_RANK["interno"] < NIVEL_RANK["restrito"] < NIVEL_RANK["reservado"]
     # rank crescente == sensibilidade crescente
     assert NIVEL_RANK["reservado"] < NIVEL_RANK["secreto"] < NIVEL_RANK["ultrassecreto"]
 
@@ -45,6 +47,7 @@ def test_exige_tci():
     assert exige_tci("ultrassecreto")
     assert not exige_tci("ostensivo")
     assert not exige_tci("interno")
+    assert not exige_tci("restrito")
 
 
 def test_prazo_max_anos_lai():
@@ -54,6 +57,7 @@ def test_prazo_max_anos_lai():
     assert PRAZO_MAX_ANOS["ultrassecreto"] == 25
     assert PRAZO_MAX_ANOS["ostensivo"] is None
     assert PRAZO_MAX_ANOS["interno"] is None
+    assert PRAZO_MAX_ANOS["restrito"] is None
 
 
 def test_niveis_permitidos_por_credencial():
@@ -62,6 +66,7 @@ def test_niveis_permitidos_por_credencial():
     assert niveis_permitidos("secreto") == [
         "ostensivo",
         "interno",
+        "restrito",
         "reservado",
         "secreto",
     ]

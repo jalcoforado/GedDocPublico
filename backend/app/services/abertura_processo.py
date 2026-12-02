@@ -112,11 +112,17 @@ async def abrir_processo(
 
     now = datetime.now()
 
-    # Sigilo gradual — resolve ostensivo/interno (publico é coluna gerada).
-    from .sigilo import SigiloError, resolver_nivel_criacao
+    # Sigilo gradual — resolve ostensivo/interno/restrito (publico é coluna
+    # gerada) e confere o mínimo do assunto (SI-64): abaixo dele, recusa.
+    from .sigilo import SigiloError, aplicar_minimo, hipotese_legal_para, resolver_nivel_criacao
 
     try:
-        nivel_sigilo = resolver_nivel_criacao(payload.nivel_sigilo, payload.publico)
+        nivel_sigilo = await aplicar_minimo(
+            db,
+            tenant_id=tenant_id,
+            id_assunto=payload.id_assunto,
+            nivel=resolver_nivel_criacao(payload.nivel_sigilo, payload.publico),
+        )
     except SigiloError as e:
         raise AberturaError(str(e)) from e
 
@@ -132,6 +138,7 @@ async def abrir_processo(
         numero_processo=numero_processo,
         situacao="rascunho" if payload.rascunho else "protocolado",
         nivel_sigilo=nivel_sigilo,
+        sigilo_fundamento_legal=hipotese_legal_para(nivel_sigilo, payload.hipotese_legal),
         externo=payload.externo,
         virtual=payload.virtual,
         canal_entrada=payload.canal_entrada,

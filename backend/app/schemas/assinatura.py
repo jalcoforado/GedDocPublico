@@ -17,8 +17,22 @@ class SolicitarAssinaturaRequest(BaseModel):
     id_tipo_assinatura: int | None = None
 
 
+class PosicaoSelo(BaseModel):
+    """Onde o selo da assinatura aparece no PDF (SI-68).
+
+    `x`/`y` são o canto superior esquerdo do quadrado em FRAÇÃO da página como
+    ela é vista na tela (0–1, origem no canto superior esquerdo, rotação já
+    aplicada). O backend converte para pontos e mantém o selo dentro da página.
+    """
+    pagina: int = Field(ge=1)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+
+
 class AssinarRequest(BaseModel):
     senha: str = Field(min_length=1)
+    # SI-68: opcional. Sem ela a assinatura vale como antes, sem selo no PDF.
+    posicao: PosicaoSelo | None = None
 
 
 class AssinaturaAnexoStatus(BaseModel):
@@ -104,6 +118,7 @@ class ValidacaoPublicaOut(BaseModel):
     integro: bool | None = None
     signatario: str | None = None
     processo_numero: str | None = None
+    # Hora de Brasília, sem fuso (SI-68) — a mesma do selo no PDF.
     assinado_em: datetime | None = None
     hash: str | None = None
     algoritmo: str | None = None
@@ -111,6 +126,9 @@ class ValidacaoPublicaOut(BaseModel):
     status: str | None = None
     detalhe: str | None = None
     aviso: str | None = None
+    # SI-72: True quando o documento assinado foi substituído no processo por
+    # uma versão posterior. A assinatura continua valendo para ESTE arquivo.
+    substituido: bool | None = None
 
 
 class SolicitacaoOut(BaseModel):
@@ -136,3 +154,5 @@ class PendenciaAssinatura(BaseModel):
     numero_processo: str | None  # E3 — None se processo ainda é rascunho
     nome_solicitante: str | None
     dt_inicio: datetime
+    # SI-68: só PDF aceita posição do selo; a tela só oferece o quadrado nesse caso.
+    anexo_pdf: bool = False

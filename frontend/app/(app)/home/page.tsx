@@ -319,7 +319,7 @@ function CartaoProtocolo({ faixa }: { faixa: boolean }) {
   const p = q.data;
   return (
     <Cartao
-      titulo="Protocolo"
+      titulo="Processo Digital"
       icone={FileText}
       href={MENUS.protocolo.raiz}
       carregando={q.isLoading}
