@@ -3,21 +3,19 @@
  *
  * Um tema troca as superfícies (fundo, cartões, bordas, textos, barra
  * lateral), com versão clara e escura; claro/escuro continua sendo outra
- * escolha, a do sol e lua. As cores moram SÓ em `app/globals.css`
+ * escolha, a do Modo. As cores moram SÓ em `app/globals.css`
  * (`[data-skin="…"]`), que é o que o `contrast-check` mede — aqui fica a
  * lista, a ordem e o nome que a tela mostra.
  */
 export const SKINS = [
   { id: "padrao", nome: "Padrão" },
-  { id: "dusk", nome: "Dusk" },
-  { id: "noir", nome: "Noir" },
-  { id: "onyx", nome: "Onyx" },
-  { id: "abyss", nome: "Abyss" },
+  { id: "crepusculo", nome: "Crepúsculo" },
+  { id: "nanquim", nome: "Nanquim" },
+  { id: "onix", nome: "Ônix" },
+  { id: "oceano", nome: "Oceano" },
   { id: "glacial", nome: "Glacial" },
   { id: "musgo", nome: "Musgo" },
-  { id: "sakura", nome: "Sakura" },
-  { id: "papel", nome: "Papel" },
-  { id: "contraste", nome: "Alto contraste" },
+  { id: "cerejeira", nome: "Cerejeira" },
 ] as const;
 
 export type Skin = (typeof SKINS)[number]["id"];

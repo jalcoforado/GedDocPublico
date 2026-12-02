@@ -4,7 +4,7 @@ import { join } from "path";
 
 import { describe, expect, it } from "vitest";
 
-import { EXCECOES, MINIMO_AAA, TEMA_AAA, contraste, hslParaRgb, medir, medirTemas } from "../scripts/contrast-check.mjs";
+import { EXCECOES, contraste, hslParaRgb, medir, medirTemas } from "../scripts/contrast-check.mjs";
 
 /**
  * Guarda de contraste (UX-01, fatia 1.4).
@@ -68,15 +68,15 @@ describe("contraste dos pares de token (WCAG AA)", () => {
 
 /**
  * SI-91 — temas (skins). Cada tema troca superfícies, textos e a lateral nos
- * dois modos; todos precisam ler em AA, e o Alto contraste em AAA nos pares
- * de texto do próprio tema. Tema novo entra coberto: os ids saem do CSS.
+ * dois modos; todos precisam ler em AA. Tema novo entra coberto: os ids saem
+ * do CSS.
  */
 describe("contraste dos temas (SI-91)", () => {
   const { ids, linhas } = medirTemas();
 
-  it("acha os dez temas no CSS", () => {
+  it("acha os oito temas no CSS", () => {
     expect(ids).toEqual([
-      "padrao", "dusk", "noir", "onyx", "abyss", "glacial", "musgo", "sakura", "papel", "contraste",
+      "padrao", "crepusculo", "nanquim", "onix", "oceano", "glacial", "musgo", "cerejeira",
     ]);
   });
 
@@ -95,12 +95,6 @@ describe("contraste dos temas (SI-91)", () => {
         expect(doTema.some((l) => l.par === "sidebar-active/accent" && l.min === 3)).toBe(true);
       }
     }
-  });
-
-  it("o Alto contraste exige AAA no texto do tema", () => {
-    const texto = linhas.filter((l) => l.tema.startsWith(`${TEMA_AAA}/`) && l.par === "background/foreground");
-    expect(texto).toHaveLength(2);
-    for (const l of texto) expect(l.min).toBe(MINIMO_AAA);
   });
 
   it("reprova tema com lateral ilegível (inversão da guarda)", () => {

@@ -120,8 +120,7 @@ function medirUm(tema, vars, frente, fundo, min, linhas) {
  * (o que o tema não define vem dela, como na tela). Além dos pares
  * automáticos, os que o `-foreground` não cobre e que a tela usa: texto
  * apagado sobre cartão, texto do menu, link da marca e o marcador do item
- * ativo da lateral (forma, não texto: 3:1). O Alto contraste mede o texto
- * em AAA (7:1).
+ * ativo da lateral (forma, não texto: 3:1).
  */
 export const PARES_TEMA = [
   ["--foreground", "--background", null],
@@ -133,8 +132,6 @@ export const PARES_TEMA = [
   ["--brand", "--surface-1", null],
   ["--accent", "--sidebar-active", 3],
 ];
-export const MINIMO_AAA = 7;
-export const TEMA_AAA = "contraste";
 
 export function medirTemas(caminho = CSS) {
   const css = readFileSync(caminho, "utf-8");
@@ -142,7 +139,6 @@ export function medirTemas(caminho = CSS) {
   const ids = [...new Set([...css.matchAll(/data-skin-previa="([a-z0-9-]+)"/g)].map((m) => m[1]))];
   const linhas = [];
   for (const id of ids) {
-    const minTexto = id === TEMA_AAA ? MINIMO_AAA : MINIMO_PADRAO;
     for (const modo of ["light", "dark"]) {
       const seletor =
         modo === "light"
@@ -150,11 +146,9 @@ export function medirTemas(caminho = CSS) {
           : `:root.dark [data-skin-previa="${id}"]`;
       const vars = { ...base[modo], ...pegaBloco(css, seletor) };
       const tema = `${id}/${modo}`;
-      // Os automáticos em AA mesmo no Alto contraste: incluem os de status,
-      // que não mudam com o tema (vermelho é o mesmo em todos).
       medirPares(tema, vars, linhas);
       for (const [frente, fundo, min] of PARES_TEMA) {
-        medirUm(tema, vars, frente, fundo, min ?? minTexto, linhas);
+        medirUm(tema, vars, frente, fundo, min ?? MINIMO_PADRAO, linhas);
       }
     }
   }

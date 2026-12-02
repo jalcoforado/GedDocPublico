@@ -99,6 +99,6 @@ describe("CommandPalette — módulo e permissão", () => {
     expect(screen.getByText("Sair")).toBeTruthy();
     // SI-91: claro/escuro virou "Modo"; "Tema" é o skin, um item por tema.
     expect(screen.getByText(/modo: claro/i)).toBeTruthy();
-    expect(screen.getByText("Tema: Dusk")).toBeTruthy();
+    expect(screen.getByText("Tema: Crepúsculo")).toBeTruthy();
   });
 });

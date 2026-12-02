@@ -138,7 +138,7 @@ export function PerfilModal({
             onFechar();
             logout();
           }}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm text-danger transition-colors duration-fast hover:bg-danger-soft hover:text-danger-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-danger-soft-foreground transition-colors duration-fast hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
           Sair
@@ -169,7 +169,7 @@ export function PerfilModal({
                 onFechar();
                 logout();
               }}
-              className="inline-flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-sm text-danger transition-colors duration-fast hover:bg-danger-soft hover:text-danger-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-sm font-medium text-danger-soft-foreground transition-colors duration-fast hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sair
@@ -183,7 +183,7 @@ export function PerfilModal({
         <TabPanel value="aparencia" className={painel}>
           <SecaoPerfil
             titulo="Aparência"
-            descricao={'O modo é o mesmo do botão de sol e lua no topo da tela; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
+            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
           >
             <PreferenciasAparencia />
           </SecaoPerfil>

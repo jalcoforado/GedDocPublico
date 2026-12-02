@@ -25,21 +25,21 @@ afterEach(() => {
 });
 
 describe("PreferenciasAparencia — tema (SI-91)", () => {
-  it("mostra o modo e os dez temas, com o Padrão marcado", () => {
+  it("mostra o modo e os oito temas, com o Padrão marcado", () => {
     montar();
     expect(screen.getByRole("radiogroup", { name: "Modo" })).toBeTruthy();
     const temas = screen.getByRole("radiogroup", { name: "Tema" });
-    expect(within(temas).getAllByRole("radio")).toHaveLength(10);
+    expect(within(temas).getAllByRole("radio")).toHaveLength(8);
     expect(within(temas).getByRole("radio", { name: "Padrão" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("escolher um tema grava no <html> e guarda; o Padrão tira o atributo", () => {
     montar();
     const temas = screen.getByRole("radiogroup", { name: "Tema" });
-    fireEvent.click(within(temas).getByRole("radio", { name: "Dusk" }));
-    expect(document.documentElement.dataset.skin).toBe("dusk");
-    expect(localStorage.getItem(STORAGE_SKIN)).toBe("dusk");
-    expect(within(temas).getByRole("radio", { name: "Dusk" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(temas).getByRole("radio", { name: "Crepúsculo" }));
+    expect(document.documentElement.dataset.skin).toBe("crepusculo");
+    expect(localStorage.getItem(STORAGE_SKIN)).toBe("crepusculo");
+    expect(within(temas).getByRole("radio", { name: "Crepúsculo" })).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(within(temas).getByRole("radio", { name: "Padrão" }));
     expect(document.documentElement.dataset.skin).toBeUndefined();
@@ -51,11 +51,11 @@ describe("PreferenciasAparencia — tema (SI-91)", () => {
     const temas = screen.getByRole("radiogroup", { name: "Tema" });
     const padrao = within(temas).getByRole("radio", { name: "Padrão" });
     fireEvent.keyDown(padrao, { key: "ArrowRight" });
-    const dusk = within(temas).getByRole("radio", { name: "Dusk" });
-    expect(dusk).toHaveAttribute("aria-checked", "true");
-    expect(document.activeElement).toBe(dusk);
-    fireEvent.keyDown(dusk, { key: "End" });
-    expect(document.documentElement.dataset.skin).toBe("contraste");
+    const crepusculo = within(temas).getByRole("radio", { name: "Crepúsculo" });
+    expect(crepusculo).toHaveAttribute("aria-checked", "true");
+    expect(document.activeElement).toBe(crepusculo);
+    fireEvent.keyDown(crepusculo, { key: "End" });
+    expect(document.documentElement.dataset.skin).toBe("cerejeira");
   });
 
   it("cada cartão pinta a prévia com o CSS do próprio tema", () => {
@@ -64,7 +64,7 @@ describe("PreferenciasAparencia — tema (SI-91)", () => {
       (el) => (el as HTMLElement).dataset.skinPrevia,
     );
     expect(previas).toEqual([
-      "padrao", "dusk", "noir", "onyx", "abyss", "glacial", "musgo", "sakura", "papel", "contraste",
+      "padrao", "crepusculo", "nanquim", "onix", "oceano", "glacial", "musgo", "cerejeira",
     ]);
   });
 });
@@ -73,9 +73,9 @@ describe("THEME_INIT_SCRIPT — tema antes da 1ª pintura", () => {
   const rodar = () => new Function(THEME_INIT_SCRIPT)();
 
   it("aplica o tema guardado", () => {
-    localStorage.setItem(STORAGE_SKIN, "onyx");
+    localStorage.setItem(STORAGE_SKIN, "onix");
     rodar();
-    expect(document.documentElement.dataset.skin).toBe("onyx");
+    expect(document.documentElement.dataset.skin).toBe("onix");
   });
 
   it("ignora valor desconhecido e o Padrão", () => {
@@ -88,10 +88,10 @@ describe("THEME_INIT_SCRIPT — tema antes da 1ª pintura", () => {
   });
 
   it("o provider nasce com o tema que o script gravou, sem apagá-lo", () => {
-    localStorage.setItem(STORAGE_SKIN, "noir");
+    localStorage.setItem(STORAGE_SKIN, "nanquim");
     rodar();
     montar();
-    expect(document.documentElement.dataset.skin).toBe("noir");
-    expect(screen.getByRole("radio", { name: "Noir" })).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement.dataset.skin).toBe("nanquim");
+    expect(screen.getByRole("radio", { name: "Nanquim" })).toHaveAttribute("aria-checked", "true");
   });
 });
