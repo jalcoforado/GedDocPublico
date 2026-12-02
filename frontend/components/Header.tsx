@@ -3,7 +3,7 @@
 import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 
-import { AvatarDropdown } from "@/components/AvatarDropdown";
+import { AvatarPerfil } from "@/components/AvatarPerfil";
 import { BuscaGlobal } from "@/components/BuscaGlobal";
 import { useCommandPalette } from "@/components/CommandPalette";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
@@ -113,7 +113,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         </button>
         <ThemeToggle />
         <NotificacoesBell />
-        <AvatarDropdown />
+        <AvatarPerfil />
       </div>
     </header>
   );

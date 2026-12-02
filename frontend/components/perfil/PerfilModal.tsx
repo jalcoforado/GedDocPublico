@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, LogOut, Palette, Search, ShieldCheck, UserRound, X, KeyRound } from "lucide-react";
+import { Bell, KeyRound, Layers, LogOut, Palette, Search, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import { PreferenciasAparencia } from "@/components/PreferenciasAparencia";
@@ -12,6 +12,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
+import { useBranding } from "@/lib/branding";
 
 /*
  * SI-92 — "Meu perfil" deixou de ser página e virou um modal que abre por
@@ -80,7 +81,8 @@ export function PerfilModal({
   onAba: (a: AbaPerfil) => void;
   onFechar: () => void;
 }) {
-  const { user, logout } = useAuth();
+  const { user, perms, logout } = useAuth();
+  const branding = useBranding();
   if (!user) return null;
 
   // Aba com ícone: o nome acessível é o texto (o ícone é aria-hidden).
@@ -110,7 +112,37 @@ export function PerfilModal({
             {user.nome}
             {user.cargo ? ` · ${user.cargo}` : ""}
           </p>
+          {/* Vieram do antigo menu do avatar, que saiu (SI-92). */}
+          {(perms?.is_super_usuario || branding?.nome) && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {perms?.is_super_usuario && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent-dark">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Super usuário
+                </span>
+              )}
+              {branding?.nome && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-medium text-brand">
+                  <Layers className="h-3 w-3" aria-hidden="true" />
+                  {branding.nome}
+                </span>
+              )}
+            </div>
+          )}
         </div>
+        {/* No celular o rodapé da lista de abas some (a lista vira faixa), e
+            sem o menu do avatar o Sair precisa de um lugar à vista. */}
+        <button
+          type="button"
+          onClick={() => {
+            onFechar();
+            logout();
+          }}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm text-danger transition-colors duration-fast hover:bg-danger-soft hover:text-danger-soft-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          Sair
+        </button>
         <button
           type="button"
           onClick={onFechar}
