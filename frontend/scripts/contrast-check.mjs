@@ -131,6 +131,8 @@ export const PARES_TEMA = [
   ["--sidebar-muted-foreground", "--sidebar", null],
   ["--brand", "--surface-1", null],
   ["--accent", "--sidebar-active", 3],
+  // O "Sair" do modal: vermelho solto sobre a superfície da lista de abas.
+  ["--danger-texto", "--surface-2", null],
 ];
 
 export function medirTemas(caminho = CSS) {
