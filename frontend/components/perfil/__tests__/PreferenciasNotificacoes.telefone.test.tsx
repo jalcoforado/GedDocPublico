@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import PreferenciasNotificacoesPage from "@/app/(app)/perfil/notificacoes/page";
+import { PreferenciasNotificacoes as PreferenciasNotificacoesPage } from "@/components/perfil/PreferenciasNotificacoes";
 import { notificacoesApi } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({

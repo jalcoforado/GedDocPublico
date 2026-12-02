@@ -33,6 +33,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/branding", () => ({ useBranding: () => null }));
 
 import { AvatarDropdown } from "@/components/AvatarDropdown";
+import { PerfilModalProvider } from "@/components/perfil/PerfilModal";
 import { ToastProvider } from "@/components/ui/toast";
 import { ThemeProvider } from "@/lib/theme";
 
@@ -76,6 +77,56 @@ describe("AvatarDropdown — links (fatia 3.7)", () => {
       "href",
       "/m/administracao/auditoria",
     );
+  });
+});
+
+describe("AvatarDropdown — Meu perfil abre o modal (SI-92)", () => {
+  function renderComModal() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <ThemeProvider>
+            <PerfilModalProvider>
+              <AvatarDropdown />
+            </PerfilModalProvider>
+          </ThemeProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("o clique simples em Meu perfil abre o modal na aba Conta, sem navegar", () => {
+    renderComModal();
+    abrir();
+    const link = screen.getByRole("link", { name: /meu perfil/i });
+    // Continua link de verdade, para Ctrl/clique do meio.
+    expect(link).toHaveAttribute("href", "/perfil");
+    const naoCancelado = fireEvent.click(link);
+    expect(naoCancelado).toBe(false); // preventDefault: o Next não navega
+    const dialog = screen.getByRole("dialog", { name: "Meu perfil" });
+    expect(within(dialog).getByRole("tab", { name: "Conta" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("o atalho Aparência e tema abre o modal direto nessa aba", () => {
+    renderComModal();
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: /aparência e tema/i }));
+    const dialog = screen.getByRole("dialog", { name: "Meu perfil" });
+    expect(within(dialog).getByRole("tab", { name: "Aparência" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("sem o modal (fora do shell) não oferece o atalho", () => {
+    renderAvatar();
+    abrir();
+    expect(screen.queryByRole("button", { name: /aparência e tema/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /meu perfil/i })).toHaveAttribute("href", "/perfil");
   });
 });
 

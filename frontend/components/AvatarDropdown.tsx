@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Layers,
   LogOut,
+  Palette,
   Settings,
   Shield,
   Sparkles,
@@ -12,6 +13,8 @@ import {
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
+import { type AbaPerfil, usePerfilModal } from "@/components/perfil/PerfilModal";
 import { ListaLotacoes } from "@/components/UnidadeAtiva";
 import { Popover } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth";
@@ -19,17 +22,21 @@ import { useBranding } from "@/lib/branding";
 import { useLotacaoAtiva } from "@/lib/lotacao-ativa";
 import { cn } from "@/lib/utils";
 
-function initials(nome: string | null | undefined): string {
-  if (!nome) return "?";
-  const parts = nome.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export function AvatarDropdown() {
   const { user, perms, logout } = useAuth();
   const branding = useBranding();
+  const perfil = usePerfilModal();
+
+  // SI-92 — os itens de perfil abrem o modal. Continuam links de verdade
+  // (Ctrl/clique do meio abrem a rota numa aba nova, e a rota abre o modal):
+  // só o clique simples é interceptado. O menu fecha SEM devolver o foco ao
+  // avatar, porque o modal é quem recebe o foco agora.
+  const abrirPerfil = (aba: AbaPerfil) => (e: React.MouseEvent) => {
+    setOpen(false);
+    if (!perfil || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    perfil.abrir(aba);
+  };
 
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -61,14 +68,7 @@ export function AvatarDropdown() {
         )}
         aria-label={`Conta de ${user.nome}`}
       >
-        <span
-          className="
-            inline-flex h-8 w-8 items-center justify-center rounded-full
-            bg-brand-gradient text-xs font-bold text-white shadow-brand
-          "
-        >
-          {initials(user.nome)}
-        </span>
+        <AvatarUsuario nome={user.nome} tamanho="sm" />
         <ChevronDown
           className={cn(
             "h-3.5 w-3.5 text-foreground-muted transition-transform duration-fast",
@@ -86,14 +86,7 @@ export function AvatarDropdown() {
           {/* Header da conta */}
           <div className="border-b border-border bg-surface-2/40 px-4 py-3">
             <div className="flex items-center gap-3">
-              <span
-                className="
-                  inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full
-                  bg-brand-gradient text-sm font-bold text-white shadow-brand
-                "
-              >
-                {initials(user.nome)}
-              </span>
+              <AvatarUsuario nome={user.nome} tamanho="md" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-foreground">
                   {user.nome}
@@ -120,7 +113,8 @@ export function AvatarDropdown() {
           </div>
 
           {/* O tema saiu daqui (2026-11-11, pedido do Heitor): já há o botão
-              sol/lua na barra de cima, e a escolha completa fica em /perfil. */}
+              sol/lua na barra de cima, e a escolha completa fica na aba
+              Aparência do modal Meu perfil (atalho abaixo). */}
 
           {/* Lotação ativa — "alterar setor" (E1, benchmark SUiTE). Só
               aparece com 2+ lotações: com uma só não há o que escolher. */}
@@ -136,13 +130,26 @@ export function AvatarDropdown() {
               href="/perfil"
               icon={UserIcon}
               label="Meu perfil"
-              onClick={() => setOpen(false)}
+              onClick={abrirPerfil("conta")}
             />
+            {perfil && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  perfil.abrir("aparencia");
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground transition-colors duration-fast hover:bg-muted"
+              >
+                <Palette className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+                Aparência e tema
+              </button>
+            )}
             <MenuLink
               href="/perfil/notificacoes"
               icon={Settings}
               label="Preferências de notificação"
-              onClick={() => setOpen(false)}
+              onClick={abrirPerfil("notificacoes")}
             />
             {perms?.is_super_usuario && (
               <MenuLink
@@ -187,7 +194,7 @@ function MenuLink({
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent) => void;
 }) {
   return (
     <Link
