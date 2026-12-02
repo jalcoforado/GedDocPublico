@@ -43,7 +43,7 @@ export function NotificacoesBell() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notificacoes", "me"] }),
   });
 
-  // Fecha ao clicar fora ou por ESC (mesmo padrão do AvatarDropdown); no ESC
+  // Fecha ao clicar fora ou por ESC (mesmo padrão do Popover); no ESC
   // o foco volta ao sino, para não ficar perdido num painel que já sumiu.
   useEffect(() => {
     if (!open) return;
