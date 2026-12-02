@@ -72,4 +72,13 @@ describe("Preferências de notificações — telefone", () => {
     renderPage();
     expect(await screen.findByRole("checkbox", { name: "E-mail — Processo recebido" })).not.toBeChecked();
   });
+
+  it("sem telefone salvo, a caixa do WhatsApp fica travada e diz por quê", async () => {
+    renderPage();
+    const caixa = await screen.findByRole("checkbox", { name: "WhatsApp — Processo recebido" });
+    expect(caixa).toBeDisabled();
+    expect(caixa.closest("label")?.getAttribute("title")).toMatch(/celular com WhatsApp/);
+    expect(caixa.getAttribute("aria-describedby")).toBe("aviso-telefone-whatsapp");
+    expect(document.getElementById("aviso-telefone-whatsapp")?.textContent).toMatch(/telefone/);
+  });
 });
