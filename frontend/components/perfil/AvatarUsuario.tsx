@@ -32,7 +32,7 @@ export function AvatarUsuario({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-brand-gradient font-bold text-white shadow-brand",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-brand-gradient font-bold text-primary-foreground shadow-brand",
         TAMANHOS[tamanho],
         className,
       )}
