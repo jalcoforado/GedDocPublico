@@ -45,3 +45,6 @@ quem não vê o processo).
 
 Tela: card "Corresponsáveis" na aba Visão do detalhe do processo
 (`frontend/components/CorresponsaveisProcesso.tsx`).
+
+Relatório montado (SI-81): coluna "Corresponsáveis" (os ativos) e filtro "com
+corresponsável" — ver [relatorios-protocolo.md](relatorios-protocolo.md).
