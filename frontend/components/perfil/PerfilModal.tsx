@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, LogOut, Palette, Search, ShieldCheck, UserRound, X, KeyRound } from "lucide-react";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import { PreferenciasAparencia } from "@/components/PreferenciasAparencia";
 import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
@@ -10,8 +10,8 @@ import { SecaoPerfil } from "@/components/perfil/SecaoPerfil";
 import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenhaCard";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 
 /*
  * SI-92 — "Meu perfil" deixou de ser página e virou um modal que abre por
@@ -81,26 +81,20 @@ export function PerfilModal({
   onFechar: () => void;
 }) {
   const { user, logout } = useAuth();
-  const abasRef = useRef<HTMLDivElement>(null);
   if (!user) return null;
 
-  // Seleção segue o foco (padrão APG): seta para baixo/direita vai à próxima
-  // aba, para cima/esquerda à anterior, Home/End às pontas, com volta.
-  function teclaNasAbas(e: React.KeyboardEvent) {
-    const i = ABAS.findIndex((a) => a.value === aba);
-    let j: number | null = null;
-    if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % ABAS.length;
-    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + ABAS.length) % ABAS.length;
-    else if (e.key === "Home") j = 0;
-    else if (e.key === "End") j = ABAS.length - 1;
-    if (j === null) return;
-    e.preventDefault();
-    const proxima = ABAS[j].value;
-    onAba(proxima);
-    abasRef.current?.querySelector<HTMLElement>(`[data-aba="${proxima}"]`)?.focus();
-  }
-
-  const atual = ABAS.find((a) => a.value === aba) ?? ABAS[0];
+  // Aba com ícone: o nome acessível é o texto (o ícone é aria-hidden).
+  const abas: TabDef[] = ABAS.map(({ value, label, icon: Icon }) => ({
+    value,
+    nomeAcessivel: label,
+    label: (
+      <>
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {label}
+      </>
+    ),
+  }));
+  const painel = "min-h-0 flex-1 overflow-y-auto px-5 py-5 focus-visible:outline-none sm:px-7 sm:py-6";
 
   return (
     <Dialog open={aberto} onClose={onFechar} title="Meu perfil" size="painel" semCabecalho>
@@ -127,48 +121,15 @@ export function PerfilModal({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav
-          aria-label="Seções do perfil"
-          className="flex shrink-0 flex-col border-b border-border bg-surface-2 sm:w-56 sm:border-b-0 sm:border-r"
-        >
-          <div
-            ref={abasRef}
-            role="tablist"
-            aria-orientation="vertical"
-            aria-label="Seções do perfil"
-            onKeyDown={teclaNasAbas}
-            className="flex gap-1 overflow-x-auto p-2 sm:flex-col sm:overflow-visible"
-          >
-            {ABAS.map(({ value, label, icon: Icon }) => {
-              const ativa = value === aba;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  id={`perfil-aba-${value}`}
-                  data-aba={value}
-                  aria-selected={ativa}
-                  aria-controls="perfil-painel"
-                  tabIndex={ativa ? 0 : -1}
-                  // O foco inicial do diálogo cai na aba aberta, não no Fechar.
-                  autoFocus={ativa}
-                  onClick={() => onAba(value)}
-                  className={cn(
-                    "inline-flex h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 text-left text-sm transition-colors duration-fast",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    ativa
-                      ? "bg-surface-1 font-semibold text-foreground shadow-xs ring-1 ring-border"
-                      : "text-foreground-muted hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+      {/* Abas do primitivo (`components/ui/tabs`), na variante lateral: o
+          teclado, o roving tabindex e o vínculo aba ↔ painel vêm de lá. */}
+      <Tabs
+        value={aba}
+        onChange={(v) => onAba(v as AbaPerfil)}
+        className="flex min-h-0 flex-1 flex-col sm:flex-row"
+      >
+        <div className="flex shrink-0 flex-col border-b border-border bg-surface-2 sm:w-56 sm:border-b-0 sm:border-r">
+          <TabList tabs={abas} variant="lateral" focarAtiva aria-label="Seções do perfil" />
           <div className="mt-auto hidden p-2 sm:block">
             <button
               type="button"
@@ -182,33 +143,31 @@ export function PerfilModal({
               Sair
             </button>
           </div>
-        </nav>
-
-        <div
-          role="tabpanel"
-          id="perfil-painel"
-          aria-labelledby={`perfil-aba-${atual.value}`}
-          tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto px-5 py-5 focus-visible:outline-none sm:px-7 sm:py-6"
-        >
-          {aba === "conta" && <AbaConta />}
-          {aba === "aparencia" && (
-            <SecaoPerfil
-              titulo="Aparência"
-              descricao={'O modo é o mesmo do botão de sol e lua no topo da tela; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
-            >
-              <PreferenciasAparencia />
-            </SecaoPerfil>
-          )}
-          {aba === "seguranca" && (
-            <SecaoPerfil titulo="Trocar senha" descricao={DESCRICAO_TROCAR_SENHA}>
-              <TrocarSenhaForm />
-            </SecaoPerfil>
-          )}
-          {aba === "notificacoes" && <PreferenciasNotificacoes />}
-          {aba === "permissoes" && <AbaPermissoes />}
         </div>
-      </div>
+
+        <TabPanel value="conta" className={painel}>
+          <AbaConta />
+        </TabPanel>
+        <TabPanel value="aparencia" className={painel}>
+          <SecaoPerfil
+            titulo="Aparência"
+            descricao={'O modo é o mesmo do botão de sol e lua no topo da tela; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
+          >
+            <PreferenciasAparencia />
+          </SecaoPerfil>
+        </TabPanel>
+        <TabPanel value="seguranca" className={painel}>
+          <SecaoPerfil titulo="Trocar senha" descricao={DESCRICAO_TROCAR_SENHA}>
+            <TrocarSenhaForm />
+          </SecaoPerfil>
+        </TabPanel>
+        <TabPanel value="notificacoes" className={painel}>
+          <PreferenciasNotificacoes />
+        </TabPanel>
+        <TabPanel value="permissoes" className={painel}>
+          <AbaPermissoes />
+        </TabPanel>
+      </Tabs>
     </Dialog>
   );
 }
