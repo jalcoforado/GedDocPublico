@@ -1,10 +1,11 @@
 "use client";
 
-import { Bell, KeyRound, Layers, LogOut, Palette, Search, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { Bell, Camera, KeyRound, Layers, LogOut, Palette, Search, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import { PreferenciasAparencia } from "@/components/PreferenciasAparencia";
 import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
+import { abrirSeletorDeFoto, FotoPerfil, MAX_FOTO_MB } from "@/components/perfil/FotoPerfil";
 import { PreferenciasNotificacoes } from "@/components/perfil/PreferenciasNotificacoes";
 import { SecaoPerfil } from "@/components/perfil/SecaoPerfil";
 import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenhaCard";
@@ -101,7 +102,22 @@ export function PerfilModal({
   return (
     <Dialog open={aberto} onClose={onFechar} title="Meu perfil" size="painel" semCabecalho>
       <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-        <AvatarUsuario nome={user.nome} tamanho="lg" />
+        {/* SI-93 — o avatar do cabeçalho é atalho para trocar a foto. */}
+        <button
+          type="button"
+          aria-label="Trocar foto"
+          onClick={(e) => {
+            const dialogo = e.currentTarget.closest('[role="dialog"]') ?? document;
+            onAba("conta");
+            requestAnimationFrame(() => abrirSeletorDeFoto(dialogo));
+          }}
+          className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <AvatarUsuario nome={user.nome} fotoUrl={user.foto_url} tamanho="lg" />
+          <span className="absolute -bottom-0.5 -right-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-border-strong bg-surface-1 text-foreground shadow-xs transition-colors group-hover:bg-muted">
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </button>
         <div className="min-w-0 flex-1">
           {/* O nome acessível do diálogo é o "Meu perfil" sr-only do Dialog;
               este é o mesmo título, visível. */}
@@ -222,6 +238,13 @@ function AbaConta() {
     ["ID", <span key="i" className="tabular-nums">{user.id}</span>],
   ];
   return (
+    <>
+    <SecaoPerfil
+      titulo="Foto"
+      descricao={`Aparece no topo da tela e no seu perfil. JPG, PNG ou WebP, até ${MAX_FOTO_MB} MB.`}
+    >
+      <FotoPerfil />
+    </SecaoPerfil>
     <SecaoPerfil
       titulo="Dados de acesso"
       descricao="Para mudar nome, cargo ou unidade, fale com o administrador da prefeitura."
@@ -235,6 +258,7 @@ function AbaConta() {
         ))}
       </dl>
     </SecaoPerfil>
+    </>
   );
 }
 
