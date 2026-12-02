@@ -200,6 +200,9 @@
     --danger-foreground: 0 0% 100%;
     --danger-soft: var(--red-100);
     --danger-soft-foreground: var(--red-700);
+    /* Texto vermelho solto sobre a superfície (o "Sair"): no escuro, o
+       vermelho de fundo ficava escuro demais e o de selo, rosa demais. */
+    --danger-texto: var(--red-700);
 
     --success: var(--emerald-500);
     --success-foreground: 158 30% 10%; /* 5.23:1 — branco dava 3.18:1 */
@@ -335,6 +338,7 @@
     --danger: 0 72% 47%; /* 5.42:1 com --danger-foreground branco */
     --danger-soft: var(--red-900);
     --danger-soft-foreground: 0 75% 88%;
+    --danger-texto: 0 85% 72%; /* 6.2:1 sobre surface-2 */
 
     --success: 142 60% 50%;
     --success-soft: var(--emerald-900);
