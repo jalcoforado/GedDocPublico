@@ -195,9 +195,9 @@ export function PerfilModal({
           {aba === "aparencia" && (
             <SecaoPerfil
               titulo="Aparência"
-              descricao={'O botão de sol e lua no topo da tela troca entre claro e escuro. "Sistema" segue o seu computador.'}
+              descricao={'O modo é o mesmo do botão de sol e lua no topo da tela; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
             >
-              <PreferenciasAparencia className="max-w-sm" />
+              <PreferenciasAparencia />
             </SecaoPerfil>
           )}
           {aba === "seguranca" && (
