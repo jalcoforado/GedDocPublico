@@ -75,8 +75,12 @@ describe("marca do município", () => {
     comProviders(<Header onOpenSidebar={() => {}} />);
     const inicio = screen.getByRole("link", { name: "Início" });
     expect(inicio.getAttribute("href")).toBe("/home");
-    // A normal no claro e a variante `-escuro` (texto claro) no escuro.
+    // "APRIMORA | PREFEITURA" (2026-12-02): primeiro a marca do produto, depois
+    // a do município — cada uma com a normal no claro e a variante `-escuro`
+    // (texto claro) no escuro.
     expect(Array.from(inicio.querySelectorAll("img")).map((i) => i.getAttribute("src"))).toEqual([
+      "/brand/aprimora-logo.png",
+      "/brand/aprimora-logo-escuro.png",
       "/brand/itaitinga-logo.png",
       "/brand/itaitinga-logo-escuro.png",
     ]);
@@ -98,11 +102,14 @@ describe("marca do município", () => {
 
   it("município sem variante escura: a marca normal ganha fundo claro só no escuro", () => {
     comProviders(<Header />);
-    const [, escura] = Array.from(
-      screen.getByRole("link", { name: "Início" }).querySelectorAll("img"),
-    );
+    // Só as imagens do município: a marca da Aprimora vem antes no mesmo link.
+    const doMunicipio = () =>
+      Array.from(screen.getByRole("link", { name: "Início" }).querySelectorAll("img")).filter(
+        (i) => !i.getAttribute("src")?.includes("aprimora"),
+      );
+    const [, escura] = doMunicipio();
     fireEvent.error(escura);
-    const imgs = Array.from(screen.getByRole("link", { name: "Início" }).querySelectorAll("img"));
+    const imgs = doMunicipio();
     expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/brand/itaitinga-logo.png"]);
     expect(imgs[0].className).toContain("dark:bg-marca-fundo");
   });
