@@ -174,21 +174,21 @@ export default function LoginPage() {
         aria-hidden="true"
       />
 
-      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+      <div className="flex flex-1 items-center justify-center px-4 py-4 sm:px-6 sm:py-6">
         {/* === O cartão === */}
-        <div className="w-full max-w-md rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl motion-safe:animate-slide-up supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-10 dark:border-white/10">
+        <div className="w-full max-w-[30rem] rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl motion-safe:animate-slide-up supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-8 [@media(max-height:760px)]:sm:py-6 dark:border-white/10">
             <div className="flex flex-col items-center text-center">
               {/* Antes do branding, só o espaço da marca: nada de "A Aprimora"
                   piscando antes da marca do município. */}
               <div
-                className={`flex min-h-20 items-center justify-center transition-opacity duration-slow motion-reduce:transition-none ${
+                className={`flex min-h-16 [@media(max-height:760px)]:min-h-12 items-center justify-center transition-opacity duration-slow motion-reduce:transition-none ${
                   brandingPronto ? "opacity-100" : "opacity-0"
                 }`}
               >
                 {!brandingPronto ? null : branding?.logo_login_url || branding?.logo_url ? (
                   // A mesma marca do cabeçalho: no tema escuro entra a variante
                   // `-escuro` (texto claro); no claro, a normal (texto escuro).
-                  <MarcaDoMunicipio className="h-20 max-w-full" />
+                  <MarcaDoMunicipio className="h-16 max-w-full [@media(max-height:760px)]:h-12" />
                 ) : (
                   <div className="flex items-center gap-3">
                     <div className="inline-flex h-14 w-14 items-center justify-center rounded-lg bg-brand-gradient font-display text-xl font-bold text-white shadow-brand">
@@ -200,7 +200,7 @@ export default function LoginPage() {
                   </div>
                 )}
               </div>
-              <h1 className="mt-6 font-display text-2xl font-semibold tracking-tight text-foreground">
+              <h1 className="mt-4 font-display text-2xl font-semibold tracking-tight text-foreground">
                 {etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Entrar"}
               </h1>
               {etapa === "senha" && (
@@ -219,7 +219,7 @@ export default function LoginPage() {
             {etapa === "esqueci" && <EsqueciSenha emailInicial={email} onVoltar={voltarAoLogin} />}
 
             {etapa === "senha" && (
-            <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
               <div>
                 <label htmlFor="email" className="sr-only">
                   E-mail
@@ -289,7 +289,7 @@ export default function LoginPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 pt-3">
+              <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   type="submit"
                   disabled={loading}
@@ -317,7 +317,7 @@ export default function LoginPage() {
             </form>
             )}
 
-            <p className="mt-8 px-2 text-sm text-foreground-muted">
+            <p className="mt-5 px-2 text-sm text-foreground-muted">
               Ainda não tem acesso?{" "}
               <Link
                 href="/cidadao/cadastrar"
@@ -327,8 +327,8 @@ export default function LoginPage() {
               </Link>
             </p>
 
-            <AtalhosPublicos className="mt-8" />
-            <AssinaturaAprimora className="mt-8 border-t border-border pt-6" />
+            <AtalhosPublicos className="mt-5 [@media(max-height:760px)]:mt-4" />
+            <AssinaturaAprimora className="mt-5 border-t border-border pt-4" />
         </div>
       </div>
 
