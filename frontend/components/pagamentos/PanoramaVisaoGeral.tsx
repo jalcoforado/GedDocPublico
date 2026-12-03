@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import type { ComponentProps, ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -16,7 +17,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { GraficoCard } from "@/components/ui/grafico-card";
+import { QuadroGrafico } from "@/components/home/graficos";
 import { api } from "@/lib/api";
 import { EIXO, GRAFICO } from "@/lib/chart-theme";
 
@@ -80,6 +81,27 @@ function TooltipValor({
   );
 }
 
+/**
+ * Moldura do Painel de controle do protocolo (`QuadroGrafico`, SI-82): o
+ * título é a PERGUNTA que o gráfico responde e o contexto vem logo abaixo.
+ * A leitura derivada do dado — o que o antigo `GraficoCard` punha no rodapé —
+ * continua no rodapé, para não se perder na troca.
+ */
+function Quadro({
+  leitura,
+  children,
+  ...props
+}: ComponentProps<typeof QuadroGrafico> & { leitura?: ReactNode }) {
+  return (
+    <QuadroGrafico {...props}>
+      {children}
+      {leitura && (
+        <p className="mt-3 border-t border-border pt-3 text-xs text-foreground-muted">{leitura}</p>
+      )}
+    </QuadroGrafico>
+  );
+}
+
 export function PanoramaVisaoGeral() {
   const q = useQuery({
     queryKey: ["pag-panorama"],
@@ -103,6 +125,7 @@ export function PanoramaVisaoGeral() {
     valor: Number(e.valor),
   }));
   const totalParado = etapas.reduce((a, e) => a + e.valor, 0);
+  const qtdEmAndamento = etapas.reduce((a, e) => a + e.qtd, 0);
   const maiorEtapa = [...etapas].sort((a, b) => b.valor - a.valor)[0];
 
   const idades = d.envelhecimento.map((e) => ({
@@ -127,10 +150,11 @@ export function PanoramaVisaoGeral() {
 
   return (
     <div className="space-y-4">
-      <GraficoCard
-        titulo="Despesas por etapa do processo"
-        subtitulo={`${fmtBRL(totalParado)} em ${d.etapas.reduce((a, e) => a + e.qtd, 0)} itens em andamento, do pedido ao pagamento`}
-        insight={
+      <Quadro
+        pergunta="Despesas por etapa do processo"
+        acao={{ href: "/m/pagamentos/solicitacoes", label: "Ver despesas" }}
+        resposta={`${fmtBRL(totalParado)} em ${qtdEmAndamento} ${qtdEmAndamento === 1 ? "processo de pagamento" : "processos de pagamento"} em andamento, do pedido ao pagamento`}
+        leitura={
           maiorEtapa && maiorEtapa.valor > 0 ? (
             <>
               A maior concentração está em{" "}
@@ -168,23 +192,31 @@ export function PanoramaVisaoGeral() {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-5">
+        {/* Tracejado entre as etapas (SI-82): sem ele, "Com o gestor" e "Em
+            validação" com a mesma contagem liam como um número repetido. E a
+            unidade é o processo de pagamento, não um "item" genérico. Com duas
+            colunas (celular) o tracejado só vale entre as da mesma linha. */}
+        <ul className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-5">
           {etapas.map((e) => (
-            <li key={e.rotulo} className="text-xs">
+            <li
+              key={e.rotulo}
+              className="border-dashed border-border px-3 text-xs even:border-l sm:border-l sm:first:border-l-0"
+            >
               <span className="block truncate text-foreground-subtle">{e.rotulo}</span>
-              <span className="block tabular-nums text-foreground">
-                {e.qtd} {e.qtd === 1 ? "item" : "itens"}
+              <span className="block text-foreground">
+                <span className="font-semibold tabular-nums">{e.qtd}</span>{" "}
+                {e.qtd === 1 ? "processo de pagamento" : "processos de pagamento"}
               </span>
             </li>
           ))}
         </ul>
-      </GraficoCard>
+      </Quadro>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <GraficoCard
-          titulo="Tempo em cada etapa"
-          subtitulo="Despesas em tramitação, desde a última movimentação"
-          insight={
+        <Quadro
+          pergunta="Há quanto tempo as despesas esperam?"
+          resposta="Despesas em tramitação, desde a última movimentação"
+          leitura={
             velhos.qtd > 0 ? (
               <>
                 <strong className="font-semibold text-foreground">
@@ -235,12 +267,12 @@ export function PanoramaVisaoGeral() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </GraficoCard>
+        </Quadro>
 
-        <GraficoCard
-          titulo="Ritmo das últimas semanas"
-          subtitulo="Despesas que entraram contra despesas autorizadas"
-          insight={
+        <Quadro
+          pergunta="A fila está crescendo ou encolhendo?"
+          resposta="Despesas que entraram contra despesas autorizadas"
+          leitura={
             saldoFila > 0 ? (
               <>
                 Entraram <strong className="font-semibold text-foreground">{saldoFila}</strong>{" "}
@@ -284,7 +316,7 @@ export function PanoramaVisaoGeral() {
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-        </GraficoCard>
+        </Quadro>
       </div>
     </div>
   );

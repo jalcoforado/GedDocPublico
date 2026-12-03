@@ -1,10 +1,24 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, GitBranch, Inbox, MessageSquareWarning, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  Banknote,
+  CheckCircle2,
+  ClipboardCheck,
+  FilePlus2,
+  GitBranch,
+  Inbox,
+  LockOpen,
+  type LucideIcon,
+  MessageSquareWarning,
+  Stamp,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { CartaoTendencia } from "@/components/home/graficos";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
@@ -16,7 +30,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { api, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 
 /**
  * Visão geral de Pagamentos — o que espera pela pessoa, do pedido ao
@@ -37,69 +50,42 @@ type Fila =
   | { tipo: "parcela"; titulo: string; href: string; itens: ParcelaFila[] | null };
 
 /** Os cinco atos do rito (Lei 4.320/64), cada um somando as filas dele. */
-const ETAPAS: { rotulo: string; legenda: string; filas: string[] }[] = [
-  { rotulo: "Solicitar", legenda: "rascunhos seus", filas: ["Meus rascunhos"] },
+const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: string[] }[] = [
+  { rotulo: "Solicitar", legenda: "rascunhos seus", icone: FilePlus2, filas: ["Meus rascunhos"] },
   {
     rotulo: "Aprovar",
     legenda: "a validar ou decidir",
+    icone: ClipboardCheck,
     filas: ["Aguardando minha validação", "Aguardando decisão do gestor"],
   },
-  { rotulo: "Autorizar despesa", legenda: "a autorizar", filas: ["Aguardando autorização"] },
-  { rotulo: "Liberar pagamento", legenda: "parcelas a liberar", filas: ["Pagamentos a liberar"] },
-  { rotulo: "Pagar", legenda: "parcelas a pagar", filas: ["Tesouraria — a pagar"] },
+  { rotulo: "Autorizar despesa", legenda: "a autorizar", icone: Stamp, filas: ["Aguardando autorização"] },
+  { rotulo: "Liberar pagamento", legenda: "parcelas a liberar", icone: LockOpen, filas: ["Pagamentos a liberar"] },
+  { rotulo: "Pagar", legenda: "parcelas a pagar", icone: Banknote, filas: ["Tesouraria — a pagar"] },
 ];
 
+/**
+ * As etapas no mesmo cartão do Painel de controle do protocolo
+ * (`CartaoTendencia`, SI-82). Antes as cinco dividiam um retângulo só,
+ * recortado por divisórias — a "borda quadrada" que destoava do resto do
+ * sistema — com o rótulo pequeno demais ("Liberar pagamento").
+ */
 function Etapas({ filas }: { filas: Fila[] }) {
   return (
-    <nav
-      aria-label="Etapas do pagamento"
-      className="grid grid-cols-2 overflow-hidden rounded-card border border-border bg-surface-1 shadow-card sm:grid-cols-3 lg:grid-cols-5"
-    >
+    <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {ETAPAS.map((e, i) => {
         const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
         const total = minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0);
         // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
         const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
-        const conteudo = (
-          <>
-            <span className="flex items-center gap-2 text-xs font-medium text-foreground-muted">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold",
-                  total > 0 ? "bg-accent text-accent-foreground" : "bg-muted text-foreground-subtle",
-                )}
-              >
-                {i + 1}
-              </span>
-              {e.rotulo}
-            </span>
-            <span
-              className={cn(
-                "origin-left font-display text-3xl font-semibold tabular-nums transition-transform duration-base ease-out-expo group-hover:scale-110 motion-reduce:group-hover:scale-100",
-                total > 0 ? "text-foreground" : "text-foreground-subtle",
-              )}
-            >
-              {destino ? total : "—"}
-            </span>
-            <span className="text-xs text-foreground-subtle">{destino ? e.legenda : "sem acesso"}</span>
-          </>
-        );
-        // Divisórias: à direita entre colunas; embaixo só quando quebra linha.
-        const caixa = "flex flex-col gap-1.5 border-b border-r border-border px-5 py-4 lg:border-b-0 lg:last:border-r-0";
-        return destino ? (
-          <Link
+        return (
+          <CartaoTendencia
             key={e.rotulo}
-            href={destino.href}
-            aria-label={`${e.rotulo}: ${total} ${e.legenda}`}
-            className={cn(caixa, "group transition-colors duration-fast hover:bg-surface-2")}
-          >
-            {conteudo}
-          </Link>
-        ) : (
-          <div key={e.rotulo} className={caixa}>
-            {conteudo}
-          </div>
+            rotulo={`${i + 1}. ${e.rotulo}`}
+            icone={e.icone}
+            href={destino?.href}
+            valor={destino ? total : "—"}
+            dica={destino ? e.legenda : "sem acesso"}
+          />
         );
       })}
     </nav>

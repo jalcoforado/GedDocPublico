@@ -6,7 +6,7 @@
  * cadastrada" — uma informação falsa, não uma ausência.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = { perms: [] as string[] };
@@ -79,6 +79,29 @@ describe("visão geral de pagamentos", () => {
     expect(screen.getByRole("link", { name: "ver caixa" })).toHaveAttribute(
       "href", "/m/pagamentos/caixa",
     );
+  });
+
+  it("SI-82: cada etapa é um cartão do Painel de controle; sem acesso, sem link nem 'Ver detalhe'", async () => {
+    estado.perms = ["pagamento_solicitar"];
+    filaMock.mockImplementationOnce(() =>
+      Promise.resolve({
+        solicitar: [{ id: 7, nome_fornecedor: "Fornecedor X", valor_total: "50.00", descricao: "Teste" }],
+        validar: [], encaminhar: [], autorizar: [], liberar: [],
+        pagar: null, // o perfil não alcança a tesouraria
+        pendencias_ajuste: [],
+      } as never),
+    );
+    await abrir();
+    const etapas = await screen.findByRole("navigation", { name: "Etapas do pagamento" });
+    const solicitar = within(etapas).getByRole("link", { name: /1\. Solicitar/ });
+    expect(solicitar).toHaveAttribute("href", "/m/pagamentos/solicitacoes");
+    expect(solicitar).toHaveTextContent("rascunhos seus");
+    expect(within(etapas).getAllByText("Ver detalhe")).toHaveLength(4);
+
+    const pagar = within(etapas).getByText("5. Pagar").closest("div.rounded-card")!;
+    expect(pagar.tagName).toBe("DIV");
+    expect(pagar).toHaveTextContent("sem acesso");
+    expect(within(etapas).queryByRole("link", { name: /5\. Pagar/ })).toBeNull();
   });
 
   it("os links dos cards apontam para a rota atual, não para o redirecionamento antigo", async () => {
