@@ -93,15 +93,17 @@ describe("visão geral de pagamentos", () => {
     );
     await abrir();
     const etapas = await screen.findByRole("navigation", { name: "Etapas do pagamento" });
-    const solicitar = within(etapas).getByRole("link", { name: /1\. Solicitar/ });
+    const solicitar = within(etapas).getByRole("link", { name: /^Solicitar/ });
     expect(solicitar).toHaveAttribute("href", "/m/pagamentos/solicitacoes");
     expect(solicitar).toHaveTextContent("rascunhos seus");
     expect(within(etapas).getAllByText("Ver detalhe")).toHaveLength(4);
 
-    const pagar = within(etapas).getByText("5. Pagar").closest("div.rounded-card")!;
+    const pagar = within(etapas).getByText("Pagar", { selector: "span" }).closest("div.rounded-card")!;
     expect(pagar.tagName).toBe("DIV");
     expect(pagar).toHaveTextContent("sem acesso");
-    expect(within(etapas).queryByRole("link", { name: /5\. Pagar/ })).toBeNull();
+    expect(within(etapas).queryByRole("link", { name: /^Pagar/ })).toBeNull();
+    // Sem numeração no rótulo, como os cartões do Painel de controle.
+    expect(within(etapas).queryByText(/^\d\. /)).toBeNull();
   });
 
   it("os links dos cards apontam para a rota atual, não para o redirecionamento antigo", async () => {

@@ -72,7 +72,7 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
 function Etapas({ filas }: { filas: Fila[] }) {
   return (
     <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {ETAPAS.map((e, i) => {
+      {ETAPAS.map((e) => {
         const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
         const total = minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0);
         // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
@@ -80,7 +80,7 @@ function Etapas({ filas }: { filas: Fila[] }) {
         return (
           <CartaoTendencia
             key={e.rotulo}
-            rotulo={`${i + 1}. ${e.rotulo}`}
+            rotulo={e.rotulo}
             icone={e.icone}
             href={destino?.href}
             valor={destino ? total : "—"}
