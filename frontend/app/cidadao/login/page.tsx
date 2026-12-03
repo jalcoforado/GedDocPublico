@@ -11,8 +11,11 @@ import {
   AtalhosPublicos,
   BOTAO_LOGIN,
   CAMPO_LOGIN,
+  CAMPO_PILULA,
   CAMPO_SENHA_LOGIN,
+  PILULA_INVALIDA,
 } from "@/components/login/comum";
+import { CartaoDaCidade, FundoDaCidade, TopoDoCartao } from "@/components/login/FundoDaCidade";
 import { FormField, focarPrimeiroInvalido } from "@/components/ui/form-field";
 import { PasswordInput } from "@/components/ui/password-input";
 import { cn } from "@/lib/utils";
@@ -34,9 +37,6 @@ const MOTIVO_GOVBR: Record<string, string> = {
   falhou: "Não foi possível concluir o login pelo gov.br. Tente de novo.",
 };
 
-// Rótulo, dica e erro alinhados ao texto de dentro da pílula, não à borda.
-const CAMPO_PILULA = "[&>label]:px-2 [&>p]:px-2";
-const PILULA_INVALIDA = "aria-[invalid=true]:border-danger";
 const DICA_DOCUMENTO = "Digite só os números — os pontos entram sozinhos.";
 
 export default function CidadaoLoginPage() {
@@ -121,8 +121,9 @@ export default function CidadaoLoginPage() {
 
   if (esqueci) {
     return (
-      <div className="mx-auto w-full max-w-sm pt-4 motion-safe:animate-slide-up">
-        <h1 className="text-center text-2xl font-normal text-foreground-muted">Nova senha</h1>
+      <FundoDaCidade>
+        <CartaoDaCidade voltar={{ href: "/login", rotulo: "Voltar" }}>
+        <TopoDoCartao titulo="Nova senha" />
         <form
           ref={formRef}
           onSubmit={(e) => {
@@ -130,7 +131,7 @@ export default function CidadaoLoginPage() {
             setAviso(null);
             enviar(() => pedirLink.mutate());
           }}
-          className="mt-6 space-y-4"
+          className="mt-5 space-y-3"
           noValidate
         >
           <p className="px-2 text-sm text-foreground-muted">
@@ -167,20 +168,19 @@ export default function CidadaoLoginPage() {
             Voltar para entrar
           </button>
         </form>
-      </div>
+        </CartaoDaCidade>
+      </FundoDaCidade>
     );
   }
 
   // Mesma linguagem do login do servidor (campos e botões em pílula, título
-  // leve), sem o cartão. Os rótulos ficam VISÍVEIS aqui, ao contrário de lá:
+  // leve) e a mesma moldura (foto + cartão). Os rótulos ficam VISÍVEIS aqui, ao contrário de lá:
   // o público desta tela é qualquer cidadão, e texto de preenchimento some
   // quando se começa a digitar.
   return (
-    <div className="mx-auto w-full max-w-sm pt-4 motion-safe:animate-slide-up">
-      <h1 className="text-center text-2xl font-normal text-foreground-muted">Entrar</h1>
-      <p className="mt-1 text-center text-sm text-foreground-muted">
-        Para fazer pedidos à prefeitura e acompanhar os que já fez.
-      </p>
+    <FundoDaCidade>
+      <CartaoDaCidade voltar={{ href: "/login", rotulo: "Voltar" }}>
+      <TopoDoCartao titulo="Entrar" subtitulo="Para fazer pedidos à prefeitura e acompanhar os que já fez." />
 
       <form
         ref={formRef}
@@ -189,7 +189,7 @@ export default function CidadaoLoginPage() {
           setErr(null);
           enviar(() => m.mutate());
         }}
-        className="mt-6 space-y-4"
+        className="mt-5 space-y-3"
         noValidate
       >
         {campoDocumento("cpf", true)}
@@ -272,7 +272,7 @@ export default function CidadaoLoginPage() {
         </div>
       )}
 
-      <p className="mt-6 px-2 text-sm text-foreground-muted">
+      <p className="mt-5 px-2 text-sm text-foreground-muted">
         Ainda não tem conta?{" "}
         <Link
           href="/cidadao/cadastrar"
@@ -282,7 +282,8 @@ export default function CidadaoLoginPage() {
         </Link>
       </p>
 
-      <AtalhosPublicos className="mt-8" />
-    </div>
+      <AtalhosPublicos className="mt-6" />
+      </CartaoDaCidade>
+    </FundoDaCidade>
   );
 }

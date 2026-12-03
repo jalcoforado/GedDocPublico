@@ -69,3 +69,9 @@ export function AtalhosPublicos({ className }: { className?: string }) {
     </nav>
   );
 }
+
+/** Rótulo, dica e erro do `FormField` alinhados ao texto de dentro da pílula, não à borda. */
+export const CAMPO_PILULA = "[&>label]:px-2 [&>p]:px-2";
+
+/** Borda vermelha na pílula quando o `FormField` marca o campo como inválido. */
+export const PILULA_INVALIDA = "aria-[invalid=true]:border-danger";

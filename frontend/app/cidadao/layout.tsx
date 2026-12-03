@@ -161,8 +161,15 @@ function BottomNav() {
   );
 }
 
+// Entrar e Criar conta usam a moldura das telas de entrada (`FundoDaCidade`):
+// foto do município e cartão no centro, com a marca dentro dele. A barra do
+// portal em cima e a assinatura embaixo repetiriam o que o cartão já mostra.
+const TELAS_DE_ENTRADA = ["/cidadao/login", "/cidadao/cadastrar"];
+
 function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const { cidadao } = useCidadao();
+  if (TELAS_DE_ENTRADA.includes(pathname)) return <>{children}</>;
   // Altura da barra de baixo do celular (só existe com sessão). As barras
   // fixas das telas (botão "Solicitar", ações do formulário) sobem por ela
   // com `bottom-[var(--barra-inferior)]` — sem isso ficavam escondidas atrás.
