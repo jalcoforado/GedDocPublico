@@ -285,7 +285,7 @@ export function FormularioModeloDialog({
           <Checkbox
             checked={form.ativo}
             onChange={(e) => setForm({ ...form, ativo: e.target.checked })}
-            className="mt-0.5 h-4 w-4"
+            className="mt-0.5"
           />
           <span className="text-sm">
             <span className="block font-medium text-foreground">Ativo</span>
@@ -304,7 +304,7 @@ export function FormularioModeloDialog({
             checked={form.ativo && form.padrao}
             disabled={!form.ativo}
             onChange={(e) => setForm({ ...form, padrao: e.target.checked })}
-            className="mt-0.5 h-4 w-4"
+            className="mt-0.5"
           />
           <span className="text-sm">
             <span className="block font-medium text-foreground">Usar como padrão</span>

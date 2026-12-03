@@ -169,7 +169,7 @@ function EstadoEditor({
         <Checkbox
           checked={est.final}
           onChange={(e) => patch({ final: e.target.checked })}
-          className="mt-0.5 h-4 w-4"
+          className="mt-0.5"
         />
         <span className="text-sm">
           <span className="block font-medium text-foreground">Estado final</span>
@@ -296,7 +296,7 @@ function TransicaoEditor({
         <Checkbox
           checked={!!t.exige_aprovacao_documental}
           onChange={(e) => patch({ exige_aprovacao_documental: e.target.checked })}
-          className="mt-0.5 h-4 w-4"
+          className="mt-0.5"
         />
         <span className="text-sm">
           <span className="block font-medium text-foreground">
