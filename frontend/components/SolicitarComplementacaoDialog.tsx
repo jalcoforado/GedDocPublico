@@ -133,7 +133,7 @@ export function SolicitarComplementacaoDialog({
                       id={`comp-key-${item.key}`}
                       checked={selecionadas.has(item.key)}
                       onChange={() => toggle(item.key)}
-                      className="mt-0.5 h-4 w-4"
+                      className="mt-0.5"
                     />
                     <label
                       htmlFor={`comp-key-${item.key}`}

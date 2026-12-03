@@ -363,7 +363,6 @@ function SolicitarDialog({
                   <Checkbox
                     checked={idsAnexos.includes(a.id)}
                     onChange={() => setIdsAnexos((s) => toggle(s, a.id))}
-                    className="h-4 w-4"
                   />
                   <span className="text-foreground">
                     {a.descricao ?? `Anexo ${a.id}`}
@@ -417,7 +416,6 @@ function SolicitarDialog({
                   <Checkbox
                     checked={idsAssinantes.includes(u.id)}
                     onChange={() => setIdsAssinantes((s) => toggle(s, u.id))}
-                    className="h-4 w-4"
                   />
                   <span className="text-foreground">
                     {u.nome} <span className="text-foreground-muted">· {u.email}</span>
