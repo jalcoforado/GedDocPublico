@@ -559,3 +559,228 @@ async def delete_anexo(
 
     await db.commit()
     return not em_outro_processo
+
+
+# ---------------------------------------------------------------------------
+# SI-72 (RF-04 V1) — versão nova de documento
+# ---------------------------------------------------------------------------
+
+
+class AnexoNaoEncontrado(AnexoError):
+    """→ 404. Vínculo inexistente, de outro processo ou de outra prefeitura."""
+
+
+class AnexoConflito(AnexoError):
+    """→ 409. O documento existe, mas o estado dele não admite versão nova."""
+
+
+async def sucessora_de(db: AsyncSession, anexo_id: int, *, tenant_id: int) -> int | None:
+    """Id da versão viva que substitui `anexo_id`, ou None se ele é o vigente."""
+    return (
+        await db.execute(
+            select(Anexo.id).where(
+                Anexo.id_anexo_anterior == anexo_id,
+                Anexo.tenant_id == tenant_id,
+                Anexo.excluido.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def motivo_sem_nova_versao(
+    db: AsyncSession, anexo: Anexo, vinculo: AnexoProcesso, *, tenant_id: int
+) -> str | None:
+    """Por que este documento NÃO aceita versão nova; None quando aceita.
+
+    Fica fora, cada um por um motivo:
+    - versão já substituída: só a vigente recebe correção (sem ramificar);
+    - herdado de apensamento: o documento pertence a outro processo;
+    - arquivo que acompanha outro documento (anexo do despacho, SI-62) e o
+      próprio documento principal: a peça é o conjunto, que já foi assinado.
+
+    Documento redigido no sistema ACEITA (desde o SI-72 com versão redigida):
+    a versão nova pode ser outro arquivo ou um rascunho com o texto dele.
+    """
+    from .avaliacoes import anexo_aguarda_avaliacao  # lazy: evita ciclo de import
+
+    if await sucessora_de(db, anexo.id, tenant_id=tenant_id) is not None:
+        return "Este documento já foi substituído; envie a correção sobre a versão vigente."
+    # SI-73: a avaliação aponta para esta versão exata; corrigir no meio dela
+    # deixaria o avaliador decidindo sobre um arquivo que já não vale.
+    if await anexo_aguarda_avaliacao(db, anexo.id, tenant_id=tenant_id):
+        return "Documento aguardando avaliação: espere a decisão antes de enviar versão nova."
+    if vinculo.anexo_herdado:
+        return "Documento herdado de processo apensado; corrija-o no processo de origem."
+    if vinculo.id_anexo_principal is not None:
+        return "Este arquivo acompanha outro documento e não recebe versão própria."
+    tem_filhos = (
+        await db.execute(
+            select(AnexoProcesso.id).where(
+                AnexoProcesso.id_anexo_principal == anexo.id,
+                AnexoProcesso.tenant_id == tenant_id,
+                AnexoProcesso.excluido.is_(False),
+            ).limit(1)
+        )
+    ).first()
+    if tem_filhos is not None:
+        return "Documento com arquivos vinculados (despacho) não recebe versão nova."
+    return None
+
+
+async def alvo_de_versao(
+    db: AsyncSession,
+    processo_id: int,
+    anexo_id: int,
+    *,
+    tenant_id: int,
+    travar: bool,
+) -> Anexo:
+    """O anexo que vai receber versão nova, já validado; senão
+    `AnexoNaoEncontrado` (404) ou `AnexoConflito` (409).
+
+    Comum ao envio de arquivo e à versão redigida (criação do rascunho e
+    finalização). `travar=True` põe FOR UPDATE: dois envios simultâneos sobre a
+    mesma versão ficam em fila, e o segundo encontra a sucessora do primeiro.
+    """
+    from .acoes_processo import _esta_arquivado  # lazy: evita ciclo de import
+
+    stmt = select(Anexo).where(
+        Anexo.id == anexo_id,
+        Anexo.tenant_id == tenant_id,
+        Anexo.excluido.is_(False),
+        Anexo.ativo.is_(True),
+    )
+    if travar:
+        stmt = stmt.with_for_update()
+    anexo = (await db.execute(stmt)).scalar_one_or_none()
+    vinculo = None
+    if anexo is not None:
+        vinculo = (
+            await db.execute(
+                select(AnexoProcesso).where(
+                    AnexoProcesso.id_anexo == anexo_id,
+                    AnexoProcesso.id_processo == processo_id,
+                    AnexoProcesso.tenant_id == tenant_id,
+                    AnexoProcesso.excluido.is_(False),
+                    AnexoProcesso.desentranhado_em.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+    if anexo is None or vinculo is None:
+        raise AnexoNaoEncontrado("Documento não encontrado neste processo")
+
+    if await _esta_arquivado(db, processo_id, tenant_id):
+        raise AnexoConflito("Processo arquivado: desarquive-o para enviar uma versão nova.")
+    motivo_bloqueio = await motivo_sem_nova_versao(db, anexo, vinculo, tenant_id=tenant_id)
+    if motivo_bloqueio is not None:
+        raise AnexoConflito(motivo_bloqueio)
+    return anexo
+
+
+async def criar_versao_sem_commit(
+    db: AsyncSession,
+    anterior: Anexo,
+    processo_id: int,
+    *,
+    content: bytes,
+    filename: str,
+    tenant_id: int,
+    tenant_slug: str,
+    usuario_id: int,
+    motivo: str | None,
+    descricao: str | None = None,
+) -> Anexo:
+    """Cria a versão nova de `anterior` (já validado por `alvo_de_versao`, com
+    trava) e registra na auditoria. NÃO comita: o upload comita em seguida; a
+    finalização da minuta comita junto com o estado dela.
+
+    Entra NO FIM do processo como qualquer juntada (folha não se renumera) e
+    herda tipo, publicidade e documento exigido. Assinatura não passa adiante.
+    """
+    from .audit import log as audit_log
+
+    motivo = (motivo or "").strip() or None
+    nova = await _criar_anexo_from_bytes(
+        db,
+        processo_id,
+        content=content,
+        filename=filename,
+        tenant_id=tenant_id,
+        tenant_slug=tenant_slug,
+        descricao=(descricao or "").strip() or anterior.descricao,
+        id_tipo_anexo=anterior.id_tipo_anexo,
+        publico=anterior.publico,
+        usuario_id=usuario_id,
+        documento_exigido_key=anterior.documento_exigido_key,
+        commit=False,
+        id_anexo_anterior=anterior.id,
+        versao=(anterior.versao or 1) + 1,
+        motivo_versao=motivo[:1000] if motivo else None,
+    )
+    await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=usuario_id,
+        acao="processo.anexo_nova_versao",
+        entidade="processo",
+        id_entidade=processo_id,
+        payload={
+            "id_anexo_anterior": anterior.id,
+            "id_anexo": nova.id,
+            "versao": nova.versao,
+            "descricao_anexo": nova.descricao,
+            "motivo": nova.motivo_versao,
+        },
+    )
+    return nova
+
+
+async def enviar_nova_versao(
+    db: AsyncSession,
+    processo_id: int,
+    anexo_id: int,
+    file: UploadFile,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+    usuario_id: int,
+    motivo: str | None,
+    descricao: str | None = None,
+) -> Anexo:
+    """Junta ao processo uma versão nova de `anexo_id` (arquivo enviado), sem
+    apagar a anterior.
+
+    O guard de sigilo é do router (a autorização vem antes de resolver o
+    recurso, CLAUDE.md §Sigilo); aqui ficam as regras do documento.
+    """
+    anterior = await alvo_de_versao(db, processo_id, anexo_id, tenant_id=tenant_id, travar=True)
+    content = await _ler_upload(file)
+    nova = await criar_versao_sem_commit(
+        db, anterior, processo_id,
+        content=content, filename=file.filename,
+        tenant_id=tenant_id, tenant_slug=tenant_slug, usuario_id=usuario_id,
+        motivo=motivo, descricao=descricao,
+    )
+    await db.commit()
+    await db.refresh(nova)
+    return nova
+
+
+async def versao_substituta(
+    db: AsyncSession, anexo_ids: list[int], *, tenant_id: int
+) -> dict[int, int]:
+    """{id do anexo substituído: número da versão que o substituiu}, só para
+    os que têm sucessora viva. Alimenta a faixa "substituído" do carimbo
+    (`pdf_carimbo`), no botão Carimbar, no PDF completo e no pré-carimbo."""
+    if not anexo_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(Anexo.id_anexo_anterior, Anexo.versao).where(
+                Anexo.id_anexo_anterior.in_(anexo_ids),
+                Anexo.tenant_id == tenant_id,
+                Anexo.excluido.is_(False),
+            )
+        )
+    ).all()
+    return {anterior: versao for anterior, versao in rows}

@@ -188,3 +188,41 @@ async def test_invalidar_cache_de_um_processo_mantem_o_do_outro(storage_temporar
     assert not cache_a.exists()
     assert cache_b.exists()
     assert not antigo.exists(), "cache do formato antigo (sem processo) ficou para trás"
+
+
+def test_nome_do_cache_junta_processo_e_estado_de_substituicao():
+    """SI-70 + SI-72: o nome do carimbado leva o processo (o número no
+    carimbo) e o estado de substituição (a faixa "substituído"). Sem um dos
+    dois, um cache servia o carimbo de outro processo ou de outro estado."""
+    from app.services.pdf_carimbo import nome_cache
+
+    assert nome_cache(10, 1) == "10-p1.pdf"
+    assert nome_cache(10, 1, 2) == "10-p1-subst-v2.pdf"
+    assert len({nome_cache(10, 1), nome_cache(10, 2), nome_cache(10, 1, 2)}) == 3
+
+
+async def test_invalidar_apaga_todos_os_estados_so_daquele_processo(storage_temporario):
+    """Quando o anexo sai do processo 1, saem os carimbados dele no processo
+    1 em qualquer estado (vigente e substituído) e os dos formatos antigos,
+    sem processo. Os do processo 2 — e os do processo 11, cujo nome começa
+    igual — ficam."""
+    fica = [
+        cache_path(10, 2, "t-si70"),
+        cache_path(10, 2, "t-si70", 3),
+        cache_path(10, 11, "t-si70"),
+        cache_path(10, 11, "t-si70", 3),
+    ]
+    sai = [
+        cache_path(10, 1, "t-si70"),
+        cache_path(10, 1, "t-si70", 2),
+        cache_path(10, 1, "t-si70", 3),
+    ]
+    pasta = sai[0].parent
+    antigos = [pasta / "10.pdf", pasta / "10-subst-v2.pdf"]
+    for p in (*fica, *sai, *antigos):
+        p.write_bytes(b"%PDF")
+
+    invalidate_cache(10, 1, "t-si70")
+
+    assert [p.name for p in sai + antigos if p.exists()] == []
+    assert all(p.exists() for p in fica)

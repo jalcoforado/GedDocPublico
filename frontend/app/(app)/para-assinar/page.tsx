@@ -241,7 +241,7 @@ export default function ParaAssinarPage() {
           {assinando?.anexo_pdf && (
             <PosicionarSelo
               fontes={[
-                anexoCarimbadoUrl(assinando.id_anexo),
+                anexoCarimbadoUrl(assinando.id_anexo, { processoId: assinando.id_processo }),
                 anexoInlineUrl(assinando.id_anexo),
               ]}
               onChange={setPosicao}

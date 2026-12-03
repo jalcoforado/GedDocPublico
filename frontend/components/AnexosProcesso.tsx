@@ -338,8 +338,8 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
                 onClick: () =>
                   setViewer({
                     title: `Carimbado — ${a.descricao ?? `Anexo #${a.id}`}`,
-                    src: anexoCarimbadoUrl(a.id),
-                    downloadUrl: anexoCarimbadoUrl(a.id, false),
+                    src: anexoCarimbadoUrl(a.id, { processoId: processo.id }),
+                    downloadUrl: anexoCarimbadoUrl(a.id, { processoId: processo.id, inline: false }),
                   }),
               },
               {
@@ -436,95 +436,12 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
         />
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border bg-card">
-          {processo.anexos.map((a) => (
-            <li key={a.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm font-medium text-foreground">
-                    {a.descricao ?? "(sem descrição)"}
-                  </span>
-                  {/* Não público = fora da consulta pública. Não é o sigilo da LAI
-                      (`nivel_sigilo` do processo), e "sigiloso" confundia os dois. */}
-                  {!a.publico && <Badge intent="neutral">interno</Badge>}
-                </div>
-                {/* SI-62 — arquivo que acompanha outro documento (ex.: despacho). */}
-                {a.id_anexo_principal != null && (
-                  <div className="truncate text-xs text-muted-foreground">
-                    acompanha:{" "}
-                    {processo.anexos.find((p) => p.id === a.id_anexo_principal)?.descricao ??
-                      `Doc. #${a.id_anexo_principal}`}
-                  </div>
-                )}
-                <div className="truncate text-xs text-muted-foreground">
-                  {tipoNome(a)} · {a.qtd_paginas ?? "?"} pág
-                  {a.e_doc ? ` · ${a.e_doc}` : ""}
-                  {a.documento_numero != null ? ` · Doc. nº ${a.documento_numero}` : ""}
-                  {a.pagina_processo != null ? ` · fls. ${a.pagina_processo}` : ""}
-                </div>
-              </div>
-              {/* Eram até cinco botões, que quebravam em duas linhas: à vista os
-                  dois primeiros, o resto no ⋯ e Excluir por último. Desentranhar
-                  tem diálogo próprio e só aparece com permissão. */}
-              <div className="flex flex-nowrap items-center gap-1 sm:shrink-0 sm:justify-end">
-                {a.id_anexo_processo != null && (
-                  <AnexoDesentranhar
-                    processoId={processo.id}
-                    anexoProcessoId={a.id_anexo_processo}
-                    descricaoAnexo={a.descricao}
-                  />
-                )}
-                <AcoesDaLinha
-                  acoes={[
-                    {
-                      label: "Visualizar",
-                      icon: Eye,
-                      oculta: !isPdf(a),
-                      onClick: () =>
-                        setViewer({
-                          title: a.descricao ?? `Anexo #${a.id}`,
-                          src: anexoInlineUrl(a.id),
-                          downloadUrl: anexoDownloadUrl(a.id),
-                        }),
-                    },
-                    {
-                      label: "Carimbar",
-                      icon: Stamp,
-                      oculta: !isPdf(a),
-                      onClick: () =>
-                        setViewer({
-                          title: `Carimbado — ${a.descricao ?? `Anexo #${a.id}`}`,
-                          src: anexoCarimbadoUrl(a.id, { processoId: processo.id }),
-                          downloadUrl: anexoCarimbadoUrl(a.id, {
-                            processoId: processo.id,
-                            inline: false,
-                          }),
-                        }),
-                    },
-                    {
-                      label: "Baixar",
-                      icon: Download,
-                      onClick: () =>
-                        window.open(anexoDownloadUrl(a.id), "_blank", "noopener,noreferrer"),
-                    },
-                    {
-                      label: "Excluir",
-                      icon: Trash2,
-                      perigo: true,
-                      onClick: async () => {
-                        const ok = await confirm({
-                          title: "Excluir anexo",
-                          message: `Excluir "${a.descricao ?? `Anexo #${a.id}`}"? Esta ação não pode ser desfeita.`,
-                          confirmLabel: "Excluir",
-                          intent: "danger",
-                        });
-                        if (ok) deleteM.mutate(a.id);
-                      },
-                    },
-                  ]}
-                />
-              </div>
-            </li>
-          ))}
+          {principais.map((a) => [
+            linha(a, { anterior: false }),
+            ...(historicoAberto.has(a.id)
+              ? anterioresDe(a).map((x) => linha(x, { anterior: true }))
+              : []),
+          ])}
         </ul>
       )}
 

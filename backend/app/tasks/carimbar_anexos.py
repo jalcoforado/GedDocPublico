@@ -24,8 +24,10 @@ from ..config import (
     resolve_anexo_path,
     tenant_jobs_dir,
 )
-from ..models import Anexo, AnexoProcesso, Job, Processo
+from ..models import Job, Processo
+from ..schemas.processo import AnexoNoProcesso
 from ..services.pdf_carimbo import cache_path, carimbar_pdf_bytes
+from ..services.processos import _load_anexos
 from ._task_db import task_session_scope
 from .celery_app import celery_app
 
@@ -68,63 +70,10 @@ async def _run_async(
                     raise RuntimeError(f"Processo {processo_id} não encontrado")
                 numero = proc.numero_processo
 
-                rows = (
-                    await db.execute(
-                        select(Anexo)
-                        .join(AnexoProcesso, AnexoProcesso.id_anexo == Anexo.id)
-                        .where(
-                            AnexoProcesso.id_processo == processo_id,
-                            AnexoProcesso.tenant_id == tenant_id,
-                            AnexoProcesso.excluido.is_(False),
-                            and_(Anexo.excluido.is_(False), Anexo.ativo.is_(True)),
-                            Anexo.tenant_id == tenant_id,
-                            Anexo.e_doc.isnot(None),
-                        )
-                        .order_by(AnexoProcesso.ordem.nulls_last(), Anexo.id)
-                    )
-                ).scalars().all()
-
-            carimbados = 0
-            cacheados = 0
-            sem_arquivo = 0
-            nao_pdf = 0
-            falhas: list[str] = []
-
-            for anexo in rows:
-                # SI-70: mesma chave do download avulso (anexo + processo).
-                cache = cache_path(anexo.id, processo_id, tenant_slug)
-                if cache.exists():
-                    cacheados += 1
-                    continue
-                if not anexo.e_doc or not anexo.e_doc.lower().endswith(".pdf"):
-                    nao_pdf += 1
-                    continue
-                src = resolve_anexo_path(tenant_slug, anexo.e_doc)
-                if src is None:
-                    sem_arquivo += 1
-                    continue
-                try:
-                    stamped = carimbar_pdf_bytes(
-                        src.read_bytes(),
-                        numero_processo=numero,
-                        e_doc=anexo.e_doc,
-                    )
-                    cache.write_bytes(stamped)
-                    carimbados += 1
-                except Exception as e:
-                    falhas.append(f"#{anexo.id}: {type(e).__name__}: {e}")
-
-            sumario = (
-                f"Processo: {numero} (#{processo_id})\n"
-                f"Total de anexos elegíveis: {len(rows)}\n"
-                f"Carimbados agora: {carimbados}\n"
-                f"Já estavam em cache: {cacheados}\n"
-                f"Não-PDF (pulados): {nao_pdf}\n"
-                f"Sem arquivo no storage: {sem_arquivo}\n"
-                f"Falhas: {len(falhas)}\n"
-            )
-            if falhas:
-                sumario += "\nDetalhes das falhas:\n" + "\n".join(f"  - {f}" for f in falhas)
+                # SI-72 — mesma lista do processo e do PDF completo: número do
+                # documento, versões, e sem os desentranhados (a consulta
+                # antiga os incluía).
+                anexos = await _load_anexos(db, processo_id, tenant_id)
 
             out_dir = tenant_jobs_dir(tenant_slug) / str(job_id)
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -193,7 +142,6 @@ def gerar_zip_carimbados(
     o mesmo conjunto do PDF completo, só que um arquivo por documento.
     """
     por_id = {a.id: a for a in anexos}
-    carimbados_dir = tenant_carimbados_dir(tenant_slug)
     carimbados = cacheados = sem_arquivo = nao_pdf = 0
     falhas: list[str] = []
     no_zip = 0
@@ -207,7 +155,9 @@ def gerar_zip_carimbados(
             if a.id_anexo_substituto is not None:
                 sucessora = por_id.get(a.id_anexo_substituto)
                 substituta = sucessora.versao if sucessora else (a.versao or 1) + 1
-            cache = carimbados_dir / nome_cache(a.id, substituta)
+            # SI-70 + SI-72: mesma chave do download avulso e do PDF completo
+            # (anexo + processo + estado de substituição).
+            cache = cache_path(a.id, processo_id, tenant_slug, substituta)
             if cache.exists():
                 cacheados += 1
             else:

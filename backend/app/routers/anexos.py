@@ -249,6 +249,8 @@ async def carimbado_endpoint(
     # Sem processo nenhum, carimba com "—" como antes (cache na chave 0).
     processo_do_carimbo = row[0] if row else 0
     numero_processo = (row[1] if row else None) or "—"
+    # SI-72 — versão substituída sai com a faixa "substituído pela versão N".
+    substituta = (await versao_substituta(db, [anexo_id], tenant_id=tenant_id)).get(anexo_id)
 
     try:
         carimbado_path = await carimbar_anexo_com_cache(
