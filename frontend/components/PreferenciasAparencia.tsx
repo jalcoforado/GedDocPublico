@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 
 import { type Theme, useTheme, type ThemePreference } from "@/lib/theme";
-import { trocarModoComCirculo } from "@/lib/transicao-modo";
+import { trocarModoComFade } from "@/lib/transicao-modo";
 import { cn } from "@/lib/utils";
 
 const THEME_OPTS: Array<{
@@ -31,8 +31,7 @@ function Radiogroup<T extends string>({
   label: string;
   opts: Array<{ value: T; label: string; icon: React.ComponentType<{ className?: string }>; acende?: string }>;
   atual: T;
-  /** Recebe também o botão clicado: é dele que a transição de modo nasce. */
-  onChange: (v: T, origem: HTMLElement) => void;
+  onChange: (v: T) => void;
 }) {
   return (
     <div>
@@ -53,7 +52,7 @@ function Radiogroup<T extends string>({
               type="button"
               role="radio"
               aria-checked={active}
-              onClick={(e) => onChange(opt.value, e.currentTarget)}
+              onClick={() => onChange(opt.value)}
               className={cn(
                 "inline-flex h-8 flex-1 items-center justify-center gap-1 rounded text-xs font-medium transition-colors duration-fast",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -88,12 +87,12 @@ function Radiogroup<T extends string>({
  */
 export function PreferenciasAparencia({ className }: { className?: string }) {
   const { theme, preference, setPreference } = useTheme();
-  // A animação da antiga chave de sol e lua do cabeçalho (que saiu em
-  // 2026-12-02): o modo novo se espalha num círculo a partir do botão.
-  function escolher(p: ThemePreference, origem: HTMLElement) {
+  // A chave de sol e lua do cabeçalho saiu (2026-12-02); o modo novo entra
+  // num fade por cima do antigo.
+  function escolher(p: ThemePreference) {
     const sistemaEscuro = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
     const proximo: Theme = p === "system" ? (sistemaEscuro ? "dark" : "light") : p;
-    trocarModoComCirculo({ origem, atual: theme, proximo, aplicar: () => setPreference(p) });
+    trocarModoComFade({ atual: theme, proximo, aplicar: () => setPreference(p) });
   }
   return (
     <div className={cn("space-y-3", className)}>
