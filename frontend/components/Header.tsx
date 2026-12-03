@@ -3,6 +3,7 @@
 import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 
+import { LogoAprimora } from "@/components/AssinaturaAprimora";
 import { AvatarDropdown } from "@/components/AvatarDropdown";
 import { BuscaGlobal } from "@/components/BuscaGlobal";
 import { useCommandPalette } from "@/components/CommandPalette";
@@ -19,7 +20,8 @@ interface HeaderProps {
 
 /**
  * Cabeçalho do sistema — faixa CLARA, de ponta a ponta, acima da barra
- * lateral, com a marca do município à esquerda (2026-11-06).
+ * lateral, com as marcas à esquerda: a da Aprimora e a do município, nessa
+ * ordem, separadas por um fio (2026-12-02; até então só a do município).
  *
  * Antes era uma faixa na cor da marca, com a marca da prefeitura num cartão
  * branco e os controles da direita noutro cartão branco — dois remendos para
@@ -65,17 +67,25 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           </button>
         ) : null}
 
-        {/* No escuro entra a variante `-escuro` da marca (texto claro), sem
-            cartão — ver `MarcaDoMunicipio`. */}
+        {/* As duas marcas lado a lado, "APRIMORA | PREFEITURA" (2026-12-02):
+            o produto primeiro, um fio apagado, e o município. No celular só
+            o município — as duas não cabem com o hambúrguer e os controles.
+            No escuro cada marca troca para a sua variante `-escuro` (texto
+            claro), sem cartão — ver `LogoAprimora` e `MarcaDoMunicipio`. */}
         <Link
           href="/home"
           aria-label="Início"
           className="
-            flex h-12 shrink-0 items-center rounded-lg px-2
+            flex h-12 shrink-0 items-center gap-3 rounded-lg px-2
             transition-colors duration-fast hover:bg-muted
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
+            sm:gap-4
           "
         >
+          <span className="hidden items-center sm:flex">
+            <LogoAprimora className="h-6" />
+          </span>
+          <span aria-hidden="true" className="hidden h-8 w-px bg-foreground/15 sm:block" />
           <MarcaDoMunicipio className="h-11 max-w-[11rem] sm:max-w-none" />
         </Link>
 
