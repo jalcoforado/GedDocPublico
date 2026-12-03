@@ -1,10 +1,9 @@
 /**
- * Caixa de marcar padrão (core): comportamento do componente e a guarda que
- * impede a volta do `<input type="checkbox">` cru — com ele cada tela tinha
- * a sua caixa (nativa branca no escuro, `accent-*`, `h-5`…).
+ * Caixa de marcar (SI-51): o componente segue nativo no comportamento, e a
+ * aparência vem de um lugar só, `input[type="checkbox"]` em app/globals.css.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -49,15 +48,6 @@ describe("Checkbox", () => {
     expect(caixa).toHaveAttribute("aria-describedby", "dica");
   });
 
-  it("className vai para a caixa externa; o tamanho é o padrão", () => {
-    render(<Checkbox aria-label="x" className="mt-0.5" />);
-    const caixa = screen.getByRole("checkbox", { name: "x" });
-    const externa = caixa.parentElement!;
-    expect(externa).toHaveAttribute("data-slot", "checkbox");
-    expect(externa).toHaveClass("mt-0.5", "h-4", "w-4");
-    expect(caixa).toHaveClass("appearance-none");
-  });
-
   it("ref aponta para o input (telas ligam indeterminate por ele)", () => {
     const ref = React.createRef<HTMLInputElement>();
     render(<Checkbox ref={ref} aria-label="todos" />);
@@ -85,51 +75,22 @@ describe("Checkbox", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Guarda: nenhum `<input type="checkbox">` fora do componente padrão.
-// ---------------------------------------------------------------------------
+describe("estilo central (globals.css)", () => {
+  const css = readFileSync(resolve(__dirname, "../../../app/globals.css"), "utf8");
+  const bloco = (seletor: string) => {
+    const i = css.indexOf(`${seletor} {`);
+    expect(i, `regra "${seletor}" sumiu de globals.css`).toBeGreaterThan(-1);
+    return css.slice(i, css.indexOf("}", i));
+  };
 
-const RAIZ = resolve(__dirname, "../../..");
-const DIRS = ["app", "components", "lib"];
-const IGNORAR_DIR = new Set(["node_modules", ".next", "coverage", "__tests__"]);
+  it("tira a caixa nativa de TODO checkbox, não só do componente", () => {
+    expect(bloco('input[type="checkbox"]')).toMatch(/appearance:\s*none/);
+  });
 
-/** Exceções conscientes, com a razão. */
-const PERMITIDOS: Record<string, string> = {
-  "components/ui/checkbox.tsx": "o próprio componente padrão",
-  "app/login/page.tsx":
-    "\"Lembrar de mim\" do login: o input é sr-only e o controle visível é o ícone de escudo (peer-checked)",
-};
-
-function fontes(dir: string, acc: string[] = []): string[] {
-  let nomes: string[];
-  try {
-    nomes = readdirSync(dir);
-  } catch {
-    return acc;
-  }
-  for (const nome of nomes) {
-    if (IGNORAR_DIR.has(nome)) continue;
-    const full = join(dir, nome);
-    if (statSync(full).isDirectory()) fontes(full, acc);
-    else if (/\.(tsx|ts)$/.test(nome)) acc.push(full);
-  }
-  return acc;
-}
-
-describe("guarda: checkbox só pelo componente padrão", () => {
-  it('não há <input type="checkbox"> cru nas telas', () => {
-    const achados: string[] = [];
-    for (const d of DIRS) {
-      for (const arq of fontes(join(RAIZ, d))) {
-        const rel = relative(RAIZ, arq).replace(/\\/g, "/");
-        if (rel in PERMITIDOS) continue;
-        const txt = readFileSync(arq, "utf8");
-        if (/type=\{?["']checkbox["']\}?/.test(txt)) achados.push(rel);
-      }
-    }
-    expect(
-      achados,
-      'Use <Checkbox> de "@/components/ui/checkbox" em vez de <input type="checkbox">',
-    ).toEqual([]);
+  it("usa os tokens do tema, não cor literal", () => {
+    expect(bloco('input[type="checkbox"]')).toMatch(/hsl\(var\(--border-strong\)\)/);
+    expect(bloco('input[type="checkbox"]')).toMatch(/hsl\(var\(--background\)\)/);
+    expect(css).toMatch(/input\[type="checkbox"\]:checked,\s*input\[type="checkbox"\]:indeterminate \{[^}]*hsl\(var\(--primary\)\)/);
+    expect(bloco('input[type="checkbox"]::before')).toMatch(/hsl\(var\(--primary-foreground\)\)/);
   });
 });

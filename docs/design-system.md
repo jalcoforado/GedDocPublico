@@ -133,12 +133,12 @@ Formulário bom é o que a pessoa preenche sem precisar perguntar nada.
    pares que andam juntos: cidade + UF, início + fim, quantidade + unidade.
 6. **Poucas opções à vista**: 2 a 4 opções → `EscolhaSegmentada` (todas
    nomeadas, com a consequência da escolha embaixo), não `<select>`. Lista
-   longa ou que cresce → `Combobox` com busca. Ligar/desligar → `Checkbox`
-   (`components/ui/checkbox`): a caixa de marcar padrão, desenhada com os
-   tokens (16 px, borda `border-strong`, marcada em `primary` com ✓,
-   meio-marcada com `indeterminate`). Nunca `<input type="checkbox">` cru nem
-   `accent-*`: a guarda em `components/ui/__tests__/checkbox.test.tsx`
-   reprova.
+   longa ou que cresce → `Combobox` com busca. Ligar/desligar → caixa de marcar
+   (`Checkbox` de `components/ui/checkbox`). A aparência mora num lugar só,
+   `input[type="checkbox"]` em `app/globals.css` (SI-51): 16 px, borda
+   `border-strong`, marcada em `primary` com ✓, meio-marcada com
+   `indeterminate`, tema claro e escuro. Não estilize caixa na tela
+   (`accent-*`, `h-5`, `rounded`…): mudou o padrão, muda no CSS central.
 7. **Formulário longo = etapas**: `SectionCard` com `step` e `id`, na
    ordem em que a pessoa pensa (quem → o quê → detalhes). Com 3 etapas ou
    mais, `LayoutFormulario` + `RoteiroFormulario` ao lado: o que já está
@@ -160,7 +160,7 @@ Formulário bom é o que a pessoa preenche sem precisar perguntar nada.
 |---|---|
 | `bg-danger-soft text-danger-soft-foreground` para chip de status | `bg-red-100 text-red-700` (cor literal — ratchet reprova) |
 | Criar token semântico apontando para degrau de rampa | Usar `var(--laranja-300)` direto num componente |
-| `<Checkbox>` do core (mesmo tamanho e cor em todo lugar) | `<input type="checkbox" className="h-5 w-5 accent-brand">` |
+| Caixa de marcar com o estilo central (só `mt-0.5`/`shrink-0` na tela) | `className="h-5 w-5 accent-brand"` numa caixa de marcar |
 | `z-modal`, `z-toast` (classes da escala) | `z-[1400]` em camada global |
 | Declarar token quando o consumidor existe | Declarar token "para o futuro" (guarda de token morto reprova) |
 | Redefinir token semântico no bloco dark | Criar variante `--x-dark` nova |
