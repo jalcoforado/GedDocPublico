@@ -79,7 +79,12 @@ export function MinutasProcesso({ processo }: { processo: ProcessoDetail }) {
     }
   }
 
-  const minutas = minutasQ.data ?? [];
+  const todas = minutasQ.data ?? [];
+  // Finalizado vira PDF e entra em "Anexos", onde se abre, carimba, assina e
+  // ganha versão. Repetir aqui mostrava o mesmo documento em dois lugares, sem
+  // nenhuma ação: aqui fica só o que ainda está em redação.
+  const minutas = todas.filter((m) => m.status !== "finalizada");
+  const finalizadas = todas.length - minutas.length;
 
   function abrirNova() {
     setEditId(undefined);
@@ -107,8 +112,9 @@ export function MinutasProcesso({ processo }: { processo: ProcessoDetail }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="text-sm text-foreground-muted">
-          {minutas.length} documento{minutas.length === 1 ? "" : "s"} redigido
-          {minutas.length === 1 ? "" : "s"}
+          {minutas.length} em redação
+          {finalizadas > 0 &&
+            ` · ${finalizadas} finalizado${finalizadas === 1 ? "" : "s"} em Anexos`}
         </div>
         <Button onClick={abrirNova} disabled={!processo.ativo}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -121,8 +127,12 @@ export function MinutasProcesso({ processo }: { processo: ProcessoDetail }) {
       ) : minutas.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title="Nenhum documento redigido"
-          description="Use “Redigir documento” para criar a partir de um modelo ou em branco."
+          title="Nenhum documento em redação"
+          description={
+            finalizadas > 0
+              ? "Os documentos finalizados estão em Anexos. Use “Redigir documento” para criar outro."
+              : "Use “Redigir documento” para criar a partir de um modelo ou em branco."
+          }
           className="p-6"
         />
       ) : (
