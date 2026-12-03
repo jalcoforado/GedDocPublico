@@ -37,7 +37,29 @@ function Regra({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   );
 }
 
-export function TrocarSenhaCard({
+/** A troca de senha dentro de um cartão — a tela de senha obrigatória. */
+export function TrocarSenhaCard(props: TrocarSenhaCardProps = {}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Trocar senha</CardTitle>
+        <CardDescription>{DESCRICAO_TROCAR_SENHA}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <TrocarSenhaForm {...props} />
+      </CardContent>
+    </Card>
+  );
+}
+
+export const DESCRICAO_TROCAR_SENHA =
+  "Atualize sua senha para o padrão atual de segurança. É necessário para assinar documentos.";
+
+/**
+ * Só o formulário, sem o cartão: o modal Meu perfil (SI-92) já tem o próprio
+ * título de seção, e um cartão dentro do modal era moldura sobre moldura.
+ */
+export function TrocarSenhaForm({
   onSuccess,
   successMessage,
 }: TrocarSenhaCardProps = {}) {
@@ -95,15 +117,6 @@ export function TrocarSenhaCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Trocar senha</CardTitle>
-        <CardDescription>
-          Atualize sua senha para o padrão atual de segurança. É necessário para assinar
-          documentos.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
         <form ref={formRef} onSubmit={submit} noValidate className="max-w-sm space-y-4">
           {err && (
             <div
@@ -155,7 +168,5 @@ export function TrocarSenhaCard({
             {m.isPending ? "Salvando…" : "Alterar senha"}
           </Button>
         </form>
-      </CardContent>
-    </Card>
   );
 }
