@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useInsertionEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/home" }));
@@ -43,13 +44,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("barra de progresso do topo", () => {
-  it("acende no clique de um link interno e fecha quando a URL nova chega", () => {
+  it("acende no clique de um link interno e fecha quando a URL nova chega", async () => {
     montar();
     expect(screen.queryByRole("progressbar")).toBeNull();
     clicar("Frota");
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
 
-    act(() => window.history.pushState({}, "", "/m/frota"));
+    // O fechamento vai numa microtarefa (ver o teste do useInsertionEffect).
+    await act(async () => window.history.pushState({}, "", "/m/frota"));
     act(() => vi.advanceTimersByTime(600));
     expect(screen.queryByRole("progressbar")).toBeNull();
     window.history.replaceState({}, "", "/home");
@@ -66,6 +68,40 @@ describe("barra de progresso do topo", () => {
     montar(<BuscaDeFundo />);
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("pushState vindo de um useInsertionEffect (como o do Next) não muda estado ali dentro", async () => {
+    // O App Router publica a URL de dentro de um useInsertionEffect. Se a
+    // barra mudar de estado nesse instante, o React acusa em dev e o Next
+    // abre o overlay de erro a cada navegação.
+    function PublicaComoONext() {
+      useInsertionEffect(() => {
+        window.history.pushState({}, "", "/m/frota");
+      }, []);
+      return null;
+    }
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { rerender } = montar();
+    clicar("Frota");
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+
+    const client = new QueryClient();
+    await act(async () => {
+      rerender(
+        <QueryClientProvider client={client}>
+          <LoadingBar />
+          <PublicaComoONext />
+        </QueryClientProvider>,
+      );
+    });
+    const acusacoes = erro.mock.calls.filter((c) => String(c[0]).includes("useInsertionEffect"));
+    erro.mockRestore();
+    expect(acusacoes).toEqual([]);
+
+    // E a barra continua fechando com a URL nova.
+    act(() => vi.advanceTimersByTime(600));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    window.history.replaceState({}, "", "/home");
   });
 
   it("navegação que nunca conclui não deixa a barra presa", () => {
