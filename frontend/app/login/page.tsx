@@ -9,6 +9,7 @@ import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { AtalhosPublicos, CAMPO_LOGIN, CAMPO_SENHA_LOGIN } from "@/components/login/comum";
 import { EsqueciSenha } from "@/components/login/EsqueciSenha";
 import { EtapaCodigo } from "@/components/login/EtapaCodigo";
+import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { PasswordInput } from "@/components/ui/password-input";
 import { type LoginResponse, api } from "@/lib/api";
 import { useBranding } from "@/lib/branding";
@@ -59,6 +60,17 @@ export default function LoginPage() {
   useEffect(() => {
     setFotoPronta(fotoRef.current?.complete === true && fotoRef.current.naturalWidth > 0);
   }, [fotoUrl]);
+
+  // Enquanto o branding não chega, a tela não mostra a marca padrão
+  // ("A Aprimora" sobre o azul do produto): era ela que piscava antes da
+  // marca do município, como se fosse a tela antiga. Se a API não responder
+  // em 2,5 s, o padrão entra, para a tela não ficar sem marca nenhuma.
+  const [desistiuDoBranding, setDesistiuDoBranding] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDesistiuDoBranding(true), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
+  const brandingPronto = branding !== null || desistiuDoBranding;
 
   useEffect(() => {
     const salvo = emailLembrado();
@@ -119,102 +131,81 @@ export default function LoginPage() {
   }
 
   const nome = branding?.nome ?? "Aprimora";
-  // Tinta do painel da cidade: a cor de destaque do município, senão a
-  // primária, senão a marca. Vai por `style` porque vem do banco — não há
-  // classe do Tailwind para um valor só conhecido em runtime.
-  const tinta = branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))";
+  // Fundo enquanto a foto carrega (e para o tenant sem foto): a cor de
+  // destaque do município, senão a primária, senão a marca. Antes de o
+  // branding chegar, um neutro — a cor da marca padrão era metade do
+  // "piscar da tela antiga". Vai por `style` porque vem do banco.
+  const tinta = brandingPronto
+    ? (branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))")
+    : "hsl(var(--muted))";
 
-
-  // Layout de referência: protótipo Figma "Sistema - Aprimora" (tela de login).
+  // Desde 2026-12-03 (fora de card, pedido do Heitor) o login é um cartão
+  // centralizado, como um modal, sobre a foto do município em tela cheia. Até
+  // então era o layout do protótipo Figma "Sistema - Aprimora": foto a ~58% à
+  // esquerda e o formulário solto no fundo à direita.
   return (
-    // Painel da cidade a ~58% da largura, como na arte de Itaitinga
-    // (apresentação de 2026-10-21): a foto é quase quadrada, e com o painel a
-    // 50% o `cover` cortava as laterais. O formulário tem `max-w-sm` e cabe
-    // folgado nos 42% restantes.
-    <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      {/* === Painel da cidade (esquerda) — só desktop ===
-          Empilhamento pela ORDEM do DOM (foto → faixa → crédito), sem z-index
-          local: cada camada posicionada cobre a anterior.
+    <main className="relative isolate flex min-h-dvh flex-col overflow-hidden" style={{ backgroundColor: tinta }}>
+      {/* === Foto do município, em tela cheia ===
+          Empilhamento pela ORDEM do DOM (foto → véu → cartão → crédito).
 
-          A foto vai em COR e sem véu. Até 2026-10-10 era um duotone (tons de
-          cinza multiplicados pela cor do município), que só funcionava com cor
-          escura e saturada; depois virou um véu na cor do município subindo da
-          base. Saiu em 2026-10-21, quando Itaitinga mandou uma arte pronta, com
-          as cores dela: o véu laranja tingia o pórtico. A cor do município
-          continua no fundo do painel — é o que aparece enquanto a foto carrega
-          e quando o tenant não tem foto. */}
-      <aside
-        className="relative hidden overflow-hidden lg:block"
-        style={{ backgroundColor: tinta }}
-      >
-        {fotoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            ref={fotoRef}
-            src={fotoUrl}
-            alt=""
-            // É a maior imagem da tela: pede prioridade de rede.
-            fetchPriority="high"
-            decoding="async"
-            onLoad={() => setFotoPronta(true)}
-            // Onde o painel é mais estreito que a foto (tela de 1024 px), o
-            // `cover` corta as laterais. Ancorar a 15% da largura poupa o texto
-            // da arte, à esquerda, e corta mais da borda direita.
-            className={`absolute inset-0 h-full w-full object-cover object-[15%_50%] transition-opacity duration-slow motion-reduce:transition-none ${
-              fotoPronta ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        ) : null}
-        {branding?.imagem_login_credito ? (
-          <>
-            {/* Faixa escura só no rodapé, para o crédito ler sobre qualquer cor. */}
-            <div
-              className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/50 to-transparent"
-              aria-hidden="true"
-            />
-            {/* Atribuição exigida pela licença da foto: fica legível, não
-                escondida de leitor de tela. */}
-            <p className="absolute bottom-3 left-4 right-4 text-[11px] text-white/80">
-              {branding.imagem_login_credito}
-            </p>
-          </>
-        ) : null}
-      </aside>
+          A foto vai em COR. O véu é NEUTRO (preto translúcido), não a cor do
+          município: o véu laranja de 2026-10 tingia o pórtico da arte de
+          Itaitinga. Ele só baixa a foto um tom, como o fundo de um modal, para
+          o cartão ler na frente dela. */}
+      {fotoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          ref={fotoRef}
+          src={fotoUrl}
+          alt=""
+          // É a maior imagem da tela: pede prioridade de rede.
+          fetchPriority="high"
+          decoding="async"
+          onLoad={() => setFotoPronta(true)}
+          // Ancorar a 15% da largura poupa o texto da arte, à esquerda, onde
+          // a tela é mais estreita que a foto.
+          className={`absolute inset-0 -z-10 h-full w-full object-cover object-[15%_50%] transition-opacity duration-slow motion-reduce:transition-none ${
+            fotoPronta ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      ) : null}
+      <div
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/35 to-black/55 dark:from-black/45 dark:via-black/55 dark:to-black/70"
+        aria-hidden="true"
+      />
 
-      {/* === Formulário (direita) === */}
-      <section className="flex flex-col bg-background p-6 sm:p-12">
-        <div className="flex flex-1 items-center justify-center">
-          <div className="w-full max-w-sm motion-safe:animate-slide-up">
+      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+        {/* === O cartão === */}
+        <div className="w-full max-w-md rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl motion-safe:animate-slide-up supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-10 dark:border-white/10">
             <div className="flex flex-col items-center text-center">
-              {branding?.logo_login_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={branding.logo_login_url}
-                  alt={nome}
-                  className="max-h-28 w-auto max-w-full object-contain"
-                />
-              ) : (
-                <div className="flex items-center gap-3">
-                  {branding?.logo_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={branding.logo_url}
-                      alt=""
-                      className="h-14 w-14 rounded-lg object-contain"
-                    />
-                  ) : (
+              {/* Antes do branding, só o espaço da marca: nada de "A Aprimora"
+                  piscando antes da marca do município. */}
+              <div
+                className={`flex min-h-20 items-center justify-center transition-opacity duration-slow motion-reduce:transition-none ${
+                  brandingPronto ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                {!brandingPronto ? null : branding?.logo_login_url || branding?.logo_url ? (
+                  // A mesma marca do cabeçalho: no tema escuro entra a variante
+                  // `-escuro` (texto claro); no claro, a normal (texto escuro).
+                  <MarcaDoMunicipio className="h-20 max-w-full" />
+                ) : (
+                  <div className="flex items-center gap-3">
                     <div className="inline-flex h-14 w-14 items-center justify-center rounded-lg bg-brand-gradient font-display text-xl font-bold text-white shadow-brand">
                       A
                     </div>
-                  )}
-                  <div className="text-left font-display text-lg font-semibold tracking-tight text-foreground">
-                    {nome}
+                    <div className="text-left font-display text-lg font-semibold tracking-tight text-foreground">
+                      {nome}
+                    </div>
                   </div>
-                </div>
-              )}
-              <h1 className="mt-8 text-2xl font-normal text-foreground-muted">
-                {etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Login"}
+                )}
+              </div>
+              <h1 className="mt-6 font-display text-2xl font-semibold tracking-tight text-foreground">
+                {etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Entrar"}
               </h1>
+              {etapa === "senha" && (
+                <p className="mt-1 text-sm text-foreground-muted">Acesse com seu e-mail e senha</p>
+              )}
             </div>
 
             {etapa === "codigo" && desafio && (
@@ -337,11 +328,17 @@ export default function LoginPage() {
             </p>
 
             <AtalhosPublicos className="mt-8" />
-          </div>
+            <AssinaturaAprimora className="mt-8 border-t border-border pt-6" />
         </div>
+      </div>
 
-        <AssinaturaAprimora className="pt-8" />
-      </section>
+      {branding?.imagem_login_credito ? (
+        // Atribuição exigida pela licença da foto: fica legível, não
+        // escondida de leitor de tela.
+        <p className="px-4 pb-3 text-center text-[11px] text-white/80 sm:text-left">
+          {branding.imagem_login_credito}
+        </p>
+      ) : null}
     </main>
   );
 }
