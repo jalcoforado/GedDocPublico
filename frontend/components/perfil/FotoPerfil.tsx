@@ -71,7 +71,8 @@ export function FotoPerfil() {
     ctx.fill("evenodd");
     ctx.beginPath();
     ctx.arc(LADO / 2, LADO / 2, LADO / 2 - 6, 0, Math.PI * 2);
-    ctx.strokeStyle = "#fff";
+    // Guia branca sobre o véu escuro: não segue o tema (o véu também não).
+    ctx.strokeStyle = "white";
     ctx.lineWidth = 3;
     ctx.stroke();
   }, [recorte]);

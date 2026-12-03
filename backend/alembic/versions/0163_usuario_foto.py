@@ -1,6 +1,6 @@
 """Foto de perfil do usuário (SI-93).
 
-Revision ID: 0153
+Revision ID: 0163
 Revises: 0152
 Create Date: 2026-12-02
 
@@ -19,7 +19,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0153"
+revision: str = "0163"
 down_revision: str | Sequence[str] | None = "0152"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
