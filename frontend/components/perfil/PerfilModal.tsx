@@ -1,0 +1,290 @@
+"use client";
+
+import { Bell, KeyRound, Layers, LogOut, Palette, Search, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+
+import { PreferenciasAparencia } from "@/components/PreferenciasAparencia";
+import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
+import { PreferenciasNotificacoes } from "@/components/perfil/PreferenciasNotificacoes";
+import { SecaoPerfil } from "@/components/perfil/SecaoPerfil";
+import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenhaCard";
+import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
+import { useAuth } from "@/lib/auth";
+import { useBranding } from "@/lib/branding";
+
+/*
+ * SI-92 — "Meu perfil" deixou de ser página e virou um modal que abre por
+ * cima da tela em que a pessoa está. Quem abre é o menu do avatar, o Ctrl+K e
+ * as rotas antigas (`/perfil`, `/perfil/notificacoes`), que continuam
+ * existindo para favoritos e links de e-mail.
+ */
+
+export type AbaPerfil = "conta" | "aparencia" | "seguranca" | "notificacoes" | "permissoes";
+
+const ABAS: ReadonlyArray<{
+  value: AbaPerfil;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { value: "conta", label: "Conta", icon: UserRound },
+  { value: "aparencia", label: "Aparência", icon: Palette },
+  { value: "seguranca", label: "Senha e segurança", icon: KeyRound },
+  { value: "notificacoes", label: "Notificações", icon: Bell },
+  { value: "permissoes", label: "Permissões", icon: ShieldCheck },
+];
+
+/** A aba que uma rota antiga de perfil abre, ou `null` se não for uma delas. */
+export function abaDoHref(href: string): AbaPerfil | null {
+  const caminho = href.split(/[?#]/)[0];
+  if (caminho === "/perfil") return "conta";
+  if (caminho === "/perfil/notificacoes") return "notificacoes";
+  return null;
+}
+
+interface PerfilModalCtx {
+  abrir: (aba?: AbaPerfil) => void;
+}
+
+const PerfilModalContext = createContext<PerfilModalCtx | null>(null);
+
+/** `null` fora do shell autenticado — quem chama cai no link comum. */
+export function usePerfilModal(): PerfilModalCtx | null {
+  return useContext(PerfilModalContext);
+}
+
+export function PerfilModalProvider({ children }: { children: React.ReactNode }) {
+  const [aberto, setAberto] = useState(false);
+  const [aba, setAba] = useState<AbaPerfil>("conta");
+  const abrir = useCallback((a: AbaPerfil = "conta") => {
+    setAba(a);
+    setAberto(true);
+  }, []);
+  const ctx = useMemo(() => ({ abrir }), [abrir]);
+  return (
+    <PerfilModalContext.Provider value={ctx}>
+      {children}
+      <PerfilModal aberto={aberto} aba={aba} onAba={setAba} onFechar={() => setAberto(false)} />
+    </PerfilModalContext.Provider>
+  );
+}
+
+export function PerfilModal({
+  aberto,
+  aba,
+  onAba,
+  onFechar,
+}: {
+  aberto: boolean;
+  aba: AbaPerfil;
+  onAba: (a: AbaPerfil) => void;
+  onFechar: () => void;
+}) {
+  const { user, perms, logout } = useAuth();
+  const branding = useBranding();
+  if (!user) return null;
+
+  // Aba com ícone: o nome acessível é o texto (o ícone é aria-hidden).
+  const abas: TabDef[] = ABAS.map(({ value, label, icon: Icon }) => ({
+    value,
+    nomeAcessivel: label,
+    label: (
+      <>
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {label}
+      </>
+    ),
+  }));
+  const painel = "min-h-0 flex-1 overflow-y-auto px-5 py-5 focus-visible:outline-none sm:px-7 sm:py-6";
+
+  return (
+    <Dialog open={aberto} onClose={onFechar} title="Meu perfil" size="painel" semCabecalho>
+      <div className="flex items-center gap-3 border-b border-border px-5 py-4">
+        <AvatarUsuario nome={user.nome} tamanho="lg" />
+        <div className="min-w-0 flex-1">
+          {/* O nome acessível do diálogo é o "Meu perfil" sr-only do Dialog;
+              este é o mesmo título, visível. */}
+          <p aria-hidden="true" className="font-display text-lg font-semibold leading-tight text-titulo">
+            Meu perfil
+          </p>
+          <p className="truncate text-sm text-foreground-muted">
+            {user.nome}
+            {user.cargo ? ` · ${user.cargo}` : ""}
+          </p>
+          {/* Vieram do antigo menu do avatar, que saiu (SI-92). */}
+          {(perms?.is_super_usuario || branding?.nome) && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {perms?.is_super_usuario && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent-dark">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Super usuário
+                </span>
+              )}
+              {branding?.nome && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-medium text-brand">
+                  <Layers className="h-3 w-3" aria-hidden="true" />
+                  {branding.nome}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        {/* No celular o rodapé da lista de abas some (a lista vira faixa), e
+            sem o menu do avatar o Sair precisa de um lugar à vista. */}
+        <button
+          type="button"
+          onClick={() => {
+            onFechar();
+            logout();
+          }}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-danger-texto transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          Sair
+        </button>
+        <button
+          type="button"
+          onClick={onFechar}
+          aria-label="Fechar"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Abas do primitivo (`components/ui/tabs`), na variante lateral: o
+          teclado, o roving tabindex e o vínculo aba ↔ painel vêm de lá. */}
+      <Tabs
+        value={aba}
+        onChange={(v) => onAba(v as AbaPerfil)}
+        className="flex min-h-0 flex-1 flex-col sm:flex-row"
+      >
+        <div className="flex shrink-0 flex-col border-b border-border bg-surface-2 sm:w-56 sm:border-b-0 sm:border-r">
+          <TabList tabs={abas} variant="lateral" focarAtiva aria-label="Seções do perfil" />
+          <div className="mt-auto hidden p-2 sm:block">
+            <button
+              type="button"
+              onClick={() => {
+                onFechar();
+                logout();
+              }}
+              className="inline-flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-sm font-medium text-danger-texto transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sair
+            </button>
+          </div>
+        </div>
+
+        <TabPanel value="conta" className={painel}>
+          <AbaConta />
+        </TabPanel>
+        <TabPanel value="aparencia" className={painel}>
+          <SecaoPerfil
+            titulo="Aparência"
+            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
+          >
+            <PreferenciasAparencia />
+          </SecaoPerfil>
+        </TabPanel>
+        <TabPanel value="seguranca" className={painel}>
+          <SecaoPerfil titulo="Trocar senha" descricao={DESCRICAO_TROCAR_SENHA}>
+            <TrocarSenhaForm />
+          </SecaoPerfil>
+        </TabPanel>
+        <TabPanel value="notificacoes" className={painel}>
+          <PreferenciasNotificacoes />
+        </TabPanel>
+        <TabPanel value="permissoes" className={painel}>
+          <AbaPermissoes />
+        </TabPanel>
+      </Tabs>
+    </Dialog>
+  );
+}
+
+function AbaConta() {
+  const { user } = useAuth();
+  if (!user) return null;
+  // A sessão já traz as lotações com nome; a principal é a unidade do cadastro.
+  // Sem ela na lista, o número cru é melhor que nada.
+  const unidade =
+    user.id_unidade_trabalho == null
+      ? "—"
+      : (user.lotacoes?.find((l) => l.id === user.id_unidade_trabalho)?.nome ??
+        `#${user.id_unidade_trabalho}`);
+  const campos: Array<[string, React.ReactNode]> = [
+    ["Nome", user.nome],
+    ["E-mail", <span key="e" className="break-all">{user.email}</span>],
+    ["Cargo", user.cargo || "—"],
+    ["Unidade", unidade],
+    ["ID", <span key="i" className="tabular-nums">{user.id}</span>],
+  ];
+  return (
+    <SecaoPerfil
+      titulo="Dados de acesso"
+      descricao="Para mudar nome, cargo ou unidade, fale com o administrador da prefeitura."
+    >
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+        {campos.map(([rotulo, valor]) => (
+          <div key={rotulo}>
+            <dt className="text-xs text-foreground-muted">{rotulo}</dt>
+            <dd className="mt-0.5 text-foreground">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+    </SecaoPerfil>
+  );
+}
+
+function AbaPermissoes() {
+  const { perms } = useAuth();
+  const [filtro, setFiltro] = useState("");
+  if (!perms) return null;
+  const q = filtro.trim().toLocaleLowerCase("pt-BR");
+  const lista = q
+    ? perms.permissoes.filter((p) =>
+        `${p.codigo} ${p.transacao}`.toLocaleLowerCase("pt-BR").includes(q),
+      )
+    : perms.permissoes;
+  return (
+    <SecaoPerfil
+      titulo={`Permissões (${perms.permissoes.length})`}
+      descricao={
+        perms.is_super_usuario
+          ? "Super usuário — todas as transações do sistema disponíveis."
+          : "Acesso conforme os grupos em que você está. Quem muda é o administrador."
+      }
+    >
+      {perms.permissoes.length > 8 && (
+        <div className="relative mb-3 max-w-sm">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value)}
+            placeholder="Filtrar por código ou transação"
+            aria-label="Filtrar permissões"
+            className="pl-9"
+          />
+        </div>
+      )}
+      {lista.length === 0 ? (
+        <p className="text-sm text-foreground-muted">Nenhuma permissão com esse texto.</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+          {lista.map((p) => (
+            <li key={p.codigo} className="rounded-md bg-surface-2 px-2 py-1.5">
+              <span className="font-mono text-foreground">{p.codigo}</span>{" "}
+              <span className="text-foreground-muted">— {p.transacao}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SecaoPerfil>
+  );
+}
