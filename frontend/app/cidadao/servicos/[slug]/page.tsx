@@ -161,11 +161,18 @@ export default function ServicoDetalhePage() {
 
           {naMoldura ? (
             // Na moldura não há barra de baixo do portal: o botão fica no fluxo.
+            // Visitante não tem sessão: vai direto ao login, que o devolve ao
+            // pedido. Passar por `/solicitar` acendia o portal por um instante
+            // antes do desvio para o login (o "pisca azul").
             <div className="pt-1">
               {s.solicitar_habilitado ? (
                 <button
                   type="button"
-                  onClick={() => router.push(`/cidadao/servicos/${slug}/solicitar`)}
+                  onClick={() =>
+                    router.push(
+                      `/cidadao/login?next=${encodeURIComponent(`/cidadao/servicos/${slug}/solicitar`)}`,
+                    )
+                  }
                   className={cn(
                     BOTAO_LOGIN,
                     "bg-primary text-primary-foreground shadow-sm hover:opacity-90 hover:shadow-md sm:w-auto sm:px-8",

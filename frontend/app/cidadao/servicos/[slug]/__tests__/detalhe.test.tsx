@@ -121,7 +121,7 @@ describe("Detalhe público do serviço (PR 4b)", () => {
 
 // Visitante (sem sessão): o layout põe a página no painel da moldura pública.
 describe("detalhe do serviço — na moldura pública (visitante)", () => {
-  it("título próprio, mesmo conteúdo e o botão leva ao pedido", async () => {
+  it("título próprio, mesmo conteúdo e o botão leva ao login, que volta ao pedido", async () => {
     servicoMock.mockResolvedValue(base());
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -136,6 +136,9 @@ describe("detalhe do serviço — na moldura pública (visitante)", () => {
     expect(screen.getByText("Como solicitar")).toBeInTheDocument();
     expect(screen.getByText(/Prazo estimado: até 5 dias/i)).toBeInTheDocument();
     screen.getByRole("button", { name: /^Solicitar serviço$/i }).click();
-    expect(pushMock).toHaveBeenCalledWith("/cidadao/servicos/certidao-iptu/solicitar");
+    // Direto ao login: passar por `/solicitar` sem sessão acendia o portal.
+    expect(pushMock).toHaveBeenCalledWith(
+      "/cidadao/login?next=%2Fcidadao%2Fservicos%2Fcertidao-iptu%2Fsolicitar",
+    );
   });
 });

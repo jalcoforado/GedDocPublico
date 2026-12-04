@@ -188,7 +188,10 @@ export function CartaoDaCidade({
           {voltar.rotulo}
         </Link>
       ) : null}
-      {children}
+      {/* Da segunda tela de entrada em diante o cartão fica parado e só o
+          conteúdo troca: um esmaecer curto, só de opacidade, para a troca não
+          ser um corte seco (e não chamar atenção). */}
+      <div className={anima ? undefined : "motion-safe:animate-fade-in"}>{children}</div>
       <AssinaturaAprimora className="mt-5 border-t border-border pt-4" />
     </div>
   );

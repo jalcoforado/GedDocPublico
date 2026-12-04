@@ -183,8 +183,10 @@ const PILULA_TOPO =
  */
 function PainelPublico({ children, estreito = false }: { children: React.ReactNode; estreito?: boolean }) {
   const pronto = useBrandingPronto();
+  const pathname = usePathname();
+  // Carta → serviço: o painel fica, a largura desliza e o conteúdo esmaece.
   return (
-    <CartaoDaCidade className={cn("px-4 py-5 sm:px-9 sm:py-7", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
+    <CartaoDaCidade className={cn("px-4 py-5 transition-[max-width] duration-slow ease-out motion-reduce:transition-none sm:px-9 sm:py-7", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
       <div className="flex items-center justify-between gap-3">
         <div className={cn("min-h-9 transition-opacity duration-slow sm:min-h-11", pronto ? "opacity-100" : "opacity-0")}>
           {pronto ? <MarcaDoMunicipio className="h-9 max-w-[45vw] sm:h-11" /> : null}
@@ -201,7 +203,9 @@ function PainelPublico({ children, estreito = false }: { children: React.ReactNo
           </Link>
         </nav>
       </div>
-      <div className="mt-6">{children}</div>
+      <div key={pathname} className="mt-6 motion-safe:animate-fade-in">
+        {children}
+      </div>
     </CartaoDaCidade>
   );
 }
@@ -236,7 +240,10 @@ function Shell({ children }: { children: React.ReactNode }) {
       className="min-h-dvh bg-background pb-[var(--barra-inferior)] sm:pb-0"
     >
       <CidadaoHeader />
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">{children}</main>
+      {/* Troca de tela no portal: o mesmo esmaecer curto das telas do servidor. */}
+      <main key={pathname} className="mx-auto max-w-5xl px-4 py-6 motion-safe:animate-page-in sm:px-6">
+        {children}
+      </main>
       <AssinaturaAprimora className="px-4 pb-6 pt-2" />
       <BottomNav />
     </div>
