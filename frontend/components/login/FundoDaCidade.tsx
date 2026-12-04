@@ -96,7 +96,7 @@ export function FundoDaCidade({
   const tinta = !pronto
     ? "hsl(var(--muted))"
     : fotoUrl
-      ? "#1c1f26"
+      ? "hsl(var(--neutral-900))"
       : (branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))");
 
   return (
