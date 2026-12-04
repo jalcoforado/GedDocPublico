@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
@@ -24,6 +24,7 @@ from ..models import (
     MinutaHistorico,
     Processo,
     TemplateDocumento,
+    TemplateDocumentoPadraoUsuario,
     Tenant,
     Usuario,
 )
@@ -48,25 +49,66 @@ def _utcnow() -> datetime:
 
 
 # ============================ Templates =====================================
+# SI-87 — escopo do modelo. Um modelo é "de todos" da prefeitura ou "só para
+# mim" (`so_para_mim`, dono = `id_usuario_criacao`). A regra:
+#
+# - Cada pessoa VÊ e USA os modelos de todos e os seus. O "só para mim" de
+#   outra pessoa não existe para ela: 404, como o de outra prefeitura.
+# - Criar (ou tornar) um modelo de todos exige `minuta_template.inserir`; sem
+#   ela, só "só para mim". Editar/excluir modelo de todos exige
+#   `minuta_template.atualizar`/`excluir`; o seu, o dono edita e exclui sempre.
+#   O router calcula as permissões e passa `pode_*`; o default `True` é o
+#   comportamento de antes, para os chamadores que não são HTTP (seed, testes).
+# - "Usar como padrão" é de cada pessoa (`TemplateDocumentoPadraoUsuario`). O
+#   padrão da prefeitura (SI-53, `padrao`) vale para quem não escolheu o seu.
+#
+# `usuario_id=None` enxerga só os de todos: nunca é "vê tudo".
+
+_SEM_PERMISSAO_PARA_TODOS = (
+    "Sem permissão para criar modelo para todos da prefeitura. "
+    "Marque \"Só para mim\" ou peça a quem administra os modelos."
+)
+
+
+def _visivel_para(usuario_id: int | None):
+    de_todos = TemplateDocumento.so_para_mim.is_(False)
+    if usuario_id is None:
+        return de_todos
+    return or_(de_todos, TemplateDocumento.id_usuario_criacao == usuario_id)
+
+
 async def _validar_nome_template_unico(
-    db: AsyncSession, *, tenant_id: int, nome: str, excluir_id: int | None = None
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    nome: str,
+    so_para_mim: bool = False,
+    dono_id: int | None = None,
+    excluir_id: int | None = None,
 ) -> None:
+    """Nome único no escopo do modelo: entre os de todos, ou entre os do dono
+    (índices parciais da 0163). Um "só para mim" alheio com o mesmo nome não
+    conflita — e a mensagem não o revelaria."""
     stmt = select(TemplateDocumento.id).where(
         TemplateDocumento.tenant_id == tenant_id,
         TemplateDocumento.nome == nome,
         TemplateDocumento.excluido.is_(False),
+        TemplateDocumento.so_para_mim.is_(so_para_mim),
     )
+    if so_para_mim:
+        stmt = stmt.where(TemplateDocumento.id_usuario_criacao == dono_id)
     if excluir_id is not None:
         stmt = stmt.where(TemplateDocumento.id != excluir_id)
     if (await db.execute(stmt)).scalar_one_or_none() is not None:
+        onde = "entre os seus modelos" if so_para_mim else "entre os modelos da prefeitura"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Já existe um template com o nome '{nome}' neste tenant.",
+            detail=f"Já existe um modelo com o nome '{nome}' {onde}.",
         )
 
 
 async def obter_template(
-    db: AsyncSession, *, tenant_id: int, template_id: int
+    db: AsyncSession, *, tenant_id: int, template_id: int, usuario_id: int | None = None
 ) -> TemplateDocumento:
     t = (
         await db.execute(
@@ -74,6 +116,7 @@ async def obter_template(
                 TemplateDocumento.id == template_id,
                 TemplateDocumento.tenant_id == tenant_id,
                 TemplateDocumento.excluido.is_(False),
+                _visivel_para(usuario_id),
             )
         )
     ).scalar_one_or_none()
@@ -88,6 +131,7 @@ async def listar_templates(
     db: AsyncSession,
     *,
     tenant_id: int,
+    usuario_id: int | None = None,
     id_especie_documental: int | None = None,
     id_unidade_trabalho: int | None = None,
     apenas_ativos: bool = False,
@@ -95,6 +139,7 @@ async def listar_templates(
     stmt = select(TemplateDocumento).where(
         TemplateDocumento.tenant_id == tenant_id,
         TemplateDocumento.excluido.is_(False),
+        _visivel_para(usuario_id),
     )
     if id_especie_documental is not None:
         stmt = stmt.where(TemplateDocumento.id_especie_documental == id_especie_documental)
@@ -120,6 +165,19 @@ def _validar_padrao_ativo(*, padrao: bool, ativo: bool) -> None:
         )
 
 
+def _validar_padrao_de_todos(*, padrao: bool, so_para_mim: bool) -> None:
+    """SI-87 — o padrão da prefeitura vale para todos: não pode ser um modelo
+    que só uma pessoa vê (CHECK da 0163)."""
+    if padrao and so_para_mim:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Um modelo só para você não pode ser o padrão da prefeitura. "
+                "Use \"Usar como meu padrão\"."
+            ),
+        )
+
+
 async def _desmarcar_padrao(
     db: AsyncSession, *, tenant_id: int, exceto_id: int | None = None
 ) -> None:
@@ -139,15 +197,43 @@ async def _desmarcar_padrao(
     await db.flush()
 
 
+async def _apagar_padroes_individuais(
+    db: AsyncSession, *, tenant_id: int, template_id: int, exceto_usuario_id: int | None = None
+) -> None:
+    """Quem tinha o modelo como padrão volta ao da prefeitura quando ele some
+    para essa pessoa (excluído, ou virou "só para mim" de outra)."""
+    stmt = delete(TemplateDocumentoPadraoUsuario).where(
+        TemplateDocumentoPadraoUsuario.tenant_id == tenant_id,
+        TemplateDocumentoPadraoUsuario.id_template == template_id,
+    )
+    if exceto_usuario_id is not None:
+        stmt = stmt.where(TemplateDocumentoPadraoUsuario.id_usuario != exceto_usuario_id)
+    await db.execute(stmt)
+
+
 async def criar_template(
     db: AsyncSession,
     *,
     tenant_id: int,
-    usuario_id: int,
+    usuario_id: int | None,
     payload: TemplateDocumentoCreate,
+    pode_para_todos: bool = True,
 ) -> TemplateDocumento:
-    await _validar_nome_template_unico(db, tenant_id=tenant_id, nome=payload.nome)
+    if not payload.so_para_mim and not pode_para_todos:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SEM_PERMISSAO_PARA_TODOS
+        )
+    if payload.so_para_mim and usuario_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Modelo só para mim precisa de um dono.",
+        )
+    await _validar_nome_template_unico(
+        db, tenant_id=tenant_id, nome=payload.nome,
+        so_para_mim=payload.so_para_mim, dono_id=usuario_id,
+    )
     _validar_padrao_ativo(padrao=payload.padrao, ativo=payload.ativo)
+    _validar_padrao_de_todos(padrao=payload.padrao, so_para_mim=payload.so_para_mim)
     if payload.padrao:
         await _desmarcar_padrao(db, tenant_id=tenant_id)
     t = TemplateDocumento(
@@ -160,6 +246,7 @@ async def criar_template(
         placeholders_utilizados=_detectar_placeholders(payload.corpo_html),
         ativo=payload.ativo,
         padrao=payload.padrao,
+        so_para_mim=payload.so_para_mim,
         id_usuario_criacao=usuario_id,
         criado_em=_utcnow(),
     )
@@ -170,14 +257,29 @@ async def criar_template(
 
 
 async def clonar_template(
-    db: AsyncSession, *, tenant_id: int, template_id: int, usuario_id: int
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    template_id: int,
+    usuario_id: int | None,
+    pode_para_todos: bool = True,
 ) -> TemplateDocumento:
     """F10 — clonar como ato de primeira classe, não "criar de novo copiando à
     mão". Nome dedupe automático: "<nome> (cópia)", "<nome> (cópia 2)"... —
     `_validar_nome_template_unico` já existe; só falta tentar até achar um
     nome livre, porque clonar duas vezes o mesmo template é o caso comum
-    (rascunho de variação), não um erro do usuário."""
-    original = await obter_template(db, tenant_id=tenant_id, template_id=template_id)
+    (rascunho de variação), não um erro do usuário.
+
+    SI-87 — a cópia é de quem clonou. Fica "de todos" só se o original era e
+    a pessoa pode criar para todos; senão nasce "só para mim"."""
+    original = await obter_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario_id
+    )
+    so_para_mim = original.so_para_mim or not pode_para_todos
+    if so_para_mim and usuario_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SEM_PERMISSAO_PARA_TODOS
+        )
 
     candidato = f"{original.nome} (cópia)"
     sufixo = 2
@@ -186,7 +288,10 @@ async def clonar_template(
             TemplateDocumento.tenant_id == tenant_id,
             TemplateDocumento.nome == candidato,
             TemplateDocumento.excluido.is_(False),
+            TemplateDocumento.so_para_mim.is_(so_para_mim),
         )
+        if so_para_mim:
+            stmt = stmt.where(TemplateDocumento.id_usuario_criacao == usuario_id)
         if (await db.execute(stmt)).scalar_one_or_none() is None:
             break
         candidato = f"{original.nome} (cópia {sufixo})"
@@ -201,6 +306,7 @@ async def clonar_template(
         corpo_html=original.corpo_html,
         placeholders_utilizados=original.placeholders_utilizados,
         ativo=original.ativo,
+        so_para_mim=so_para_mim,
         id_usuario_criacao=usuario_id,
         criado_em=_utcnow(),
     )
@@ -216,21 +322,68 @@ async def atualizar_template(
     tenant_id: int,
     template_id: int,
     payload: TemplateDocumentoUpdate,
+    usuario_id: int | None = None,
+    pode_gerir: bool = True,
+    pode_para_todos: bool = True,
 ) -> TemplateDocumento:
-    t = await obter_template(db, tenant_id=tenant_id, template_id=template_id)
+    """`pode_gerir` = `minuta_template.atualizar` (editar modelo de todos);
+    `pode_para_todos` = `minuta_template.inserir` (tornar um modelo seu de
+    todos). O seu "só para mim" o dono edita sem nenhuma das duas."""
+    t = await obter_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario_id
+    )
     dados = payload.model_dump(exclude_unset=True)
-    if "nome" in dados:
+    eh_dono = usuario_id is not None and t.id_usuario_criacao == usuario_id
+    privado_final = dados.get("so_para_mim", t.so_para_mim)
+    if privado_final is None:
+        privado_final = t.so_para_mim
+        dados.pop("so_para_mim", None)
+
+    if not t.so_para_mim and not pode_gerir:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sem permissão para alterar os modelos da prefeitura.",
+        )
+    if t.so_para_mim and not privado_final and not pode_para_todos:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=_SEM_PERMISSAO_PARA_TODOS
+        )
+    if not t.so_para_mim and privado_final:
+        if not eh_dono:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Só quem criou o modelo pode deixá-lo só para si.",
+            )
+        if t.padrao and dados.get("padrao") is not False:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Este é o padrão da prefeitura. Tire a marca de padrão antes "
+                    "de deixá-lo só para você."
+                ),
+            )
+
+    if "nome" in dados or privado_final != t.so_para_mim:
         await _validar_nome_template_unico(
-            db, tenant_id=tenant_id, nome=dados["nome"], excluir_id=template_id
+            db, tenant_id=tenant_id, nome=dados.get("nome", t.nome),
+            so_para_mim=privado_final, dono_id=t.id_usuario_criacao,
+            excluir_id=template_id,
         )
     ativo_final = dados.get("ativo", t.ativo)
     if dados.get("padrao"):
         _validar_padrao_ativo(padrao=True, ativo=ativo_final)
+        _validar_padrao_de_todos(padrao=True, so_para_mim=privado_final)
         await _desmarcar_padrao(db, tenant_id=tenant_id, exceto_id=template_id)
     elif not ativo_final:
         # Desativar o padrão tira a marca: a prefeitura volta ao
         # "Documento em branco" em vez de ficar com um padrão invisível.
         dados["padrao"] = False
+    if privado_final and not t.so_para_mim:
+        # Virou só do dono: quem o tinha como padrão volta ao da prefeitura.
+        await _apagar_padroes_individuais(
+            db, tenant_id=tenant_id, template_id=template_id,
+            exceto_usuario_id=t.id_usuario_criacao,
+        )
     for campo, valor in dados.items():
         setattr(t, campo, valor)
     if "corpo_html" in dados:
@@ -242,13 +395,87 @@ async def atualizar_template(
 
 
 async def excluir_template(
-    db: AsyncSession, *, tenant_id: int, template_id: int
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    template_id: int,
+    usuario_id: int | None = None,
+    pode_gerir: bool = True,
 ) -> None:
-    t = await obter_template(db, tenant_id=tenant_id, template_id=template_id)
+    """`pode_gerir` = `minuta_template.excluir`, exigida só para modelo de todos."""
+    t = await obter_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario_id
+    )
+    if not t.so_para_mim and not pode_gerir:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sem permissão para excluir os modelos da prefeitura.",
+        )
     t.excluido = True
     t.padrao = False
     t.atualizado_em = _utcnow()
+    await _apagar_padroes_individuais(db, tenant_id=tenant_id, template_id=template_id)
     await db.commit()
+
+
+# ------------------------------------------------ padrão individual (SI-87) --
+async def meu_padrao_id(
+    db: AsyncSession, *, tenant_id: int, usuario_id: int
+) -> int | None:
+    """O modelo que a pessoa escolheu como padrão — se ainda o vê. `None` =
+    ela não escolheu (vale o padrão da prefeitura)."""
+    return (
+        await db.execute(
+            select(TemplateDocumentoPadraoUsuario.id_template)
+            .join(
+                TemplateDocumento,
+                TemplateDocumento.id == TemplateDocumentoPadraoUsuario.id_template,
+            )
+            .where(
+                TemplateDocumentoPadraoUsuario.tenant_id == tenant_id,
+                TemplateDocumentoPadraoUsuario.id_usuario == usuario_id,
+                TemplateDocumento.tenant_id == tenant_id,
+                TemplateDocumento.excluido.is_(False),
+                _visivel_para(usuario_id),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def definir_meu_padrao(
+    db: AsyncSession, *, tenant_id: int, usuario_id: int, template_id: int
+) -> TemplateDocumento:
+    t = await obter_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario_id
+    )
+    _validar_padrao_ativo(padrao=True, ativo=t.ativo)
+    await limpar_meu_padrao(db, tenant_id=tenant_id, usuario_id=usuario_id, commit=False)
+    db.add(
+        TemplateDocumentoPadraoUsuario(
+            tenant_id=tenant_id,
+            id_usuario=usuario_id,
+            id_template=t.id,
+            criado_em=_utcnow(),
+        )
+    )
+    await db.commit()
+    return t
+
+
+async def limpar_meu_padrao(
+    db: AsyncSession, *, tenant_id: int, usuario_id: int, commit: bool = True
+) -> None:
+    """Volta a pessoa ao padrão da prefeitura."""
+    await db.execute(
+        delete(TemplateDocumentoPadraoUsuario).where(
+            TemplateDocumentoPadraoUsuario.tenant_id == tenant_id,
+            TemplateDocumentoPadraoUsuario.id_usuario == usuario_id,
+        )
+    )
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
 
 
 # ============================ Minutas =======================================
@@ -457,7 +684,8 @@ async def criar_minuta(
         corpo_html = None
     elif payload.id_template_origem is not None:
         template = await obter_template(
-            db, tenant_id=tenant_id, template_id=payload.id_template_origem
+            db, tenant_id=tenant_id, template_id=payload.id_template_origem,
+            usuario_id=usuario.id,
         )
         contexto = await ph.build_context(
             db, tenant_id=tenant_id, processo=processo, usuario=usuario,
@@ -627,7 +855,9 @@ async def aplicar_modelo_na_minuta(
     if payload.id_template is None:
         corpo_html = ""
     else:
-        template = await obter_template(db, tenant_id=tenant_id, template_id=payload.id_template)
+        template = await obter_template(
+            db, tenant_id=tenant_id, template_id=payload.id_template, usuario_id=usuario.id
+        )
         processo = await _obter_processo(db, tenant_id=tenant_id, processo_id=m.id_processo)
         contexto = await ph.build_context(
             db, tenant_id=tenant_id, processo=processo, usuario=usuario,

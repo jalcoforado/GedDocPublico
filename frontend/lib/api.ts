@@ -1769,8 +1769,15 @@ export interface TemplateDocumento {
   corpo_html: string;
   placeholders_utilizados: string[] | null;
   ativo: boolean;
-  /** SI-53 — já vem selecionado ao redigir. No máximo um por prefeitura. */
+  /** SI-53 — padrão da prefeitura: vem selecionado ao redigir para quem não
+   *  escolheu o seu (`meu_padrao`). No máximo um por prefeitura. */
   padrao: boolean;
+  /** SI-87 — só quem criou vê e usa. Falso = de todos da prefeitura. */
+  so_para_mim: boolean;
+  /** SI-87 — o padrão que QUEM PEDIU escolheu ("Usar como meu padrão"). */
+  meu_padrao: boolean;
+  /** SI-87 — quem pediu é quem criou o modelo. */
+  eh_meu: boolean;
   id_usuario_criacao: number | null;
   criado_em: string;
   atualizado_em: string | null;
@@ -1795,6 +1802,8 @@ export interface TemplateDocumentoInput {
   ativo?: boolean;
   /** Marcar desmarca o padrão anterior da prefeitura. */
   padrao?: boolean;
+  /** SI-87 — sem `minuta_template.inserir`, o servidor só aceita `true`. */
+  so_para_mim?: boolean;
 }
 
 export interface Minuta {
@@ -5254,6 +5263,14 @@ export const api = {
       request<TemplateDocumento>(`/templates-documento/${id}/clonar`, {
         method: "POST",
       }),
+    /** SI-87 — "Usar como meu padrão": só para quem pede. */
+    definirMeuPadrao: (id: number) =>
+      request<TemplateDocumento>(`/templates-documento/${id}/meu-padrao`, {
+        method: "PUT",
+      }),
+    /** SI-87 — volta ao padrão da prefeitura. */
+    limparMeuPadrao: () =>
+      request<void>("/templates-documento/meu-padrao", { method: "DELETE" }),
     placeholders: () =>
       request<PlaceholderInfo[]>("/templates-documento/placeholders-disponiveis"),
     /** SI-30 — CSS com que o PDF final é impresso; a pré-visualização usa o mesmo.

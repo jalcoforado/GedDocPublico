@@ -47,7 +47,7 @@ from .grupo import (
 from .google_credencial import GoogleCredencial
 from .localizacao import Bairro, Cidade, Endereco, Estado
 from .manifestante import Manifestante, TipoManifestante
-from .minuta import Minuta, MinutaHistorico, TemplateDocumento
+from .minuta import Minuta, MinutaHistorico, TemplateDocumento, TemplateDocumentoPadraoUsuario
 from .modulo import (
     Modulo,
     ModuloTransacao,
@@ -239,6 +239,7 @@ __all__ = [
     "SistemaTransacao",
     "SolicitacaoVeiculo",
     "TemplateDocumento",
+    "TemplateDocumentoPadraoUsuario",
     "Tenant",
     "TenantModulo",
     "TipoAnexo",

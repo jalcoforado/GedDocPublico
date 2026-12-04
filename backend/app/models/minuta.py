@@ -31,8 +31,9 @@ class TemplateDocumento(Base):
     """Biblioteca de modelos de documento (por tenant, geridos pelo admin).
 
     `corpo_html` é HTML autorado no editor rico (TipTap) com tokens
-    `{{placeholder}}` resolvidos ao instanciar uma `Minuta`. `nome` único por
-    tenant entre não excluídos (índice parcial na migration).
+    `{{placeholder}}` resolvidos ao instanciar uma `Minuta`. `nome` único entre
+    os não excluídos: por tenant nos de todos, por dono nos "só para mim"
+    (índices parciais na migration 0163).
     """
 
     __tablename__ = "template_documento"
@@ -63,6 +64,10 @@ class TemplateDocumento(Base):
     # tenant entre não excluídos (índice único parcial, migration 0143).
     padrao: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # SI-87 — "só para mim": só o dono (`id_usuario_criacao`) vê e usa. Falso =
+    # de todos da prefeitura. Modelo pessoal nunca é o padrão da prefeitura
+    # (CHECKs na migration 0163).
+    so_para_mim: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     id_usuario_criacao: Mapped[int | None] = mapped_column(
         ForeignKey("utils.usuario.id"), nullable=True
     )
@@ -169,5 +174,30 @@ class MinutaHistorico(Base):
     corpo_html: Mapped[str] = mapped_column(Text, nullable=False)
     id_usuario: Mapped[int] = mapped_column(
         ForeignKey("utils.usuario.id"), nullable=False
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class TemplateDocumentoPadraoUsuario(Base):
+    """SI-87 — o "Usar como padrão" de cada pessoa.
+
+    No máximo uma linha por (tenant, usuário) — índice único na migration
+    0163. Quem não tem linha fica com o padrão da prefeitura
+    (`TemplateDocumento.padrao`, SI-53). Preferência, não dado de negócio:
+    voltar ao padrão da prefeitura apaga a linha.
+    """
+
+    __tablename__ = "template_documento_padrao_usuario"
+    __table_args__ = {"schema": "protocolos"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("aprimora_py.tenant.id"), nullable=False
+    )
+    id_usuario: Mapped[int] = mapped_column(
+        ForeignKey("utils.usuario.id"), nullable=False
+    )
+    id_template: Mapped[int] = mapped_column(
+        ForeignKey("protocolos.template_documento.id"), nullable=False
     )
     criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)

@@ -18,6 +18,7 @@ import { PreVisualizacaoDocumento } from "@/components/PreVisualizacaoDocumento"
 import { ModelosDeDocumentoDialog } from "@/components/protocolo/ModelosDeDocumentoDialog";
 import { Badge } from "@/components/ui/badge";
 import { api, type Minuta } from "@/lib/api";
+import { padraoEfetivo, rotuloDoPadrao } from "@/lib/modelo-padrao";
 import { cn } from "@/lib/utils";
 
 /** `{{campo}}` que sobrou: sai literal no PDF (mesma regra da pré-visualização). */
@@ -137,13 +138,14 @@ export function RedigirDocumentoDialog({
     enabled: open && minutaAtualId === undefined,
   });
 
-  // SI-53 — o modelo padrão da prefeitura já vem selecionado.
+  // SI-87 — o padrão de quem redige (ou, se a pessoa não escolheu, o da
+  // prefeitura, SI-53) já vem selecionado.
+  const padrao = padraoEfetivo(templatesQ.data ?? []);
   useEffect(() => {
     if (!open || minutaAtualId !== undefined || padraoAplicado.current || !templatesQ.data) return;
     padraoAplicado.current = true;
     // SI-72 — versão de documento redigido começa do texto anterior, não do modelo.
     if (versaoDe?.redigido) return;
-    const padrao = templatesQ.data.find((t) => t.padrao);
     if (padrao) setTemplateId(String(padrao.id));
   }, [open, minutaAtualId, templatesQ.data]);
 
@@ -552,12 +554,15 @@ export function RedigirDocumentoDialog({
                 onChange={(e) => setTemplateId(e.target.value)}
               >
                 <option value="">Documento em branco</option>
-                {(templatesQ.data ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nome}
-                    {t.padrao ? " (padrão)" : ""}
-                  </option>
-                ))}
+                {(templatesQ.data ?? []).map((t) => {
+                  const rotulo = rotuloDoPadrao(t, padrao);
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                      {rotulo ? ` (${rotulo.toLowerCase()})` : ""}
+                    </option>
+                  );
+                })}
               </Select>
             </FormField>
           )}
