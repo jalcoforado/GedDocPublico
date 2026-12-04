@@ -180,7 +180,7 @@ export default function CidadaoLoginPage() {
   return (
     <FundoDaCidade>
       <CartaoDaCidade voltar={{ href: "/login", rotulo: "Voltar" }}>
-      <TopoDoCartao titulo="Entrar" subtitulo="Para fazer pedidos à prefeitura e acompanhar os que já fez." />
+      <TopoDoCartao titulo="Entrar como cidadão" subtitulo="Para fazer pedidos à prefeitura e acompanhar cada um." />
 
       <form
         ref={formRef}

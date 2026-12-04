@@ -28,13 +28,13 @@ const ATALHOS = [
   {
     href: "/validar",
     rotulo: "Validar documento",
-    ajuda: "Confira a autenticidade de uma assinatura",
+    ajuda: "Confira se um documento é autêntico",
     icone: FileCheck2,
   },
   {
     href: "/cidadao/servicos",
     rotulo: "Carta de serviços",
-    ajuda: "Veja o que a prefeitura oferece",
+    ajuda: "Veja os serviços e como pedir cada um",
     icone: ListChecks,
   },
 ] as const;
@@ -48,7 +48,7 @@ export function AtalhosPublicos({ className }: { className?: string }) {
   return (
     <nav aria-label="Acesso sem login" className={cn("space-y-2", className)}>
       <p className="px-2 text-xs font-medium uppercase tracking-wider text-foreground-subtle">
-        Sem precisar entrar
+        Sem fazer login
       </p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {ATALHOS.map(({ href, rotulo, ajuda, icone: Icone }) => (

@@ -1,5 +1,5 @@
 /**
- * Atalhos "Sem precisar entrar" das telas de login.
+ * Atalhos "Sem fazer login" das telas de login.
  *
  * O que não pode acontecer: um atalho público apontar para rota que o guard do
  * frontend manda para o login. Seria um link que promete acesso sem entrar e

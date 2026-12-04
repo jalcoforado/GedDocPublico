@@ -118,7 +118,7 @@ export default function LoginPage() {
       <CartaoDaCidade>
             <TopoDoCartao
               titulo={etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Entrar"}
-              subtitulo={etapa === "senha" ? "Acesse com seu e-mail e senha" : undefined}
+              subtitulo={etapa === "senha" ? "Servidor da prefeitura: use seu e-mail e senha." : undefined}
             />
 
             {etapa === "codigo" && desafio && (
@@ -176,7 +176,7 @@ export default function LoginPage() {
                     className="h-5 w-5 text-accent opacity-50 transition-opacity duration-fast peer-checked:opacity-100 peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
                     aria-hidden="true"
                   />
-                  Lembrar meu usuário
+                  Lembrar meu e-mail
                 </label>
                 {/* Só com a conta por e-mail ligada: sem ela o link não chegaria. */}
                 {branding?.conta_por_email && (
@@ -188,7 +188,7 @@ export default function LoginPage() {
                     }}
                     className="-mx-1.5 rounded px-1.5 py-0.5 text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    Não lembro a senha
+                    Esqueci minha senha
                   </button>
                 )}
               </div>
@@ -207,18 +207,17 @@ export default function LoginPage() {
                   type="submit"
                   disabled={loading}
                   aria-label="Entrar como servidor"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Users className="h-5 w-5" aria-hidden="true" />
-                  {loading ? "Entrando..." : "Servidor"}
+                  <Users className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
+                  {loading ? "Entrando..." : "Entrar"}
                 </button>
                 <Link
                   href="/cidadao/login"
-                  aria-label="Acessar como solicitante (portal do cidadão)"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
-                  <User className="h-5 w-5" aria-hidden="true" />
-                  Solicitante
+                  <User className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
+                  Sou cidadão
                 </Link>
               </div>
 
@@ -231,12 +230,13 @@ export default function LoginPage() {
             )}
 
             <p className="mt-5 px-2 text-sm text-foreground-muted">
-              Ainda não tem acesso?{" "}
+              {/* Servidor não se cadastra: quem cria o acesso dele é a prefeitura. */}
+              Cidadão sem conta?{" "}
               <Link
                 href="/cidadao/cadastrar"
                 className="font-semibold text-accent-dark underline-offset-2 hover:underline"
               >
-                Crie uma conta
+                Criar conta
               </Link>
             </p>
 

@@ -17,6 +17,11 @@ import { cn } from "@/lib/utils";
  * mudar de produto. Mora aqui para não voltarem a divergir.
  */
 
+/** Fotos de fundo que este navegador já carregou nesta visita. */
+const FOTOS_CARREGADAS = new Set<string>();
+/** Se alguma tela de entrada já abriu nesta visita (o cartão não anima de novo). */
+const MOLDURA_JA_ABERTA = { valor: false };
+
 /**
  * O branding chegou (ou desistimos de esperar por ele).
  *
@@ -51,20 +56,37 @@ export function FundoDaCidade({ children }: { children: React.ReactNode }) {
   // lenta ela era pintada de cima para baixo, aos pedaços, por vários
   // segundos. O `ref` cobre o caso em que o navegador já a tinha em cache e o
   // `load` dispara antes de o React anexar o `onLoad`.
-  const fotoRef = useRef<HTMLImageElement>(null);
-  const [fotoPronta, setFotoPronta] = useState(false);
+  //
+  // Cada tela de entrada monta a sua moldura. Sem lembrar das fotos já
+  // carregadas, ir do login para "Criar conta" recomeçava o fade do zero e o
+  // fundo piscava por baixo dela. Foto já vista entra pronta e sem fade.
   const fotoUrl = branding?.imagem_login_url ?? null;
+  const jaVista = fotoUrl !== null && FOTOS_CARREGADAS.has(fotoUrl);
+  const fotoRef = useRef<HTMLImageElement>(null);
+  const [fotoPronta, setFotoPronta] = useState(jaVista);
   useEffect(() => {
-    setFotoPronta(fotoRef.current?.complete === true && fotoRef.current.naturalWidth > 0);
+    const img = fotoRef.current;
+    const ok = img?.complete === true && img.naturalWidth > 0;
+    if (ok && fotoUrl) FOTOS_CARREGADAS.add(fotoUrl);
+    setFotoPronta(ok || (fotoUrl !== null && FOTOS_CARREGADAS.has(fotoUrl)));
   }, [fotoUrl]);
 
-  // Fundo enquanto a foto carrega (e para o tenant sem foto): a cor de
-  // destaque do município, senão a primária, senão a marca. Antes de o
-  // branding chegar, um neutro — a cor da marca padrão era metade do
-  // "piscar da tela antiga". Vai por `style` porque vem do banco.
-  const tinta = pronto
-    ? (branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))")
-    : "hsl(var(--muted))";
+  // O cartão sobe com animação só na primeira tela de entrada da visita.
+  // Passando de uma para a outra, a moldura fica parada e só o conteúdo troca.
+  useEffect(() => {
+    MOLDURA_JA_ABERTA.valor = true;
+  }, []);
+
+  // Fundo enquanto a foto carrega: um neutro escuro, o mesmo tom do véu.
+  // Era a cor de destaque do município (laranja em Itaitinga), e ela piscava
+  // antes da foto. A cor do município só fica como fundo para o tenant sem
+  // foto. Antes de o branding chegar, o neutro da tela. Vai por `style`
+  // porque vem do banco.
+  const tinta = !pronto
+    ? "hsl(var(--muted))"
+    : fotoUrl
+      ? "#1c1f26"
+      : (branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))");
 
   return (
     <main
@@ -80,11 +102,15 @@ export function FundoDaCidade({ children }: { children: React.ReactNode }) {
           // É a maior imagem da tela: pede prioridade de rede.
           fetchPriority="high"
           decoding="async"
-          onLoad={() => setFotoPronta(true)}
+          onLoad={() => {
+            if (fotoUrl) FOTOS_CARREGADAS.add(fotoUrl);
+            setFotoPronta(true);
+          }}
           // Ancorar a 15% da largura poupa o texto da arte, à esquerda, onde
           // a tela é mais estreita que a foto.
           className={cn(
-            "absolute inset-0 -z-10 h-full w-full object-cover object-[15%_50%] transition-opacity duration-slow motion-reduce:transition-none",
+            "absolute inset-0 -z-10 h-full w-full object-cover object-[15%_50%]",
+            !jaVista && "transition-opacity duration-slow motion-reduce:transition-none",
             fotoPronta ? "opacity-100" : "opacity-0",
           )}
         />
@@ -121,10 +147,12 @@ export function CartaoDaCidade({
   className?: string;
   voltar?: { href: string; rotulo: string };
 }) {
+  const [anima] = useState(() => !MOLDURA_JA_ABERTA.valor);
   return (
     <div
       className={cn(
-        "relative w-full max-w-[30rem] rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl motion-safe:animate-slide-up supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-8 dark:border-white/10 [@media(max-height:760px)]:sm:py-6",
+        "relative w-full max-w-[30rem] rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-8 dark:border-white/10 [@media(max-height:760px)]:sm:py-6",
+        anima && "motion-safe:animate-slide-up",
         voltar && "pt-14 sm:pt-8",
         className,
       )}

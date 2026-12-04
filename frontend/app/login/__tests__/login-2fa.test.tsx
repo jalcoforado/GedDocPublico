@@ -113,7 +113,7 @@ describe("não lembro a senha", () => {
     const u = userEvent.setup();
     render(<LoginPage />);
 
-    await u.click(screen.getByRole("button", { name: "Não lembro a senha" }));
+    await u.click(screen.getByRole("button", { name: "Esqueci minha senha" }));
     expect(screen.queryByText(/peça a redefinição/i)).toBeNull();
     const campo = screen.getByPlaceholderText("E-mail");
     await u.clear(campo);
@@ -128,6 +128,6 @@ describe("não lembro a senha", () => {
   it("com a conta por e-mail desligada, o link não aparece", () => {
     branding.conta_por_email = false;
     render(<LoginPage />);
-    expect(screen.queryByRole("button", { name: "Não lembro a senha" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Esqueci minha senha" })).toBeNull();
   });
 });
