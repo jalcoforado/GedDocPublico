@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
     processos: { uploadAnexo: vi.fn(), deleteAnexo: vi.fn(), enviarNovaVersao: vi.fn() },
     jobs: { carimbarAnexos: vi.fn() },
     avaliacoes: { doProcesso: vi.fn(() => Promise.resolve([])), avaliadores: vi.fn(() => Promise.resolve([])) },
+    minutas: { list: vi.fn(() => Promise.resolve([])), remove: vi.fn(), finalizar: vi.fn() },
   },
   anexoCarimbadoUrl: () => "",
   anexoDownloadUrl: () => "",
@@ -31,6 +32,7 @@ vi.mock("@/components/ui/toast", () => ({
 vi.mock("@/components/ui/confirm", () => ({ useConfirm: () => vi.fn() }));
 vi.mock("@/components/AnexoDesentranhar", () => ({ DesentranharDialog: () => null }));
 vi.mock("@/components/RedigirDocumentoDialog", () => ({ RedigirDocumentoDialog: () => null }));
+vi.mock("@/components/protocolo/RegistrarDespachoDialog", () => ({ RegistrarDespachoDialog: () => null }));
 let podeExcluir = true;
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ can: (_c: string, acao?: string) => acao !== "excluir" || podeExcluir }),
@@ -101,7 +103,7 @@ describe("separarVersoes", () => {
 describe("lista de anexos com versões", () => {
   it("mostra a vigente e recolhe a anterior, que mantém o número", async () => {
     montar();
-    expect(screen.getByText(/2 anexos · 1 versão anterior/)).toBeInTheDocument();
+    expect(screen.getByText(/2 documentos · 1 versão anterior/)).toBeInTheDocument();
     expect(screen.getByText("versão 2")).toBeInTheDocument();
     expect(screen.getByText(/o que mudou: Faltava a assinatura/)).toBeInTheDocument();
     expect(screen.queryByText("substituído")).not.toBeInTheDocument();
