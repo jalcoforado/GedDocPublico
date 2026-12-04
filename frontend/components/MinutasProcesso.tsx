@@ -111,6 +111,8 @@ export function useRascunhosDoProcesso(processo: ProcessoDetail) {
       label: "Excluir",
       icon: Trash2,
       perigo: true,
+      // Como nas linhas de documento: a ação grave fica no ⋯.
+      sempreNoMenu: true,
       onClick: () => excluir(m.id),
       disabled: removeM.isPending,
     };
