@@ -2,7 +2,7 @@
 
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
@@ -48,7 +48,18 @@ export function useBrandingPronto(): boolean {
  * véu laranja de 2026-10 tingia o pórtico da arte de Itaitinga. Ele só baixa
  * a foto um tom, como o fundo de um modal, para o cartão ler na frente dela.
  */
-export function FundoDaCidade({ children }: { children: React.ReactNode }) {
+export function FundoDaCidade({
+  children,
+  rolavel = false,
+}: {
+  children: React.ReactNode;
+  /**
+   * Página mais alta que a tela (Carta de serviços): a foto e o véu ficam
+   * PARADOS atrás (`fixed`) enquanto o conteúdo rola, e o conteúdo começa no
+   * topo em vez de centralizado. Sem isso a foto esticava junto com a página.
+   */
+  rolavel?: boolean;
+}) {
   const branding = useBranding();
   const pronto = useBrandingPronto();
 
@@ -109,18 +120,29 @@ export function FundoDaCidade({ children }: { children: React.ReactNode }) {
           // Ancorar a 15% da largura poupa o texto da arte, à esquerda, onde
           // a tela é mais estreita que a foto.
           className={cn(
-            "absolute inset-0 -z-10 h-full w-full object-cover object-[15%_50%]",
+            rolavel ? "fixed" : "absolute",
+            "inset-0 -z-10 h-full w-full object-cover object-[15%_50%]",
             !jaVista && "transition-opacity duration-slow motion-reduce:transition-none",
             fotoPronta ? "opacity-100" : "opacity-0",
           )}
         />
       ) : null}
       <div
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/35 to-black/55 dark:from-black/45 dark:via-black/55 dark:to-black/70"
+        className={cn(
+          rolavel ? "fixed" : "absolute",
+          "inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/35 to-black/55 dark:from-black/45 dark:via-black/55 dark:to-black/70",
+        )}
         aria-hidden="true"
       />
 
-      <div className="flex flex-1 items-center justify-center px-4 py-4 sm:px-6 sm:py-6">{children}</div>
+      <div
+        className={cn(
+          "flex flex-1 justify-center px-4 py-4 sm:px-6 sm:py-6",
+          rolavel ? "items-start sm:py-10" : "items-center",
+        )}
+      >
+        {children}
+      </div>
 
       {branding?.imagem_login_credito ? (
         // Atribuição exigida pela licença da foto: fica legível, não
@@ -184,7 +206,8 @@ export function TopoDoCartao({
   subtitulo,
   compacto = false,
 }: {
-  titulo: string;
+  /** Vazio: só a marca (a tela tem o próprio h1, como o resultado da validação). */
+  titulo?: string;
   subtitulo?: React.ReactNode;
   /** Marca menor, para o cartão que precisa de altura (cadastro). */
   compacto?: boolean;
@@ -219,15 +242,29 @@ export function TopoDoCartao({
           </div>
         )}
       </div>
-      <h1
-        className={cn(
-          "font-display text-2xl font-semibold tracking-tight text-foreground",
-          compacto ? "mt-3" : "mt-4",
-        )}
-      >
-        {titulo}
-      </h1>
+      {titulo ? (
+        <h1
+          className={cn(
+            "font-display text-2xl font-semibold tracking-tight text-foreground",
+            compacto ? "mt-3" : "mt-4",
+          )}
+        >
+          {titulo}
+        </h1>
+      ) : null}
       {subtitulo ? <p className="mt-1 text-sm text-foreground-muted">{subtitulo}</p> : null}
     </div>
   );
+}
+
+/**
+ * A página está dentro da moldura pública (Carta de serviços vista por quem
+ * não entrou). O layout do portal liga; a página lê para trocar o próprio
+ * cabeçalho, a busca e os cartões pelo estilo da moldura. Fora dela (cidadão
+ * com sessão) fica o padrão, com o menu do portal.
+ */
+export const NaMolduraPublica = createContext(false);
+
+export function useNaMolduraPublica(): boolean {
+  return useContext(NaMolduraPublica);
 }
