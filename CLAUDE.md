@@ -172,12 +172,13 @@ overlay `docker-compose.dev.yml`, que usa base absoluta.
 
 ### Seeds
 
-São **quatro**, com papéis distintos:
+São **cinco**, com papéis distintos:
 
 ```bash
 # 1. Pré-requisitos globais — roda a cada deploy, idempotente. Garante
 #    utils.sistema/nivel, o tenant+admin padrão, o segredo JWT e o catálogo
-#    protocolos.acao (ABERTURA/ENCAMINHAMENTO/RECEBIMENTO). Sem as ações não
+#    protocolos.acao (ABERTURA/ENCAMINHAMENTO/RECEBIMENTO/ARQUIVAMENTO e, desde
+#    o SI-62, DESPACHO). Sem as ações não
 #    se abre nem tramita processo. Garante também o catálogo de módulos e a
 #    CONTRATAÇÃO INICIAL do tenant — só quando ele não tem nenhuma linha em
 #    tenant_modulo, para não ressuscitar descontratação deliberada do admin.
@@ -205,8 +206,17 @@ docker exec aprimora-py-backend python -m app.cli.seed_demo_operacional apply --
 #    táxi com coordenadas e trajetos de GPS, que são ilustrativos. Roda DEPOIS
 #    dos dois acima: renomeia as unidades fictícias do `seed_demo` para as
 #    secretarias reais. O mapa da frota mostra 24h, então repita
-#    `--parte demo` no dia da apresentação.
+#    `--parte demo` no dia da apresentação. A `--parte documento` (SI-53)
+#    cria o modelo de documento padrão; o brasão e o rodapé do documento NÃO
+#    vêm dele, e sim do papel timbrado (`services/papel_timbrado.py`), que lê
+#    a cópia do brasão em `backend/app/static/brand/`.
 docker exec aprimora-py-backend python -m app.cli.seed_itaitinga apply --tenant sobral --allow-non-demo
+
+# 5. Catálogo do protocolo (SI-54): 19 tipos de processo e 112 assuntos
+#    SUGERIDOS por IA para prefeitura de pequeno/médio porte, até a prefeitura
+#    trazer os dela. Só cria o que falta; não reativa, não renomeia, não move.
+#    Ver `docs/catalogo-protocolo.md`.
+docker exec aprimora-py-backend python -m app.cli.seed_catalogo_protocolo apply --tenant sobral --allow-non-demo
 ```
 
 `--allow-non-demo` é obrigatório fora de um tenant `demo*`. Na VPS o alvo tem de ser **`sobral`**: o acesso é por IP e o `TenantMiddleware` resolve tudo para o tenant padrão, então dados em outro tenant ficariam invisíveis.
@@ -318,8 +328,14 @@ Outras convenções de domínio: exclusão é **soft-delete** (`excluido=True`, 
 #### Sigilo gradual (LAI) — a quarta dimensão de acesso, e a mais fácil de esquecer
 
 Além de tenant, módulo e permissão, processo tem `nivel_sigilo` (`ostensivo` → `interno` →
-`reservado` → `secreto` → `ultrassecreto`) e usuário tem a credencial `nivel_acesso_sigilo`. Regra:
-alcança o que for **≤** sua credencial; super-usuário passa. A implementação está em
+`restrito` → `reservado` → `secreto` → `ultrassecreto`) e usuário tem a credencial `nivel_acesso_sigilo`. Regra:
+alcança o que for **≤** sua credencial; super-usuário passa. **Exceção, desde o SI-64:** o `restrito`
+(dado pessoal, LAI art. 31) é visto também por quem tem **vínculo** com o processo — quem abriu,
+o responsável, os corresponsáveis (SI-76, `docs/corresponsaveis.md`), e as lotações na unidade dona, onde ele está ou para onde foi enviado. Por isso
+listagem filtra sigilo **só** com `sigilo.filtro_visivel(niveis)`, nunca com
+`Processo.nivel_sigilo.in_(niveis)`, que não enxerga o vínculo e esconde o processo da própria
+unidade (`tests/test_guarda_sigilo_restrito.py` reprova). Tipo e assunto têm sigilo **mínimo**
+obrigatório. Regras em `docs/sigilo-restrito.md`. A implementação está em
 `services/sigilo.py`, e o guard reaproveitável é **`assert_acesso_processo`** (levanta
 `SigiloAcessoError` → **404**, nunca 403 — 403 confirmaria a existência).
 
@@ -330,6 +346,13 @@ a listagem — que filtra certo — dava a impressão de que o assunto estava re
 autenticado do tenant baixava anexo de processo ultrassecreto iterando o id. Hoje o carregador cru
 `get_anexo_path` é proibido em router (`tests/test_guarda_anexo_sigiloso.py`); use
 `get_anexo_path_autorizado`.
+
+A minuta repetiu o defeito até 2026-11-22 (SI-62): as rotas filtravam o tenant e mais nada, e o
+callback do OAuth do Google — sem `minuta_id` na assinatura, o id vem do `state` — copiava a minuta
+de processo sigiloso para a conta Google de quem pedisse. Hoje toda rota que mexe numa minuta chama
+`services.minutas.obter_minuta_autorizada`, e as que recebem o processo, `exigir_acesso_ao_processo`;
+`tests/test_guarda_minuta_sigilosa.py` reprova quem esquecer, inclusive a rota que chama um serviço
+de minuta por id sem receber `minuta_id`.
 
 Duas regras que saíram daquele conserto: **a autorização vem antes de resolver o recurso** (senão a
 mensagem de erro distingue "existe" de "não existe" para quem não pode saber), e **teste de service

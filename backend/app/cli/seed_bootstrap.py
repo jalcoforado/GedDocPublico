@@ -47,6 +47,7 @@ from ..models import (
     WorkflowDefinition,
 )
 from ..services.modulos import contratar_modulos_iniciais
+from ..services.provisioning_tenant import garantir_unidade_padrao
 
 APP = get_settings().app_name
 
@@ -66,6 +67,14 @@ MODULO_TRANSACOES: dict[str, tuple[str, ...]] = {
     "protocolo": (
         "processo", "catalogo", "assunto", "manifestante", "servico",
         "minuta_template", "cidade", "endereco",
+        # SI-60 (0139): reabrir processo encerrado é poder à parte do
+        # `processo`/`atualizar` de quem tramita.
+        "processo_desarquivar",
+        # SI-61 (0140): desfazer recebimento por engano, idem.
+        "processo_cancelar_recebimento",
+        # SI-73 (0148): avaliar (aprovar/devolver) documento de processo. Quem
+        # pede usa `processo`/`atualizar`; quem decide, esta.
+        "documento_avaliar",
     ),
     "pagamentos": (
         "pagamento_cadastro", "pagamento_solicitar", "pagamento_autorizar",
@@ -372,6 +381,11 @@ async def seed(db: AsyncSession) -> dict:
             )
         )
     ).scalars().first()
+    # A unidade padrão vem antes do admin porque ele nasce lotado nela. É a
+    # mesma `garantir_unidade_padrao` do provisionamento, pelas mesmas chaves
+    # naturais — o tenant do seed não é um tenant de segunda classe.
+    unidade = await garantir_unidade_padrao(db, tenant_id=tenant_id)
+
     if usuario is None:
         usuario = Usuario(
             tenant_id=tenant_id,
@@ -385,8 +399,17 @@ async def seed(db: AsyncSession) -> dict:
             app=APP,
             nivel_acesso_sigilo="interno",
             must_change_password=False,
+            id_unidade_trabalho=unidade.id,
         )
         db.add(usuario)
+        await db.flush()
+    elif usuario.id_unidade_trabalho is None:
+        # Repara o admin que JÁ existe sem lotação: todo banco criado antes
+        # desta correção tem um. O seed roda a cada deploy justamente para
+        # consertar pré-requisito faltante, e sem isso o conserto exigiria
+        # UPDATE à mão em cada ambiente. Só preenche quando está nulo —
+        # lotação escolhida por alguém não é sobrescrita.
+        usuario.id_unidade_trabalho = unidade.id
         await db.flush()
 
     # 4. Grupo SU + vínculo
@@ -476,6 +499,21 @@ async def seed(db: AsyncSession) -> dict:
         # mão porque o seed não a garantia.
         ("ARQUIVAMENTO", "Arquivamento", "arquivado", "final",
          "Processo arquivado"),
+        # SI-60 — `recebido` e não `inicial`/`final`: a partir do
+        # desarquivamento o processo volta a estar EM ANÁLISE na unidade onde
+        # foi arquivado, e é assim que `services/permanencia.py` passa a
+        # contar o tempo dele de novo.
+        ("DESARQUIVAMENTO", "Desarquivamento", "aberto", "recebido",
+         "Processo desarquivado"),
+        # SI-61 — `encaminhado`: desfeito o recebimento, o processo volta a
+        # estar EM TRÂNSITO, aguardando a unidade de destino, e
+        # `services/permanencia.py` conta esse trecho como espera.
+        ("CANCELAMENTO_RECEBIMENTO", "Cancelamento de recebimento", "aberto",
+         "encaminhado", "Recebimento cancelado"),
+        # SI-62 — despacho sem encaminhar: o processo fica na unidade.
+        # `despacho` não é `encaminhado` nem `final`, então a permanência
+        # (`services/permanencia.py`) conta o trecho como tempo de análise.
+        ("DESPACHO", "Despacho", "aberto", "despacho", "Despacho registrado"),
     ]:
         existe = (
             await db.execute(
@@ -533,6 +571,7 @@ async def seed(db: AsyncSession) -> dict:
         "tenant_id": tenant_id,
         "usuario_id": usuario.id,
         "is_super": True,
+        "unidade_lotacao_id": usuario.id_unidade_trabalho,
         "vinculos_sistema": vinculos_sistema,
         "modulos": resultado_modulos,
         "modulos_contratados": contratados,

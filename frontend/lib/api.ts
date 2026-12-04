@@ -1,3 +1,5 @@
+import type { PosicaoSelo } from "./selo-assinatura";
+
 const BROWSER_API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8090/api/v2";
 const SERVER_API_URL = process.env.INTERNAL_API_URL ?? BROWSER_API_URL;
@@ -241,6 +243,8 @@ export interface TipoProcesso {
   id: number;
   tipo_processo: string;
   exige_processo_pai: boolean;
+  /** SI-64 — sigilo mínimo de quem abre por este tipo. null = sem mínimo. */
+  nivel_sigilo_minimo?: NivelSigiloMinimo | null;
   ativo: boolean;
 }
 export interface Assunto {
@@ -248,6 +252,8 @@ export interface Assunto {
   assunto: string;
   id_tipo_processo: number;
   exige_processo_pai: boolean;
+  /** SI-64 — sigilo mínimo do assunto; null = vale o do tipo. */
+  nivel_sigilo_minimo?: NivelSigiloMinimo | null;
   ativo: boolean;
   /** E2 (benchmark SUiTE) — hierarquia local por tenant. Raiz = 1; sempre
    * calculada pelo backend a partir do pai, nunca enviada em create/update. */
@@ -292,9 +298,12 @@ export interface ProcessoListItem {
   prazo_caixa_status?: PrazoCaixaStatus;
   prazo_caixa_vence_em?: string | null;
   prazo_caixa_origem?: "encaminhamento" | "servico" | null;
+  /** SI-60 — há arquivamento em vigor. Não procure "ARQUIVAMENTO" na linha do
+   *  tempo: depois de um desarquivamento ele continua lá, como histórico. */
+  arquivado: boolean;
   ativo: boolean;
   publico: boolean;
-  /** Sigilo gradual (LAI): ostensivo|interno|reservado|secreto|ultrassecreto */
+  /** Sigilo gradual (LAI): ostensivo|interno|restrito|reservado|secreto|ultrassecreto */
   nivel_sigilo: NivelSigilo;
   externo: boolean;
   canal_entrada?: string | null;
@@ -339,6 +348,7 @@ export interface MarcadorInput {
 export type NivelSigilo =
   | "ostensivo"
   | "interno"
+  | "restrito"
   | "reservado"
   | "secreto"
   | "ultrassecreto";
@@ -346,10 +356,40 @@ export type NivelSigilo =
 export const NIVEL_SIGILO_LABEL: Record<NivelSigilo, string> = {
   ostensivo: "Ostensivo",
   interno: "Interno",
+  restrito: "Restrito",
   reservado: "Reservado",
   secreto: "Secreto",
   ultrassecreto: "Ultrassecreto",
 };
+
+/** SI-64 — níveis aceitos na abertura (reservado+ só em "Classificar sigilo"). */
+export const NIVEIS_ABERTURA: NivelSigilo[] = ["ostensivo", "interno", "restrito"];
+
+/** SI-64 — espelha `sigilo.HIPOTESE_LEGAL_PADRAO`: vale quando ninguém escreve outra. */
+export const HIPOTESE_LEGAL_PADRAO = "Informação pessoal (Lei nº 12.527/2011, art. 31)";
+
+/** SI-64 — mínimo de sigilo configurável no tipo/assunto. */
+export type NivelSigiloMinimo = "interno" | "restrito";
+
+/** Ordem da escada (rank). Restrito fica entre interno e reservado. */
+export const NIVEL_SIGILO_ORDEM: NivelSigilo[] = [
+  "ostensivo",
+  "interno",
+  "restrito",
+  "reservado",
+  "secreto",
+  "ultrassecreto",
+];
+
+/** SI-64 — o mínimo que vale para o assunto: o dele; se não tiver, o do tipo. */
+export function nivelMinimoDoAssunto(
+  assunto: Pick<Assunto, "nivel_sigilo_minimo" | "id_tipo_processo"> | undefined,
+  tipos: Pick<TipoProcesso, "id" | "nivel_sigilo_minimo">[] | undefined,
+): NivelSigiloMinimo | null {
+  if (!assunto) return null;
+  if (assunto.nivel_sigilo_minimo) return assunto.nivel_sigilo_minimo;
+  return tipos?.find((t) => t.id === assunto.id_tipo_processo)?.nivel_sigilo_minimo ?? null;
+}
 
 /** Graus de sigilo legal (LAI) que exigem TCI: fundamento + autoridade + prazo. */
 export const GRAUS_SIGILO_LEGAL: NivelSigilo[] = [
@@ -367,6 +407,8 @@ export const NIVEL_PRAZO_MAX: Partial<Record<NivelSigilo, number>> = {
 
 export interface AnexoNoProcesso {
   id: number;
+  /** SI-62 — documento que este arquivo acompanha (ex.: anexo do despacho). */
+  id_anexo_principal?: number | null;
   /** Fase P6 — id do JOIN (necessário pra desentranhar) */
   id_anexo_processo?: number | null;
   descricao: string | null;
@@ -381,6 +423,125 @@ export interface AnexoNoProcesso {
    * anteriores + este); `null` quando não é PDF ou a contagem de página
    * não foi calculada no upload. */
   pagina_processo: number | null;
+  /** SI-72 — versões do documento. A substituída CONTINUA na lista, com o
+   * mesmo número e as mesmas folhas; a tela a recolhe sob a vigente.
+   * Opcionais só para fixtures antigas: o backend sempre manda. */
+  versao?: number;
+  id_anexo_anterior?: number | null;
+  /** Quem substituiu esta versão; `null` = é a vigente. */
+  id_anexo_substituto?: number | null;
+  motivo_versao?: string | null;
+  /** Regras do documento (herdado, despacho, minuta, já substituído). O
+   * estado do processo (arquivado, inativo) a tela confere à parte. */
+  aceita_nova_versao?: boolean;
+  /** Gerado por "Redigir documento": a versão redigida começa do texto dele. */
+  redigido?: boolean;
+  /** SI-73 — avaliação mais recente DESTA versão; `null` = nunca avaliada. */
+  avaliacao?: SituacaoAvaliacao | null;
+}
+
+// --- SI-73/SI-74 (RF-04): avaliação de documentos -----------------------------
+
+export type SituacaoAvaliacao = "aguardando" | "aprovado" | "devolvido";
+
+/** Espelha `AvaliacaoItemOut` — um documento (a versão exata) de um pedido. */
+export interface AvaliacaoItem {
+  id: number;
+  id_anexo: number;
+  descricao_anexo: string | null;
+  versao: number;
+  situacao: SituacaoAvaliacao;
+  justificativa: string | null;
+  id_usuario_decisao: number | null;
+  decidido_em: string | null;
+  /** Reenvio: o item devolvido que este corrige (pode estar em outro pedido). */
+  id_avaliacao_anterior: number | null;
+  id_pedido_anterior?: number | null;
+  versao_anterior?: number | null;
+  justificativa_anterior?: string | null;
+  /** Devolvido já reenviado: o item novo, com a versão corrigida (pelo
+   *  "Reenviar" ou num pedido novo, SI-74). */
+  id_avaliacao_reenvio: number | null;
+  id_pedido_reenvio?: number | null;
+  versao_reenvio?: number | null;
+  /** Devolvido cujo documento já tem versão nova, ainda não reenviada. */
+  pode_reenviar: boolean;
+}
+
+/** Espelha `AvaliacaoPedidoOut`. */
+export interface AvaliacaoPedido {
+  id: number;
+  id_processo: number;
+  numero_processo: string | null;
+  id_usuario_solicitante: number;
+  nome_solicitante: string | null;
+  id_usuario_avaliador: number;
+  nome_avaliador: string | null;
+  orientacao: string | null;
+  prazo: string | null;
+  situacao: "pendente" | "concluida";
+  criado_em: string;
+  concluido_em: string | null;
+  itens: AvaliacaoItem[];
+  /** Há devolvido que ainda não voltou ao avaliador (pede ação de quem tramita). */
+  precisa_corrigir?: boolean;
+}
+
+/** Filtros das caixas (SI-74); datas AAAA-MM-DD, inclusivas. */
+export interface FiltrosAvaliacao {
+  situacao?: "pendente" | "concluida";
+  numero?: string;
+  precisa_corrigir?: boolean;
+  prazo_vencido?: boolean;
+  criado_de?: string;
+  criado_ate?: string;
+  prazo_de?: string;
+  prazo_ate?: string;
+}
+
+export interface AvaliacaoPedidoInput {
+  id_avaliador: number;
+  id_anexos: number[];
+  orientacao?: string | null;
+  prazo?: string | null;
+}
+
+export interface DecisaoDocumentoInput {
+  id_item: number;
+  resultado: "aprovado" | "devolvido";
+  justificativa?: string | null;
+}
+
+/** Espelha `AvaliadorOpcao` — quem pode avaliar documentos de um processo. */
+export interface AvaliadorOpcao {
+  id: number;
+  nome: string;
+  unidade: string | null;
+  cargo: string | null;
+}
+
+/** SI-76 — uma linha do histórico de corresponsáveis (`ativo=false` = removido). */
+export interface Corresponsavel {
+  id: number;
+  id_usuario: number;
+  nome: string | null;
+  unidade: string | null;
+  ativo: boolean;
+  id_usuario_adicionou: number;
+  nome_adicionou: string | null;
+  adicionado_em: string;
+  id_usuario_removeu: number | null;
+  nome_removeu: string | null;
+  removido_em: string | null;
+}
+
+/** SI-76 — servidor que pode ser adicionado como corresponsável. */
+export type CorresponsavelOpcao = AvaliadorOpcao;
+
+export interface NovaVersaoInput {
+  file: File;
+  /** O que mudou em relação à versão anterior (opcional, até 1000). */
+  motivo?: string;
 }
 
 export interface EncaminhamentoOut {
@@ -403,6 +564,11 @@ export interface DespachoOut {
   id: number;
   despacho: string;
   usuario: string | null;
+  /** SI-62 — PDF assinado do despacho avulso; null nos despachos que vêm junto
+   * de encaminhar, recusar, cancelar ou arquivar. */
+  id_anexo?: number | null;
+  /** SI-62 — arquivos enviados junto com o despacho (filhos do PDF). */
+  anexos?: { id: number; descricao: string | null }[];
 }
 
 /**
@@ -475,6 +641,12 @@ export interface ProcessoDetail extends ProcessoListItem {
    *  restringe e o servidor decide. */
   pode_receber_encaminhamento?: boolean | null;
   pode_cancelar_encaminhamento?: boolean | null;
+  /** SI-61 — o último recebimento pode ser desfeito por quem consulta?
+   *  `null`/ausente = não há recebimento a cancelar (ou você não é da unidade
+   *  que recebeu); `false` vem com `motivo_cancelar_recebimento`. A permissão
+   *  `processo_cancelar_recebimento` confira à parte, com `can`. */
+  pode_cancelar_recebimento?: boolean | null;
+  motivo_cancelar_recebimento?: string | null;
   /** SI-16 — os ids do que o formulário de abertura escolhe, para a edição
    *  do rascunho se pré-preencher. Os nomes vêm de `ProcessoListItem`. */
   id_assunto?: number | null;
@@ -636,8 +808,10 @@ export interface ProcessoCreateInput {
   corpo?: string | null;
   numero_origem?: string | null;
   publico?: boolean;
-  /** ostensivo|interno na abertura; sigilo legal exige classificação posterior */
+  /** ostensivo|interno|restrito na abertura; sigilo legal exige classificação posterior */
   nivel_sigilo?: NivelSigilo;
+  /** SI-64 — hipótese legal do restrito; vazio = a padrão (LAI art. 31). */
+  hipotese_legal?: string | null;
   externo?: boolean;
   virtual?: boolean;
   /** "balcao"/"portal" vêm dos fluxos dedicados; aqui só interno|email */
@@ -1572,6 +1746,15 @@ export interface AnexoUploadInput {
 // Minutas de documento + templates (editor interno / Google Docs)
 export type MinutaOrigem = "interno" | "google";
 export type MinutaStatus = "rascunho" | "finalizada" | "cancelada";
+/** SI-62 — "despacho" = rascunho de despacho avulso. */
+export type MinutaFinalidade = "documento" | "despacho";
+
+/** Resposta de `POST /minutas/{id}/concluir-despacho` (SI-62). */
+export interface DespachoConcluido {
+  id: number;
+  id_movimentacao: number | null;
+  id_anexo: number | null;
+}
 
 export interface PlaceholderInfo {
   chave: string;
@@ -1589,9 +1772,21 @@ export interface TemplateDocumento {
   corpo_html: string;
   placeholders_utilizados: string[] | null;
   ativo: boolean;
+  /** SI-53 — já vem selecionado ao redigir. No máximo um por prefeitura. */
+  padrao: boolean;
   id_usuario_criacao: number | null;
   criado_em: string;
   atualizado_em: string | null;
+}
+
+/** `GET /templates-documento/estilo-impressao` — o mesmo que o PDF imprime. */
+export interface EstiloImpressao {
+  css: string;
+  css_tela: string;
+  /** Brasão e nome da prefeitura, acima do título. */
+  cabecalho_html: string;
+  /** Endereço e contatos; vazio quando a prefeitura não tem nenhum. */
+  rodape_html: string;
 }
 
 export interface TemplateDocumentoInput {
@@ -1601,6 +1796,8 @@ export interface TemplateDocumentoInput {
   id_unidade_trabalho?: number | null;
   corpo_html: string;
   ativo?: boolean;
+  /** Marcar desmarca o padrão anterior da prefeitura. */
+  padrao?: boolean;
 }
 
 export interface Minuta {
@@ -1611,6 +1808,7 @@ export interface Minuta {
   /** F10 — alimenta `{{destinatario.nome}}`; sem fonte automática. */
   destinatario: string | null;
   origem: MinutaOrigem;
+  finalidade: MinutaFinalidade;
   status: MinutaStatus;
   versao: number;
   corpo_html: string | null;
@@ -1622,6 +1820,9 @@ export interface Minuta {
   finalizada_em: string | null;
   criado_em: string;
   atualizado_em: string | null;
+  /** SI-72 — rascunho que, finalizado, vira a versão nova deste anexo. */
+  id_anexo_substitui?: number | null;
+  motivo_versao?: string | null;
 }
 
 export interface MinutaListItem {
@@ -1629,12 +1830,15 @@ export interface MinutaListItem {
   id_processo: number;
   titulo: string;
   origem: MinutaOrigem;
+  finalidade: MinutaFinalidade;
   status: MinutaStatus;
   versao: number;
   id_anexo_final: number | null;
   id_usuario_criacao: number;
   criado_em: string;
   atualizado_em: string | null;
+  /** SI-72 — rascunho de versão nova de um anexo. */
+  id_anexo_substitui?: number | null;
 }
 
 // ---------- Pagamentos (PAG-1) — cadastros ----------
@@ -2357,6 +2561,9 @@ export interface FluxoMensalItem {
 
 export interface ComposicaoItem {
   codigo: string; descricao: string; valor: string;
+  /** Id da dimensão — a barra só é clicável quando ele existe. Nulo na linha
+   *  agregada ("Outras"), que junta várias dimensões. */
+  id?: number | null;
 }
 
 export interface DebitoResumoItem {
@@ -2383,13 +2590,261 @@ export interface DashboardAlertas {
   contas_abaixo_minimo: ContaAlertaItem[];
 }
 
+export interface EtapaValorItem {
+  chave: string;
+  rotulo: string;
+  qtd: number;
+  /** O valor é o que a contagem não diz. */
+  valor: string | number;
+}
+
+export interface EnvelhecimentoItem {
+  faixa: string;
+  qtd: number;
+  valor: string | number;
+}
+
+export interface FluxoSemanalItem {
+  semana: string;
+  rotulo: string;
+  entraram: number;
+  autorizadas: number;
+}
+
+export interface PanoramaVisaoGeral {
+  etapas: EtapaValorItem[];
+  envelhecimento: EnvelhecimentoItem[];
+  fluxo_semanal: FluxoSemanalItem[];
+  em_curso_qtd: number;
+  em_curso_valor: string | number;
+  mais_antigo_dias: number;
+  apurado_em?: string | null;
+}
+
+export interface DotacaoOut {
+  id: number;
+  exercicio: number;
+  id_unidade: number;
+  nome_unidade: string;
+  funcao: string;
+  subfuncao: string;
+  programa: string;
+  acao: string;
+  natureza_codigo: string;
+  grupo_despesa: string;
+  id_fonte_recursos: number;
+  codigo_fonte: string;
+  descricao: string;
+  valor_inicial: string | number;
+  ativa: boolean;
+}
+
+export interface CreditoOut {
+  id: number;
+  id_dotacao: number;
+  tipo: string;
+  valor: string | number;
+  data: string;
+  ato: string;
+  justificativa?: string | null;
+  criado_em: string;
+}
+
+export interface PosicaoDotacaoItem {
+  id_dotacao: number;
+  exercicio: number;
+  descricao: string;
+  nome_unidade: string;
+  funcao: string;
+  programa: string;
+  natureza_codigo: string;
+  codigo_fonte: string;
+  valor_inicial: string | number;
+  creditos: string | number;
+  dotacao_atualizada: string | number;
+  empenhado: string | number;
+  disponivel: string | number;
+  execucao_pct: number;
+  despesas_com_retorno: number;
+  /** Execução baixa pode ser "gastou pouco" ou "o retorno não chegou". */
+  despesas_sem_retorno: number;
+  estourada: boolean;
+}
+
+export interface ExecucaoOrcamentaria {
+  exercicio?: number | null;
+  qtd_dotacoes: number;
+  dotacao_inicial: string | number;
+  creditos: string | number;
+  dotacao_atualizada: string | number;
+  empenhado: string | number;
+  disponivel: string | number;
+  execucao_pct: number;
+  dotacoes_estouradas: number;
+  despesas_sem_retorno: number;
+  /** Despesa paga sem dotação: contada, nunca rateada. */
+  despesas_sem_dotacao_qtd: number;
+  despesas_sem_dotacao_valor: string | number;
+  itens: PosicaoDotacaoItem[];
+  apurado_em?: string | null;
+}
+
+/** Ficha do catálogo de indicadores. `disponivel: false` significa que o
+ *  conceito é pedido pela gestão pública e NÃO existe no sistema — com o
+ *  motivo em `restricoes`. */
+export interface IndicadorCatalogo {
+  codigo: string;
+  nome: string;
+  grupo: string;
+  definicao: string;
+  formula: string;
+  fonte: string;
+  granularidade: string;
+  periodicidade: string;
+  restricoes: string;
+  nao_confundir: string;
+  disponivel: boolean;
+}
+
+export type SeveridadeAlerta = "CRITICO" | "ALTO" | "MEDIO" | "INFORMATIVO";
+
+export interface AlertaItem {
+  codigo: string;
+  severidade: SeveridadeAlerta;
+  titulo: string;
+  descricao: string;
+  impacto_valor?: string | number | null;
+  impacto_qtd?: number | null;
+  escopo?: string | null;
+  /** De onde saiu o número — para quem quiser conferir sem perguntar. */
+  origem: string;
+  acao: string;
+  href?: string | null;
+}
+
+export interface Alertas {
+  itens: AlertaItem[];
+  criticos: number;
+  altos: number;
+  medios: number;
+  informativos: number;
+  apurado_em?: string | null;
+}
+
+export interface PrevisaoHorizonteItem {
+  dias: number;
+  ate: string;
+  vence_acumulado: string | number;
+  vence_na_janela: string | number;
+  qtd_parcelas: number;
+  saldo_projetado: string | number;
+  suficiente: boolean;
+}
+
+export interface PrevisaoContaRisco {
+  id_conta: number;
+  nome: string;
+  saldo_atual: string | number;
+  vence_no_horizonte: string | number;
+  qtd_parcelas: number;
+  saldo_projetado: string | number;
+  falta: string | number;
+}
+
+/** Projeção de saída. `considera_receita` é sempre false: não há módulo de
+ *  receita, e a tela precisa dizer isso. */
+export interface PrevisaoFinanceira {
+  saldo_atual: string | number;
+  bloqueado: string | number;
+  base_projecao: string | number;
+  vencidas_valor: string | number;
+  vencidas_qtd: number;
+  horizontes: PrevisaoHorizonteItem[];
+  contas_em_risco: PrevisaoContaRisco[];
+  considera_receita: boolean;
+  apurado_em?: string | null;
+}
+
+export interface ImpactoFonteItem {
+  id_fonte: number;
+  codigo: string;
+  descricao: string;
+  qtd_debitos: number;
+  pendente: string | number;
+  disponivel_antes: string | number;
+  disponivel_depois: string | number;
+  suficiente: boolean;
+  falta: string | number;
+}
+
+export interface ImpactoUnidadeItem {
+  sigla: string;
+  nome: string;
+  valor: string | number;
+  qtd_debitos: number;
+}
+
+/** Impacto de autorizar as despesas pendentes. A leitura que decide é a da
+ *  FONTE: o débito só pode ser pago por conta da própria fonte. */
+export interface ImpactoAutorizacoes {
+  qtd_debitos: number;
+  total_pendente: string | number;
+  disponivel_total: string | number;
+  disponivel_total_depois: string | number;
+  fontes: ImpactoFonteItem[];
+  fontes_insuficientes: number;
+  por_unidade: ImpactoUnidadeItem[];
+  apurado_em?: string | null;
+}
+
+export interface ContaDisponibilidadeItem {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  grupo_despesa: string;
+  fonte_codigo?: string | null;
+  fonte_descricao?: string | null;
+  /** Nulo quando a prefeitura não classificou a fonte — ver insight do painel. */
+  fonte_vinculacao?: string | null;
+  finalidade?: string | null;
+  saldo_atual: string | number;
+  /** Pode ser NEGATIVO quando comprometido + bloqueado passa do saldo. */
+  disponivel: string | number;
+  comprometido: string | number;
+  bloqueado: string | number;
+  insuficiencia?: string | number;
+  abaixo_minimo?: boolean;
+}
+
+/** Dimensões pelas quais o painel recorta a despesa paga. Só entram as que o
+ *  débito carrega de verdade — filtrar por algo inferido erraria o número. */
+export type DimensaoDespesa = "unidade" | "fornecedor" | "contrato" | "natureza" | "fonte";
+
+export type FiltrosDespesa = Partial<Record<DimensaoDespesa, number>>;
+
 export interface PagamentosDashboard {
   kpis: DashboardKpis;
   fluxo_mensal: FluxoMensalItem[];
   por_natureza: ComposicaoItem[];
   por_fonte: ComposicaoItem[];
+  /** Painel executivo: secretaria, fornecedor e contrato — as três dimensões
+   * que o gestor pergunta primeiro. Opcionais porque o backend as devolve
+   * vazias quando não há pagamento no período, e para não quebrar quem
+   * consome uma versão anterior da resposta. */
+  por_secretaria?: ComposicaoItem[];
+  top_fornecedores?: ComposicaoItem[];
+  top_contratos?: ComposicaoItem[];
+  /** Onde o dinheiro está e quanto dele é livre, conta a conta. */
+  disponibilidade_contas?: ContaDisponibilidadeItem[];
   maiores_debitos: DebitoResumoItem[];
   alertas: DashboardAlertas;
+  /** Procedência do número: desde quando os gráficos contam, e o instante da apuração. */
+  periodo_inicio?: string | null;
+  apurado_em?: string | null;
+  /** Recorte ativo e o total pago dentro dele. Os KPIs de saldo NÃO são
+   *  recortados: saldo é da conta bancária, não da secretaria. */
+  filtros_ativos?: FiltrosDespesa;
+  total_filtrado?: string | number | null;
 }
 
 export interface MinutaCreateInput {
@@ -2400,11 +2855,25 @@ export interface MinutaCreateInput {
   /** F10 — resolve `{{destinatario.nome}}` no INSTANTE da criação (mail-merge
    * é snapshot; preencher depois não re-resolve o template). */
   destinatario?: string | null;
+  /** SI-62 — "despacho": rascunho de despacho avulso (só o autor vê). */
+  finalidade?: MinutaFinalidade;
+  /** SI-72 — redigir a versão nova deste anexo (ao finalizar). */
+  id_anexo_substitui?: number | null;
+  motivo_versao?: string | null;
 }
 
 export interface MinutaUpdateInput {
   titulo?: string;
   corpo_html?: string | null;
+  destinatario?: string | null;
+  versao?: number;
+}
+
+/** SI-67 — `POST /minutas/{id}/aplicar-modelo`. */
+export interface MinutaAplicarModeloInput {
+  /** `null` = documento em branco. */
+  id_template: number | null;
+  /** Alimenta `{{destinatario.nome}}` e fica gravado na minuta. */
   destinatario?: string | null;
   versao?: number;
 }
@@ -3681,6 +4150,51 @@ export const api = {
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
 
+  /** SI-76 (RF-09) — corresponsáveis pelo processo. POST/DELETE devolvem a lista atualizada. */
+  corresponsaveis: {
+    doProcesso: (processoId: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`),
+    candidatos: (processoId: number, q?: string) =>
+      request<CorresponsavelOpcao[]>(
+        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q })}`,
+      ),
+    adicionar: (processoId: number, idUsuario: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`, {
+        method: "POST",
+        body: JSON.stringify({ id_usuario: idUsuario }),
+      }),
+    remover: (processoId: number, idUsuario: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
+        method: "DELETE",
+      }),
+  },
+
+  /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */
+  avaliacoes: {
+    avaliadores: (processoId: number, q?: string) =>
+      request<AvaliadorOpcao[]>(`/processos/${processoId}/avaliadores${qs({ q })}`),
+    pedir: (processoId: number, body: AvaliacaoPedidoInput) =>
+      request<AvaliacaoPedido>(`/processos/${processoId}/avaliacoes`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    doProcesso: (processoId: number) =>
+      request<AvaliacaoPedido[]>(`/processos/${processoId}/avaliacoes`),
+    minhas: (
+      params: { papel: "avaliador" | "solicitante"; page?: number; page_size?: number } & FiltrosAvaliacao,
+    ) => request<Paginated<AvaliacaoPedido>>(`/avaliacoes${qs({ ...params })}`),
+    obter: (pedidoId: number) => request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}`),
+    decidir: (pedidoId: number, decisoes: DecisaoDocumentoInput[]) =>
+      request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}/decisoes`, {
+        method: "POST",
+        body: JSON.stringify({ decisoes }),
+      }),
+    reenviar: (pedidoId: number, itemId: number) =>
+      request<AvaliacaoPedido>(`/avaliacoes/${pedidoId}/itens/${itemId}/reenviar`, {
+        method: "POST",
+      }),
+  },
+
   assinaturas: {
     minhasPendentes: () =>
       request<PendenciaAssinatura[]>("/solicitacoes-assinatura/me/pendentes"),
@@ -3698,10 +4212,11 @@ export const api = {
         `/solicitacoes-assinatura/${solicitacaoId}/cancelar`,
         { method: "POST" },
       ),
-    assinar: (assinaturaAnexoId: number, senha: string) =>
+    /** `posicao` (SI-68): onde o selo aparece no PDF; sem ela, assina sem selo. */
+    assinar: (assinaturaAnexoId: number, senha: string, posicao?: PosicaoSelo) =>
       request<SolicitacaoAssinatura>(
         `/assinaturas/${assinaturaAnexoId}/assinar`,
-        { method: "POST", body: JSON.stringify({ senha }) },
+        { method: "POST", body: JSON.stringify(posicao ? { senha, posicao } : { senha }) },
       ),
     recusar: (solicitacaoId: number, motivo: string) =>
       request<SolicitacaoAssinatura>(
@@ -4744,9 +5259,10 @@ export const api = {
       }),
     placeholders: () =>
       request<PlaceholderInfo[]>("/templates-documento/placeholders-disponiveis"),
-    /** SI-30 — CSS com que o PDF final é impresso; a pré-visualização usa o mesmo. */
+    /** SI-30 — CSS com que o PDF final é impresso; a pré-visualização usa o mesmo.
+     *  SI-53 — e o papel timbrado da prefeitura (cabeçalho com brasão, rodapé). */
     estiloImpressao: () =>
-      request<{ css: string; css_tela: string }>("/templates-documento/estilo-impressao"),
+      request<EstiloImpressao>("/templates-documento/estilo-impressao"),
   },
 
   // Imagens embutidas no editor rico (Novo Processo, Templates, Minutas)
@@ -4774,6 +5290,14 @@ export const api = {
         body: JSON.stringify(data),
       }),
     remove: (id: number) => request<void>(`/minutas/${id}`, { method: "DELETE" }),
+    /** SI-67 — troca o modelo do rascunho ("Modelos de documentos" no editor).
+     * `id_template: null` = documento em branco. Substitui o texto atual; o
+     * anterior fica no histórico da minuta. */
+    aplicarModelo: (id: number, data: MinutaAplicarModeloInput) =>
+      request<Minuta>(`/minutas/${id}/aplicar-modelo`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
     finalizar: (id: number) =>
       request<Minuta>(`/minutas/${id}/finalizar`, { method: "POST" }),
     // Google Docs (PR-F)
@@ -4785,6 +5309,17 @@ export const api = {
       request<Minuta>(`/minutas/${id}/sincronizar-google`, { method: "POST" }),
     arquivarGoogle: (id: number) =>
       request<void>(`/minutas/${id}/arquivar-google`, { method: "DELETE" }),
+    // SI-62 — conclui o rascunho de despacho: assina com a senha e registra no
+    // processo sem mudar a unidade. Anexos vão junto, no mesmo envio.
+    concluirDespacho: (id: number, senha: string, arquivos: File[] = []) => {
+      const fd = new FormData();
+      fd.append("senha", senha);
+      for (const f of arquivos) fd.append("arquivos", f);
+      return request<DespachoConcluido>(`/minutas/${id}/concluir-despacho`, {
+        method: "POST",
+        body: fd,
+      });
+    },
   },
 
   // PAG-1 — cadastros de Pagamentos
@@ -5171,6 +5706,33 @@ export const api = {
         request<Parcela>(`/pagamentos/parcelas/${id}/revogar-liberacao`, {
           method: "POST", body: JSON.stringify({ justificativa }) }),
     },
+    autorizacao: {
+      /** Impacto no caixa de autorizar o que está pendente. Só leitura. */
+      impacto: () =>
+        request<ImpactoAutorizacoes>("/pagamentos/autorizacao/impacto"),
+    },
+    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal. */
+    panorama: () => request<PanoramaVisaoGeral>("/pagamentos/panorama"),
+    /** Projeção de SAÍDA em 7/15/30/60/90 dias. Não inclui receita. */
+    previsao: () => request<PrevisaoFinanceira>("/pagamentos/previsao"),
+    /** Alertas gerenciais com impacto, origem e ação. */
+    alertas: () => request<Alertas>("/pagamentos/alertas"),
+    /** Catálogo formal dos indicadores. Fonte única das definições. */
+    catalogoIndicadores: () =>
+      request<IndicadorCatalogo[]>("/pagamentos/catalogo-indicadores"),
+    orcamento: {
+      execucao: (exercicio?: number) =>
+        request<ExecucaoOrcamentaria>(
+          `/pagamentos/orcamento/execucao${qs({ exercicio })}`),
+      dotacoes: (exercicio?: number) =>
+        request<DotacaoOut[]>(`/pagamentos/orcamento/dotacoes${qs({ exercicio })}`),
+      criarDotacao: (data: Record<string, unknown>) =>
+        request<DotacaoOut>("/pagamentos/orcamento/dotacoes", {
+          method: "POST", body: JSON.stringify(data) }),
+      lancarCredito: (data: Record<string, unknown>) =>
+        request<CreditoOut>("/pagamentos/orcamento/creditos", {
+          method: "POST", body: JSON.stringify(data) }),
+    },
     filas: {
       autorizacao: () =>
         request<FilaAutorizacaoFonteGrupo[]>("/pagamentos/autorizacao/fila"),
@@ -5245,8 +5807,8 @@ export const api = {
         categoria: filtros?.categoria, exercicio: filtros?.exercicio,
         incluir_concluidas: filtros?.incluir_concluidas,
       })}`),
-    dashboard: (meses = 12) =>
-      request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses })}`),
+    dashboard: (meses = 12, filtros: FiltrosDespesa = {}) =>
+      request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses, ...filtros })}`),
   },
 
   // Fase 3
@@ -5304,6 +5866,20 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    /** SI-60 — reabre o processo arquivado. Exige a transação
+     *  `processo_desarquivar`; o prazo do serviço volta a contar de agora. */
+    desarquivar: (id: number, justificativa: string) =>
+      request<ProcessoDetail>(`/processos/${id}/desarquivar`, {
+        method: "POST",
+        body: JSON.stringify({ justificativa }),
+      }),
+    /** SI-61 — desfaz um recebimento feito por engano: o processo volta a
+     *  aguardar recebimento. Bloqueado (400) se algo aconteceu depois dele. */
+    cancelarRecebimento: (id: number, justificativa: string) =>
+      request<ProcessoDetail>(`/processos/${id}/cancelar-recebimento`, {
+        method: "POST",
+        body: JSON.stringify({ justificativa }),
+      }),
     /** F2 — `idUsuario: null` desatribui. PUT: idempotente por desenho. */
     atribuirResponsavel: (id: number, idUsuario: number | null) =>
       request<ProcessoDetail>(`/processos/${id}/responsavel`, {
@@ -5346,6 +5922,16 @@ export const api = {
       request<void>(`/processos/${processoId}/anexos/${anexoId}`, {
         method: "DELETE",
       }),
+    // SI-72 — versão nova de documento: a anterior fica no histórico.
+    enviarNovaVersao: (processoId: number, anexoId: number, input: NovaVersaoInput) => {
+      const fd = new FormData();
+      fd.append("file", input.file);
+      if (input.motivo?.trim()) fd.append("motivo", input.motivo.trim());
+      return request<AnexoNoProcesso>(`/processos/${processoId}/anexos/${anexoId}/versoes`, {
+        method: "POST",
+        body: fd,
+      });
+    },
     // PR 4c — checklist documental read-only (servidor)
     checklistDocumentos: (processoId: number) =>
       request<ChecklistDocumentosResponse>(
@@ -5564,6 +6150,8 @@ export interface WorkflowTransicao {
   condicao: string | null;
   grupos_permitidos: string[];
   evento: "manual" | "abertura" | "encaminhamento" | "recebimento";
+  /** SI-75 — só libera sem avaliação pendente nem devolvido sem reenvio. */
+  exige_aprovacao_documental?: boolean;
 }
 
 export interface WorkflowDSL {
@@ -5613,6 +6201,11 @@ export interface TransicaoDisponivel {
   label: string;
   descricao: string | null;
   grupos_permitidos: string[];
+  /** SI-75 — a transição exige aprovação documental. */
+  exige_aprovacao_documental: boolean;
+  /** SI-75 — travada pela aprovação documental: botão desabilitado com o motivo. */
+  bloqueada: boolean;
+  motivo_bloqueio: string | null;
 }
 
 export interface WorkflowInstance {
@@ -5880,6 +6473,8 @@ export interface ProtocoloBalcaoPayload {
   observacao?: string | null;
   numero_origem?: string | null;
   publico?: boolean;
+  /** SI-64 — ostensivo|interno|restrito (o mínimo do assunto é conferido no backend). */
+  nivel_sigilo?: "ostensivo" | "interno" | "restrito";
   data_recepcao?: string | null;
   id_ccd_classe?: number | null;
 }
@@ -5984,7 +6579,11 @@ export interface PendenciaAssinatura {
   numero_processo: string | null;
   nome_solicitante: string;
   dt_inicio: string;
+  /** SI-68 — só PDF aceita posicionar o selo. */
+  anexo_pdf?: boolean;
 }
+
+export type { PosicaoSelo };
 
 // Solicitação de assinatura (espelha SolicitacaoOut do backend)
 export interface AssinaturaAnexoStatus {

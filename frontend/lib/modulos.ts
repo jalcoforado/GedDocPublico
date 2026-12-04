@@ -98,8 +98,8 @@ export const ICONES_MODULO: Record<string, React.ComponentType<{ className?: str
  * seletor continuam usando o nome que vem de `/modulos/me`.
  */
 export const NOME_MODULO: Record<string, string> = {
-  protocolo: "Protocolo",
-  pagamentos: "Pagamentos",
+  protocolo: "Processo Digital",
+  pagamentos: "Despesa",
   frota: "Frota",
   transporte: "Transporte Regulado",
   administracao: "Administração",

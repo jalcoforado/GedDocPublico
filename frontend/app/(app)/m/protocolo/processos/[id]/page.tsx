@@ -9,6 +9,7 @@ import {
   Hourglass,
   Inbox,
   Lock,
+  Paperclip,
   Pencil,
   Printer,
   Tags,
@@ -29,6 +30,7 @@ function isTabId(v: string | null): v is TabId {
 
 import { AcoesProcesso } from "@/components/AcoesProcesso";
 import { AnexosProcesso } from "@/components/AnexosProcesso";
+import { separarVersoes } from "@/lib/versoes-anexo";
 import { MinutasProcesso } from "@/components/MinutasProcesso";
 import { CancelarComplementacaoDialog } from "@/components/CancelarComplementacaoDialog";
 import { ChecklistDocumentosCard } from "@/components/ChecklistDocumentosCard";
@@ -44,6 +46,7 @@ import { AssinaturasProcesso } from "@/components/AssinaturasProcesso";
 import { AssistenteProcesso } from "@/components/AssistenteProcesso";
 import { PermanenciaNoBadge, PermanenciaResumo } from "@/components/Permanencia";
 import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
+import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -58,6 +61,8 @@ import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import {
   api,
+  anexoDownloadUrl,
+  anexoInlineUrl,
   comprovanteUrl,
   etiquetaDuplaUrl,
   etiquetaUnicaUrl,
@@ -90,6 +95,9 @@ const ACAO_INTENT: Record<string, "info" | "warning" | "success" | "neutral" | "
   ENCAMINHAMENTO: "warning",
   RECEBIMENTO: "success",
   ARQUIVAMENTO: "neutral",
+  DESARQUIVAMENTO: "info",
+  CANCELAMENTO_RECEBIMENTO: "danger",
+  DESPACHO: "info",
   CANCELAMENTO: "danger",
 };
 
@@ -146,6 +154,48 @@ function MovimentacaoCard({
             Despacho
           </div>
           <p className="whitespace-pre-wrap text-foreground">{m.despacho.despacho}</p>
+          {m.despacho.id_anexo ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2"
+              onClick={() =>
+                onOpenViewer({
+                  title: "Despacho assinado",
+                  src: anexoInlineUrl(m.despacho!.id_anexo as number),
+                  downloadUrl: anexoDownloadUrl(m.despacho!.id_anexo as number),
+                })
+              }
+            >
+              <FileDown className="h-4 w-4" aria-hidden="true" /> Documento assinado
+            </Button>
+          ) : null}
+          {m.despacho.anexos && m.despacho.anexos.length > 0 && (
+            <div className="mt-2">
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Anexos do despacho
+              </div>
+              <ul className="flex flex-wrap gap-1" aria-label="Anexos do despacho">
+                {m.despacho.anexos.map((a) => (
+                  <li key={a.id}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        onOpenViewer({
+                          title: a.descricao ?? `Anexo #${a.id}`,
+                          src: anexoInlineUrl(a.id),
+                          downloadUrl: anexoDownloadUrl(a.id),
+                        })
+                      }
+                    >
+                      <Paperclip className="h-4 w-4" aria-hidden="true" /> {a.descricao ?? `Anexo #${a.id}`}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
       {m.encaminhamento && (
@@ -344,6 +394,9 @@ export default function ProcessoDetailPage() {
 
   const p = q.data;
   const podeAtualizarProcesso = can("processo", "atualizar");
+  // SI-72 — a aba conta documentos, não arquivos: a versão substituída fica
+  // recolhida sob a vigente e não entra no número.
+  const qtdDocumentos = separarVersoes(p.anexos).principais.length;
 
   return (
     <div className="space-y-6">
@@ -534,8 +587,8 @@ export default function ProcessoDetailPage() {
             },
             {
               value: "documentos",
-              label: <ComContagem rotulo="Documentos" n={p.anexos.length} />,
-              nomeAcessivel: `Documentos (${p.anexos.length})`,
+              label: <ComContagem rotulo="Documentos" n={qtdDocumentos} />,
+              nomeAcessivel: `Documentos (${qtdDocumentos})`,
             },
             { value: "relacionados", label: "Relacionados" },
           ]}
@@ -612,6 +665,23 @@ export default function ProcessoDetailPage() {
                   </div>
                 )}
               </dl>
+            </CardContent>
+          </Card>
+
+          {/* SI-76 — corresponsáveis. Na Visão, logo abaixo dos dados: é
+              "quem acompanha", estado do processo como o responsável do
+              cabeçalho, e não um ato de tramitação. */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Corresponsáveis</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CorresponsaveisProcesso
+                processoId={p.id}
+                podeEditar={can("processo", "atualizar")}
+                usuarioAtualId={user?.id ?? null}
+                rascunho={p.situacao === "rascunho"}
+              />
             </CardContent>
           </Card>
 

@@ -14,11 +14,13 @@ class ProcessoCreate(BaseModel):
     observacao: str | None = Field(default=None, max_length=10000)
     corpo: str | None = Field(default=None, max_length=50000)
     numero_origem: str | None = None
-    # `publico` é entrada legada; `nivel_sigilo` (ostensivo|interno) tem
+    # `publico` é entrada legada; `nivel_sigilo` (ostensivo|interno|restrito) tem
     # precedência quando != ostensivo. Sigilo legal (reservado+) só via
     # endpoint de classificação, que captura o TCI.
     publico: bool = True
     nivel_sigilo: str = "ostensivo"
+    # SI-64 — hipótese legal do restrito (vazio = a padrão, LAI art. 31).
+    hipotese_legal: str | None = Field(default=None, max_length=2000)
     externo: bool = False
     virtual: bool = True
     # Só "interno"/"email" aqui — "balcao" e "portal" são setados pelos
@@ -49,6 +51,8 @@ class RascunhoUpdate(BaseModel):
     numero_origem: str | None = None
     publico: bool = True
     nivel_sigilo: str = "ostensivo"
+    # SI-64 — hipótese legal do restrito (vazio = a padrão, LAI art. 31).
+    hipotese_legal: str | None = Field(default=None, max_length=2000)
     externo: bool = False
     canal_entrada: Literal["interno", "email"] = "interno"
 
@@ -92,6 +96,41 @@ class RecusarEncaminhamentoRequest(BaseModel):
         return v
 
 
+class DesarquivarRequest(BaseModel):
+    """SI-60 (RF-01) — reabrir processo arquivado. Justificativa obrigatória:
+    é ela que o histórico mostra ao lado do arquivamento que foi desfeito."""
+
+    justificativa: str = Field(min_length=5, max_length=2000)
+
+    @field_validator("justificativa")
+    @classmethod
+    def _justificativa_nao_e_so_espaco(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 5:
+            raise ValueError(
+                "Informe a justificativa do desarquivamento (mínimo de 5 caracteres)."
+            )
+        return v
+
+
+class CancelarRecebimentoRequest(BaseModel):
+    """SI-61 (RF-02) — desfazer um recebimento feito por engano. Justificativa
+    obrigatória: é o que a unidade de origem lê para entender por que o
+    processo voltou a ficar em trânsito."""
+
+    justificativa: str = Field(min_length=5, max_length=2000)
+
+    @field_validator("justificativa")
+    @classmethod
+    def _justificativa_nao_e_so_espaco(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 5:
+            raise ValueError(
+                "Informe a justificativa do cancelamento (mínimo de 5 caracteres)."
+            )
+        return v
+
+
 class CancelarEncaminhamentoRequest(BaseModel):
     despacho: str | None = Field(default=None, max_length=2000)
     override_motivo: str | None = Field(default=None, max_length=500)
@@ -130,6 +169,11 @@ class ProcessoListItem(BaseModel):
     )
     prazo_caixa_vence_em: datetime | None = None
     prazo_caixa_origem: Literal["encaminhamento", "servico"] | None = None
+    # SI-60 — há arquivamento EM VIGOR (`processos.condicao_arquivado`). A tela
+    # decidia isso procurando "ARQUIVAMENTO" na linha do tempo, o que deixou de
+    # servir quando o processo passou a poder ser desarquivado: o arquivamento
+    # antigo continua no histórico.
+    arquivado: bool = False
     ativo: bool
     publico: bool
     nivel_sigilo: str = "ostensivo"
@@ -390,6 +434,25 @@ class AnexoNoProcesso(BaseModel):
     # cache, não uma releitura do arquivo a cada listagem.
     documento_numero: int | None = None
     pagina_processo: int | None = None
+    # SI-62: documento que este arquivo acompanha (anexos do despacho).
+    id_anexo_principal: int | None = None
+    # SI-72 (RF-04 V1) — versões. A versão substituída CONTINUA na lista, com
+    # o mesmo número e as mesmas folhas (folha não se renumera); a tela a
+    # recolhe sob a vigente. `id_anexo_substituto` = quem a substituiu
+    # (None = vigente). `aceita_nova_versao` = regras do documento; o estado
+    # do processo (arquivado, inativo) a tela já conhece pelo próprio processo.
+    versao: int = 1
+    id_anexo_anterior: int | None = None
+    id_anexo_substituto: int | None = None
+    motivo_versao: str | None = None
+    aceita_nova_versao: bool = False
+    # Gerado por minuta ("Redigir documento"): a versão nova redigida já nasce
+    # com o texto dele.
+    redigido: bool = False
+    # SI-73 (RF-04 V2): a avaliação mais recente DESTA versão — `aguardando`,
+    # `aprovado`, `devolvido` — ou None se nunca foi pedida. Versão nova nasce
+    # sem avaliação: a aprovação da anterior não passa adiante.
+    avaliacao: str | None = None
 
 
 class EncaminhamentoOut(BaseModel):
@@ -407,10 +470,21 @@ class EncaminhamentoOut(BaseModel):
     motivo_recusa: str | None = None
 
 
+class AnexoDoDespacho(BaseModel):
+    """Arquivo que acompanha o despacho (filho do PDF assinado, SI-62)."""
+    id: int
+    descricao: str | None
+
+
 class DespachoOut(BaseModel):
     id: int
     despacho: str
     usuario: str | None
+    # SI-62: PDF assinado do despacho avulso; nulo nos despachos que vêm
+    # junto de encaminhar, recusar, cancelar ou arquivar.
+    id_anexo: int | None = None
+    # Os arquivos enviados junto (filhos do PDF), não assinados.
+    anexos: list[AnexoDoDespacho] = []
 
 
 class PermanenciaNo(BaseModel):
@@ -521,3 +595,10 @@ class ProcessoDetail(ProcessoListItem):
     # tela então não restringe, e o servidor continua sendo a barreira.
     pode_receber_encaminhamento: bool | None = None
     pode_cancelar_encaminhamento: bool | None = None
+    # SI-61 — o último recebimento pode ser desfeito por quem consulta?
+    # `None` = não há recebimento a cancelar (nunca recebido, em trânsito,
+    # arquivado) ou detalhe sem usuário. `False` vem com o motivo, que a tela
+    # mostra em vez de um botão cinza sem explicação. A permissão específica
+    # (`processo_cancelar_recebimento`) a tela confere à parte, por `can`.
+    pode_cancelar_recebimento: bool | None = None
+    motivo_cancelar_recebimento: str | None = None

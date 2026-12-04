@@ -6,7 +6,8 @@ import { BookOpen } from "lucide-react";
 
 import { CrudPage } from "@/components/CrudPage";
 import { BadgeAtivo } from "@/components/protocolo/BadgeAtivo";
-import { api, type Assunto } from "@/lib/api";
+import { api, NIVEL_SIGILO_LABEL, nivelMinimoDoAssunto, type Assunto } from "@/lib/api";
+import { OPCOES_SIGILO_MINIMO } from "@/lib/sigilo-minimo";
 import { useAssuntosAll } from "@/lib/assuntos";
 
 export default function AssuntosPage() {
@@ -40,6 +41,7 @@ export default function AssuntosPage() {
         assunto: "",
         id_tipo_processo: tiposQ.data?.[0]?.id ?? null,
         exige_processo_pai: false,
+        nivel_sigilo_minimo: null,
         ativo: true,
         id_assunto_pai: null,
         codigo: "",
@@ -56,6 +58,16 @@ export default function AssuntosPage() {
           header: "Tipo de Processo",
           render: (r) =>
             tiposQ.data?.find((t) => t.id === r.id_tipo_processo)?.tipo_processo ?? "—",
+        },
+        {
+          // O que vale na abertura: o do assunto ou, se ele não tiver, o do tipo.
+          header: "Sigilo mínimo",
+          render: (r) => {
+            const vale = nivelMinimoDoAssunto(r, tiposQ.data);
+            if (!vale) return "—";
+            return r.nivel_sigilo_minimo ? NIVEL_SIGILO_LABEL[vale] : `${NIVEL_SIGILO_LABEL[vale]} (do tipo)`;
+          },
+          className: "w-36",
         },
         { header: "Situação", render: (r) => <BadgeAtivo ativo={r.ativo} />, className: "w-24" },
       ]}
@@ -92,6 +104,13 @@ export default function AssuntosPage() {
           label: "Exige processo pai",
           type: "checkbox",
           dica: "Só pode ser aberto vinculado a outro processo.",
+        },
+        {
+          name: "nivel_sigilo_minimo",
+          label: "Sigilo mínimo",
+          type: "select",
+          options: OPCOES_SIGILO_MINIMO,
+          dica: "Quem abre um processo deste assunto não pode escolher nível abaixo. Em branco, vale o do tipo.",
         },
         { name: "ativo", label: "Ativo", type: "checkbox" },
       ]}

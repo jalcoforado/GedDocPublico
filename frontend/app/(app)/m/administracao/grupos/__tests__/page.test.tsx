@@ -66,7 +66,7 @@ describe("GruposPage — matriz de permissões", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Permissões/i }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Protocolo")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Processo Digital")).toBeInTheDocument();
     expect(within(dialog).getByText("Frota")).toBeInTheDocument();
     expect(within(dialog).getByText("Administração")).toBeInTheDocument();
     expect(within(dialog).getByText("Acesso a 0 de 3 áreas")).toBeInTheDocument();

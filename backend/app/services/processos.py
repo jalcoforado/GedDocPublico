@@ -18,10 +18,12 @@ from ..models import (
     Anexo,
     AnexoProcesso,
     AssinaturaAnexo,
+    AvaliacaoDocumento,
     Assunto,
     Despacho,
     Encaminhamento,
     Manifestante,
+    Minuta,
     Movimentacao,
     Prioridade,
     Processo,
@@ -42,6 +44,7 @@ from ..schemas.processo import (
     CotaAnexacaoOut,
     OrdemProcesso,
     OrdenarProcesso,
+    AnexoDoDespacho,
     DespachoOut,
     EscopoProcesso,
     EncaminhamentoOut,
@@ -55,9 +58,10 @@ from ..schemas.processo import (
     ProcessoListItem,
 )
 from . import cota_anexacao
+from .sigilo import corresponsavel_ativo_sql, filtro_visivel
 from .permanencia import No as NoDaLinha
 from .permanencia import calcular as calcular_permanencia
-from .prazos import calcular_prazo, prazo_da_caixa
+from .prazos import calcular_prazo, inicio_do_prazo, prazo_da_caixa
 
 
 # "Tempo na caixa": desde a última movimentação, ou desde a abertura quando o
@@ -74,6 +78,13 @@ _PARADO_DESDE = func.coalesce(
 # Prazo do encaminhamento VIGENTE: o mais recente que não foi cancelado, esteja
 # pendente (processo em trânsito) ou recebido (processo na mesa de quem o
 # recebeu). Encaminhamento cancelado não obriga ninguém.
+#
+# SI-63: o recebido ANTES do último desarquivamento também não. Desarquivar
+# reinicia o prazo (decisão do PO, SI-60); o prazo daquele envio já tinha sido
+# cumprido ou estourado antes do arquivamento, e sem este corte o processo
+# reaberto aparecia "atrasado" na caixa no mesmo instante. Pendente não entra
+# no corte: processo em trânsito não se arquiva, então todo envio pendente é
+# posterior ao desarquivamento.
 _PRAZO_ENCAMINHAMENTO = (
     select(Encaminhamento.data_prazo)
     .where(
@@ -81,6 +92,11 @@ _PRAZO_ENCAMINHAMENTO = (
         Encaminhamento.tenant_id == Processo.tenant_id,
         Encaminhamento.excluido.is_(False),
         Encaminhamento.cancelado.is_(False),
+        or_(
+            Processo.data_reinicio_prazo.is_(None),
+            Encaminhamento.data_hora_recebimento.is_(None),
+            Encaminhamento.data_hora_recebimento > Processo.data_reinicio_prazo,
+        ),
     )
     .order_by(Encaminhamento.id.desc())
     .limit(1)
@@ -122,9 +138,11 @@ def _base_select(tenant_id: int, *, usuario_id: int | None = None):
             favorito_expr,
             _PARADO_DESDE.label("parado_desde"),
             _PRAZO_ENCAMINHAMENTO.label("prazo_encaminhamento"),
-            # Arquivado = a última movimentação é um arquivamento. É o mesmo
-            # critério de `_predicado_caixa`, lido do JOIN que já existe.
-            func.coalesce(_UltimaMov.id_arquivamento.is_not(None), False).label("arquivado"),
+            # Arquivado = há arquivamento EM VIGOR, o mesmo critério de
+            # `_predicado_caixa`. Até o SI-60 isto lia "a última movimentação é
+            # um arquivamento", que discordava das caixas assim que qualquer
+            # ato entrasse depois do arquivamento.
+            condicao_arquivado(tenant_id).label("arquivado"),
         )
         .join(Assunto, Assunto.id == Processo.id_assunto)
         .join(TipoProcesso, TipoProcesso.id == Assunto.id_tipo_processo, isouter=True)
@@ -234,13 +252,18 @@ def condicao_em_transito(tenant_id: int):
 
 
 def condicao_arquivado(tenant_id: int):
-    """Condição sobre `Processo`: foi arquivado.
+    """Condição sobre `Processo`: está arquivado AGORA.
 
-    `Movimentacao.id_arquivamento IS NOT NULL`, o critério de
+    Há uma `Movimentacao` de arquivamento ATIVA — o critério de
     `acoes_processo.arquivar` e do dashboard. `Processo.ativo` não serve:
-    nenhum caminho o escreve. Caixas de trabalho e relatórios leem daqui —
-    duas cópias divergiriam, e o relatório contaria arquivados que a caixa
-    não mostra.
+    nenhum caminho o escreve. Caixas de trabalho, lista e relatórios leem
+    daqui — duas cópias divergiriam, e o relatório contaria arquivados que a
+    caixa não mostra.
+
+    Por que `ativo`: desde o SI-60 o processo pode ser desarquivado, e o
+    desarquivamento DESATIVA a movimentação do arquivamento em vez de
+    excluí-la. Ela continua na linha do tempo (que não filtra `ativo`), e
+    deixa de contar como encerramento em todo leitor que filtra.
     """
     return (
         select(Movimentacao.id)
@@ -249,6 +272,7 @@ def condicao_arquivado(tenant_id: int):
             Movimentacao.tenant_id == tenant_id,
             Movimentacao.id_arquivamento.is_not(None),
             Movimentacao.excluido.is_(False),
+            Movimentacao.ativo.is_(True),
         )
         .exists()
     )
@@ -277,8 +301,8 @@ def _predicado_caixa(
       `id_local_atual` só muda no recebimento (`acoes_processo.receber`), então
       é o encaminhamento, e não o local, que diz que o processo está em
       trânsito.
-    - ARQUIVADO é `Movimentacao.id_arquivamento IS NOT NULL`, o critério de
-      `acoes_processo.arquivar` e do dashboard. `Processo.ativo` não serve:
+    - ARQUIVADO é `condicao_arquivado`: movimentação de arquivamento ATIVA
+      (o desarquivamento do SI-60 a desativa). `Processo.ativo` não serve:
       nenhum caminho o escreve.
     """
     pendente = condicao_encaminhamento_pendente(tenant_id)
@@ -404,7 +428,7 @@ async def contar_caixas(
     )
     stmt = tenant_filter(stmt, Processo, tenant_id)
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     linha = (await db.execute(stmt)).one()
     return CaixasContagem(**{c.value: getattr(linha, c.value) for c in CaixaProcesso})
 
@@ -437,6 +461,7 @@ async def painel_unidade(
             select(
                 Processo.id,
                 Processo.data_hora_abertura,
+                Processo.data_reinicio_prazo,
                 Processo.prazo_servico_dias_snapshot,
                 Processo.id_usuario_responsavel,
                 _PRAZO_ENCAMINHAMENTO.label("prazo_encaminhamento"),
@@ -449,7 +474,7 @@ async def painel_unidade(
         )
         stmt = tenant_filter(stmt, Processo, tenant_id)
         if niveis_permitidos is not None:
-            stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+            stmt = stmt.where(filtro_visivel(niveis_permitidos))
         return stmt
 
     agora = datetime.now()
@@ -462,7 +487,7 @@ async def painel_unidade(
             atribuidos += 1
         # Na Análise nada está arquivado: o predicado já exclui.
         status = prazo_da_caixa(
-            data_abertura=r.data_hora_abertura,
+            data_abertura=inicio_do_prazo(r.data_hora_abertura, r.data_reinicio_prazo),
             prazo_snapshot_dias=r.prazo_servico_dias_snapshot,
             prazo_encaminhamento=r.prazo_encaminhamento,
             arquivado=False,
@@ -481,7 +506,7 @@ async def painel_unidade(
     for r in (await db.execute(_base(CaixaProcesso.saida))).all():
         retorno.total += 1
         if prazo_da_caixa(
-            data_abertura=r.data_hora_abertura,
+            data_abertura=inicio_do_prazo(r.data_hora_abertura, r.data_reinicio_prazo),
             prazo_snapshot_dias=r.prazo_servico_dias_snapshot,
             prazo_encaminhamento=r.prazo_encaminhamento,
             arquivado=False,
@@ -542,7 +567,7 @@ async def list_processos(
     # Sigilo gradual — None = sem restrição (super-usuário); senão filtra pelos
     # níveis que a credencial do servidor alcança.
     if niveis_permitidos is not None:
-        base = base.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        base = base.where(filtro_visivel(niveis_permitidos))
 
     # F2 — recorte por responsabilidade. Some-se ao filtro de sigilo, nunca o
     # substitui: escopo diz "o que é meu", sigilo diz "o que posso ver", e um
@@ -557,8 +582,14 @@ async def list_processos(
         # lista cheia sob um rótulo que promete o contrário. Lista vazia é
         # errada de um jeito que a pessoa percebe na hora.
         if escopo is EscopoProcesso.meus:
+            # SI-76 — "meus" = sou o responsável OU um corresponsável ativo.
             base = (
-                base.where(Processo.id_usuario_responsavel == id_usuario_contexto)
+                base.where(
+                    or_(
+                        Processo.id_usuario_responsavel == id_usuario_contexto,
+                        corresponsavel_ativo_sql(id_usuario_contexto),
+                    )
+                )
                 if id_usuario_contexto is not None
                 else base.where(false())
             )
@@ -706,7 +737,7 @@ def _row_to_list(r) -> ProcessoListItem:
     p: Processo = r[0]
     # `datetime.now()` ingênuo, como o resto deste arquivo (ver `calcular_prazo`).
     prazo = prazo_da_caixa(
-        data_abertura=p.data_hora_abertura,
+        data_abertura=inicio_do_prazo(p.data_hora_abertura, p.data_reinicio_prazo),
         prazo_snapshot_dias=p.prazo_servico_dias_snapshot,
         prazo_encaminhamento=r.prazo_encaminhamento,
         arquivado=bool(r.arquivado),
@@ -723,6 +754,7 @@ def _row_to_list(r) -> ProcessoListItem:
         prazo_caixa_status=prazo.status,
         prazo_caixa_vence_em=prazo.vence_em,
         prazo_caixa_origem=prazo.origem,
+        arquivado=bool(r.arquivado),
         ativo=p.ativo,
         publico=p.publico,
         nivel_sigilo=p.nivel_sigilo,
@@ -785,7 +817,7 @@ async def get_processo_detail(
     # Sigilo gradual — fora dos níveis acessíveis retorna None (404), sem
     # vazar a existência do processo sigiloso.
     if niveis_permitidos is not None:
-        stmt = stmt.where(Processo.nivel_sigilo.in_(niveis_permitidos))
+        stmt = stmt.where(filtro_visivel(niveis_permitidos))
     # Rascunho de outra pessoa também é 404 (SI-16), inclusive para
     # super-usuário — mesma regra de `sigilo.assert_acesso_processo`.
     stmt = stmt.where(
@@ -827,7 +859,7 @@ async def get_processo_detail(
         )
     ).scalar_one_or_none()
     calc = calcular_prazo(
-        data_abertura=p.data_hora_abertura,
+        data_abertura=inicio_do_prazo(p.data_hora_abertura, p.data_reinicio_prazo),
         prazo_snapshot_dias=p.prazo_servico_dias_snapshot,
         data_conclusao=data_conclusao,
         now=datetime.now(),
@@ -845,10 +877,25 @@ async def get_processo_detail(
     pode_receber, pode_cancelar = await _competencia_no_pendente(
         db, processo_id, tenant_id=tenant_id, usuario_id=usuario_id)
 
+    # SI-61 — o último recebimento pode ser desfeito por quem consulta?
+    pode_cancelar_receb: bool | None = None
+    motivo_cancelar_receb: str | None = None
+    if usuario_id is not None:
+        from .acoes_processo import situacao_cancelar_recebimento
+        from .permissoes import load_permissions
+
+        perms = await load_permissions(db, usuario_id, tenant_id=tenant_id)
+        pode_cancelar_receb, motivo_cancelar_receb = await situacao_cancelar_recebimento(
+            db, processo_id, tenant_id=tenant_id, usuario_id=usuario_id,
+            is_super_usuario=perms.is_super_usuario,
+        )
+
     return ProcessoDetail(
         **base_item.model_dump(),
         pode_receber_encaminhamento=pode_receber,
         pode_cancelar_encaminhamento=pode_cancelar,
+        pode_cancelar_recebimento=pode_cancelar_receb,
+        motivo_cancelar_recebimento=motivo_cancelar_receb,
         id_assunto=p.id_assunto,
         id_tipo_processo=row.id_tipo_processo,
         id_manifestante=p.id_manifestante,
@@ -931,6 +978,33 @@ async def _load_movimentacoes(
         for e, uo, ud, prio in enc_rows:
             encs[e.id_movimentacao] = (e, uo, ud, prio)
 
+    # SI-62 — arquivos que acompanham o despacho: filhos do PDF dele
+    # (`anexo_processo.id_anexo_principal`), não "anexos da movimentação" —
+    # anexo enviado depois do despacho também cairia na movimentação dele.
+    anexos_do_despacho: dict[int, list[AnexoDoDespacho]] = {}
+    pdfs_de_despacho = {d.id_anexo for d in despachos.values() if d.id_anexo}
+    if pdfs_de_despacho:
+        filhos = (
+            await db.execute(
+                select(AnexoProcesso.id_anexo_principal, Anexo.id, Anexo.descricao)
+                .join(Anexo, Anexo.id == AnexoProcesso.id_anexo)
+                .where(
+                    AnexoProcesso.id_processo == processo_id,
+                    AnexoProcesso.tenant_id == tenant_id,
+                    AnexoProcesso.id_anexo_principal.in_(pdfs_de_despacho),
+                    AnexoProcesso.excluido.is_(False),
+                    AnexoProcesso.desentranhado_em.is_(None),
+                    Anexo.excluido.is_(False),
+                    Anexo.ativo.is_(True),
+                )
+                .order_by(AnexoProcesso.ordem.nulls_last(), Anexo.id)
+            )
+        ).all()
+        for principal, id_anexo, descricao in filhos:
+            anexos_do_despacho.setdefault(principal, []).append(
+                AnexoDoDespacho(id=id_anexo, descricao=descricao)
+            )
+
     desp_user_ids = {d.id_usuario for d in despachos.values()}
     users_by_id: dict[int, str] = {}
     if desp_user_ids:
@@ -969,6 +1043,8 @@ async def _load_movimentacoes(
                 id=d.id,
                 despacho=d.despacho,
                 usuario=users_by_id.get(d.id_usuario),
+                id_anexo=d.id_anexo,
+                anexos=anexos_do_despacho.get(d.id_anexo, []) if d.id_anexo else [],
             )
 
         enc_out: EncaminhamentoOut | None = None
@@ -1037,6 +1113,53 @@ async def _load_anexos(
     )
     rows = (await db.execute(stmt)).all()
 
+    # SI-72 — versões. A substituída fica na lista (mesmo número, mesmas
+    # folhas); aqui só se descobre quem substituiu quem e quem aceita versão
+    # nova. Mesmas regras de `anexos.motivo_sem_nova_versao`, em lote.
+    ids = [a.id for a, _ap, _t in rows]
+    substituto: dict[int, int] = {}
+    de_minuta: set[int] = set()
+    if ids:
+        substituto = {
+            anterior: novo
+            for novo, anterior in (
+                await db.execute(
+                    select(Anexo.id, Anexo.id_anexo_anterior).where(
+                        Anexo.id_anexo_anterior.in_(ids),
+                        Anexo.tenant_id == tenant_id,
+                        Anexo.excluido.is_(False),
+                    )
+                )
+            ).all()
+        }
+        de_minuta = set(
+            (
+                await db.execute(
+                    select(Minuta.id_anexo_final).where(
+                        Minuta.id_anexo_final.in_(ids),
+                        Minuta.tenant_id == tenant_id,
+                        Minuta.excluido.is_(False),
+                    )
+                )
+            ).scalars().all()
+        )
+    principais = {ap.id_anexo_principal for _a, ap, _t in rows if ap.id_anexo_principal}
+
+    # SI-73 — avaliação mais recente de cada versão (o maior id vence).
+    avaliacao: dict[int, str] = {}
+    if ids:
+        for id_anexo, resultado in (
+            await db.execute(
+                select(AvaliacaoDocumento.id_anexo, AvaliacaoDocumento.resultado)
+                .where(
+                    AvaliacaoDocumento.id_anexo.in_(ids),
+                    AvaliacaoDocumento.tenant_id == tenant_id,
+                )
+                .order_by(AvaliacaoDocumento.id)
+            )
+        ).all():
+            avaliacao[id_anexo] = resultado or "aguardando"
+
     # F8 — numeração cumulativa. `PAGINAS_CAPA` é a página fixa que
     # `pdf_capa.py` sempre gera (um `showPage()` só). Mesmo filtro de
     # "conta no PDF consolidado" que `pdf_montagem.py` usa (extensão .pdf);
@@ -1064,6 +1187,20 @@ async def _load_anexos(
                 ordem=ap.ordem,
                 documento_numero=idx,
                 pagina_processo=pagina_processo,
+                id_anexo_principal=ap.id_anexo_principal,
+                versao=a.versao or 1,
+                id_anexo_anterior=a.id_anexo_anterior,
+                id_anexo_substituto=substituto.get(a.id),
+                motivo_versao=a.motivo_versao,
+                aceita_nova_versao=(
+                    a.id not in substituto
+                    and not ap.anexo_herdado
+                    and ap.id_anexo_principal is None
+                    and a.id not in principais
+                    and avaliacao.get(a.id) != "aguardando"
+                ),
+                redigido=a.id in de_minuta,
+                avaliacao=avaliacao.get(a.id),
             )
         )
     return resultado

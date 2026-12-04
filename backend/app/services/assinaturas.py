@@ -21,8 +21,11 @@ from ..config import validacao_publica_url
 from .audit import log as audit_log
 from . import anexos as anexos_svc
 from . import assinatura_throttle as throttle
+from .pdf_selo_assinatura import SeloError, contar_paginas_pdf
 from .sigilo import assert_acesso_processo
+from .storage import obter_storage
 from .validacao_publica import status_validacao_publica
+from ..utils.relogio import agora_utc
 from ..models import (
     Anexo,
     AnexoProcesso,
@@ -37,6 +40,7 @@ from ..schemas.assinatura import (
     AssinaturaAnexoStatus,
     EvidenciasOut,
     PendenciaAssinatura,
+    PosicaoSelo,
     SolicitacaoOut,
     SolicitarAssinaturaRequest,
     ValidacaoOut,
@@ -185,6 +189,229 @@ async def solicitar_assinatura(
     return solicitacao
 
 
+def _registrar_assinatura_com_senha(
+    aa: AssinaturaAnexo,
+    *,
+    usuario_id: int,
+    documento_hash: str,
+    hash_algoritmo: str,
+    ip: str | None,
+    user_agent: str | None,
+    posicao: PosicaoSelo | None = None,
+) -> None:
+    """Marca `aa` como assinada por senha, com as evidências de integridade.
+    Comum a `assinar` (pedido a outra pessoa) e `autoassinar_sem_commit`
+    (despacho, SI-62): as duas assinaturas têm de ser indistinguíveis na
+    validação pública.
+
+    `posicao` (SI-68) é onde o selo aparece no PDF servido. O despacho não
+    passa posição e continua sem selo, como antes.
+
+    `dt_assinatura` é gravada em UTC sem fuso (`agora_utc`), como o resto do
+    projeto: selo, /validar e comprovante convertem para Brasília na hora de
+    mostrar. Com `datetime.now()` a data oficial do documento dependeria do
+    fuso do servidor."""
+    now = agora_utc()
+    aa.assinado = True
+    aa.dt_assinatura = now
+    aa.id_usuario = usuario_id
+    aa.status = "assinada"
+    aa.nivel_assinatura = "simples"
+    aa.metodo_autenticacao = "senha_bcrypt"
+    aa.documento_hash = documento_hash
+    aa.hash_algoritmo = hash_algoritmo
+    aa.documento_versao = aa.documento_versao or 1
+    # Token público de validação (PR2e): opaco, ~128 bits, não-enumerável.
+    aa.codigo_validacao = secrets.token_urlsafe(16)
+    aa.ip_assinatura = ip
+    aa.user_agent_assinatura = user_agent[:512] if user_agent else None
+    aa.evidencias = {
+        "ip": ip,
+        "user_agent": user_agent,
+        "metodo_autenticacao": "senha_bcrypt",
+        "documento_hash": documento_hash,
+        "hash_algoritmo": hash_algoritmo,
+        "dt_assinatura": now.isoformat(),
+    }
+    if posicao is not None:
+        aa.selo_pagina = posicao.pagina
+        aa.selo_x = posicao.x
+        aa.selo_y = posicao.y
+        aa.evidencias["posicao_selo"] = posicao.model_dump()
+
+
+async def _validar_posicao_selo(
+    db: AsyncSession,
+    anexo_id: int,
+    posicao: PosicaoSelo,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+) -> None:
+    """Selo só em PDF, e numa página que existe. A faixa 0–1 de x/y o schema
+    já garantiu; manter o quadrado inteiro dentro da página é do desenho."""
+    try:
+        anexo, _path = await anexos_svc.get_anexo_path(
+            db, anexo_id, tenant_id=tenant_id, tenant_slug=tenant_slug
+        )
+        conteudo = await obter_storage().get_bytes(tenant_slug, anexo.e_doc)
+    except (anexos_svc.AnexoError, FileNotFoundError) as e:
+        raise AssinaturaError("Arquivo do documento não encontrado") from e
+    if not anexo.e_doc.lower().endswith(".pdf"):
+        raise AssinaturaError("A posição da assinatura só vale para documento PDF")
+    try:
+        total = contar_paginas_pdf(conteudo)
+    except SeloError as e:
+        raise AssinaturaError("Não foi possível ler o PDF para posicionar a assinatura") from e
+    if posicao.pagina > total:
+        raise AssinaturaError(
+            f"O documento tem {total} página(s); escolha uma delas para a assinatura"
+        )
+
+
+async def conferir_senha_para_assinar(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    usuario_id: int,
+    senha: str,
+    chave_throttle: int,
+    entidade: str,
+    id_entidade: int,
+    id_processo: int,
+) -> None:
+    """Confere a senha com as MESMAS regras de `assinar`: bloqueio temporário
+    por excesso de tentativas, tentativa errada auditada (em commit próprio —
+    quem chama ainda não gravou nada) e recusa de credencial só-MD5.
+
+    `chave_throttle` separa os contadores de tentativa; no despacho (SI-62) é
+    o id da minuta com sinal trocado, para nunca coincidir com um anexo."""
+    if await throttle.esta_bloqueado(tenant_id, usuario_id, chave_throttle):
+        raise AssinaturaThrottleError(
+            "Muitas tentativas malsucedidas. Tente novamente em alguns minutos."
+        )
+    usuario = (
+        await db.execute(
+            select(Usuario).where(Usuario.id == usuario_id, Usuario.tenant_id == tenant_id)
+        )
+    ).scalar_one()
+    ok, needs_rehash = verify_password(
+        senha, bcrypt_hash=usuario.senha_bcrypt, md5_hash=usuario.senha
+    )
+    if not ok:
+        total = await throttle.registrar_falha(tenant_id, usuario_id, chave_throttle)
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=usuario_id,
+            acao="assinatura.tentativa_falha",
+            entidade=entidade,
+            id_entidade=id_entidade,
+            payload={"id_processo": id_processo, "tentativa": total},
+        )
+        await db.commit()
+        raise AssinaturaError("Senha incorreta")
+    if needs_rehash:
+        raise AssinaturaCredencialLegadaError(
+            "Para assinar documentos, sua senha precisa ser atualizada para o "
+            "padrão atual de segurança. Saia do sistema e faça login novamente. "
+            "Se o bloqueio continuar, altere sua senha no perfil ou solicite suporte."
+        )
+    await throttle.limpar(tenant_id, usuario_id, chave_throttle)
+
+
+async def autoassinar_sem_commit(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+    processo_id: int,
+    anexo_id: int,
+    usuario_id: int,
+    id_unidade: int,
+    ip: str | None = None,
+    user_agent: str | None = None,
+) -> AssinaturaAnexo:
+    """O autor assina o próprio documento (despacho, SI-62). A senha JÁ foi
+    conferida por `conferir_senha_para_assinar`. Grava a mesma trilha de uma
+    assinatura pedida — solicitação, destinatário e assinatura, todos já
+    realizados — para o documento aparecer como assinado e passar na
+    validação pública como qualquer outro. Sem commit."""
+    now = datetime.now()
+    solicitacao = SolicitacaoAssinatura(
+        tenant_id=tenant_id,
+        id_processo=processo_id,
+        id_solicitante=usuario_id,
+        id_usuario=usuario_id,
+        id_unidade_solicitante=id_unidade,
+        dt_inicio=now,
+        dt_fim=now,
+        realizada=True,
+        cancelada=False,
+        ativo=True,
+        excluido=False,
+    )
+    db.add(solicitacao)
+    await db.flush()
+    ua = UsuarioAssinatura(
+        tenant_id=tenant_id,
+        id_solicitacao_assinatura=solicitacao.id,
+        id_assinante=usuario_id,
+        id_tipo_assinatura=None,
+        id_unidade_trabalho=id_unidade,
+        ordem=1,
+        id_usuario=usuario_id,
+        ativo=True,
+        excluido=False,
+        realizada=True,
+        status="realizada",
+    )
+    db.add(ua)
+    await db.flush()
+
+    documento_hash, hash_algoritmo = await anexos_svc.hash_anexo(
+        db, anexo_id, tenant_id=tenant_id, tenant_slug=tenant_slug
+    )
+    aa = AssinaturaAnexo(
+        tenant_id=tenant_id,
+        id_usuario_assinatura=ua.id,
+        id_anexo=anexo_id,
+        id_processo=processo_id,
+        id_usuario=usuario_id,
+        ativo=True,
+        excluido=False,
+    )
+    _registrar_assinatura_com_senha(
+        aa,
+        usuario_id=usuario_id,
+        documento_hash=documento_hash,
+        hash_algoritmo=hash_algoritmo,
+        ip=ip,
+        user_agent=user_agent,
+    )
+    db.add(aa)
+    await db.flush()
+    aa.id_audit_log = await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=usuario_id,
+        acao="assinatura.assinada",
+        entidade="assinatura_anexo",
+        id_entidade=aa.id,
+        payload={
+            "id_processo": processo_id,
+            "id_anexo": anexo_id,
+            "id_usuario_assinatura": ua.id,
+            "documento_hash": documento_hash,
+            "hash_algoritmo": hash_algoritmo,
+            "nivel": "simples",
+            "metodo": "senha_bcrypt",
+            "origem": "despacho",
+        },
+    )
+    return aa
+
+
 async def assinar(
     db: AsyncSession,
     assinatura_anexo_id: int,
@@ -195,6 +422,7 @@ async def assinar(
     tenant_slug: str,
     ip: str | None = None,
     user_agent: str | None = None,
+    posicao: PosicaoSelo | None = None,
 ) -> AssinaturaAnexo:
     aa = (
         await db.execute(
@@ -222,6 +450,12 @@ async def assinar(
     ).scalar_one()
     if ua.id_assinante != usuario_id:
         raise AssinaturaError("Você não é o destinatário desta solicitação")
+
+    # Posição inválida volta antes da senha: não gasta tentativa do throttle.
+    if posicao is not None:
+        await _validar_posicao_selo(
+            db, aa.id_anexo, posicao, tenant_id=tenant_id, tenant_slug=tenant_slug
+        )
 
     # Throttle (fail-open) — bloqueio temporário após excesso de tentativas.
     if await throttle.esta_bloqueado(tenant_id, usuario_id, aa.id):
@@ -266,28 +500,15 @@ async def assinar(
         db, aa.id_anexo, tenant_id=tenant_id, tenant_slug=tenant_slug
     )
 
-    now = datetime.now()
-    aa.assinado = True
-    aa.dt_assinatura = now
-    aa.id_usuario = usuario_id
-    aa.status = "assinada"
-    aa.nivel_assinatura = "simples"
-    aa.metodo_autenticacao = "senha_bcrypt"
-    aa.documento_hash = documento_hash
-    aa.hash_algoritmo = hash_algoritmo
-    aa.documento_versao = aa.documento_versao or 1
-    # Token público de validação (PR2e): opaco, ~128 bits, não-enumerável.
-    aa.codigo_validacao = secrets.token_urlsafe(16)
-    aa.ip_assinatura = ip
-    aa.user_agent_assinatura = user_agent[:512] if user_agent else None
-    aa.evidencias = {
-        "ip": ip,
-        "user_agent": user_agent,
-        "metodo_autenticacao": "senha_bcrypt",
-        "documento_hash": documento_hash,
-        "hash_algoritmo": hash_algoritmo,
-        "dt_assinatura": now.isoformat(),
-    }
+    _registrar_assinatura_com_senha(
+        aa,
+        usuario_id=usuario_id,
+        documento_hash=documento_hash,
+        hash_algoritmo=hash_algoritmo,
+        ip=ip,
+        user_agent=user_agent,
+        posicao=posicao,
+    )
 
     pendentes_user = (
         await db.execute(
@@ -344,6 +565,7 @@ async def assinar(
             "hash_algoritmo": hash_algoritmo,
             "nivel": "simples",
             "metodo": "senha_bcrypt",
+            "posicao_selo": posicao.model_dump() if posicao is not None else None,
         },
     )
     aa.id_audit_log = audit_id
@@ -763,6 +985,7 @@ async def listar_minhas_pendentes(
                 SolicitacaoAssinatura,
                 Processo.numero_processo,
                 Usuario.nome,
+                Anexo.e_doc,
             )
             .join(UsuarioAssinatura, UsuarioAssinatura.id == AssinaturaAnexo.id_usuario_assinatura)
             .join(SolicitacaoAssinatura, SolicitacaoAssinatura.id == UsuarioAssinatura.id_solicitacao_assinatura)
@@ -790,6 +1013,7 @@ async def listar_minhas_pendentes(
             numero_processo=numero,
             nome_solicitante=nome,
             dt_inicio=solic.dt_inicio,
+            anexo_pdf=bool(e_doc and e_doc.lower().endswith(".pdf")),
         )
-        for aa, desc, solic, numero, nome in rows
+        for aa, desc, solic, numero, nome, e_doc in rows
     ]

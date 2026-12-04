@@ -177,6 +177,9 @@ async def ambiente(admin_engine, two_tenants):
         # erro aparece longe da causa.
         await s.execute(text("DELETE FROM protocolos.movimentacao WHERE tenant_id = :t"), {"t": tid})
         await s.execute(text("DELETE FROM protocolos.processo WHERE tenant_id = :t"), {"t": tid})
+        # SI-64: baixar anexo de processo reservado grava o acesso na
+        # auditoria, e a linha segura o usuário por FK.
+        await s.execute(text("DELETE FROM aprimora_py.audit_log WHERE tenant_id = :t"), {"t": tid})
         await s.execute(text(
             "DELETE FROM utils.usuario WHERE tenant_id = :t AND email LIKE 'anxsig-%@anexo.test'"
         ), {"t": tid})

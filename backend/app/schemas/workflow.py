@@ -63,6 +63,24 @@ class WorkflowEstado(BaseModel):
     # (bypass pra super-usuário). Null = sem amarração.
     id_unidade_responsavel: int | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _aceitar_label_legado(cls, dados: object) -> object:
+        """Aceita `label` como sinônimo de `nome` em DSL já gravado (SI-57).
+
+        As sementes de `services/transporte_workflow.py` gravaram os estados
+        com `label` desde set/2026, e o schema sempre exigiu `nome`. Como a
+        semente só é copiada para o banco na primeira vez, as definições já
+        criadas continuam com `label` mesmo depois de corrigir a semente — e
+        abrir qualquer uma delas dava 500 na validação da resposta. Ler as duas
+        formas conserta as linhas antigas sem migration; o que for salvo de
+        novo pelo editor já sai com `nome`.
+        """
+        if isinstance(dados, dict) and "nome" not in dados and "label" in dados:
+            dados = {**dados, "nome": dados["label"]}
+            dados.pop("label")
+        return dados
+
 
 class WorkflowTransicao(BaseModel):
     de: str = Field(..., description="slug do estado de origem")
@@ -74,6 +92,11 @@ class WorkflowTransicao(BaseModel):
     condicao: str | None = Field(None, max_length=500)
     # Grupos de usuários que podem executar (lista de slugs de grupo do tenant).
     grupos_permitidos: list[str] = Field(default_factory=list)
+    # SI-75 (RF-04 V4): só libera quando o processo não tem documento
+    # aguardando avaliação nem devolvido sem reenvio. Trava só esta
+    # transição; vale para todos, inclusive super-usuário.
+    # Ver `workflow_engine.motivo_trava_documental`.
+    exige_aprovacao_documental: bool = False
     # Evento gatilho — Fase 20b. "manual" = só via API; "abertura" = dispara
     # logo após criar a instance; "encaminhamento"/"recebimento" = disparados
     # automaticamente quando o processo associado é encaminhado/recebido.
@@ -210,12 +233,20 @@ class WorkflowTransicaoExec(BaseModel):
 
 
 class TransicaoDisponivel(BaseModel):
-    """Uma transição habilitada para o estado atual da instance."""
+    """Uma transição do estado atual da instance.
+
+    `bloqueada=True` (SI-75): a condição passa, mas a transição exige
+    aprovação documental e o processo tem pendência — a tela mostra o botão
+    desabilitado com `motivo_bloqueio`.
+    """
     de: str
     para: str
     label: str
     descricao: str | None = None
     grupos_permitidos: list[str] = Field(default_factory=list)
+    exige_aprovacao_documental: bool = False
+    bloqueada: bool = False
+    motivo_bloqueio: str | None = None
 
 
 class WorkflowTransicaoLogOut(BaseModel):

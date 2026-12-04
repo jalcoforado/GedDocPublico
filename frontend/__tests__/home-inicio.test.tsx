@@ -133,7 +133,7 @@ describe("Início — não é mais um atalho para o painel", () => {
   it("quem opera processos FICA no Início: nada de redirecionar", async () => {
     estado.perms = ["processo"];
     await abrir();
-    await screen.findByRole("region", { name: "Protocolo" });
+    await screen.findByRole("region", { name: "Processo Digital" });
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Início" })).toBeInTheDocument();
   });
@@ -144,9 +144,9 @@ describe("o que precisa de você hoje", () => {
     estado.perms = ["processo", "frota", "transporte_regulado", "pagamento_gerir"];
     // Pagamentos e transporte NÃO contratados: não aparecem, mesmo com permissão.
     await abrir();
-    await screen.findByRole("region", { name: "Protocolo" });
+    await screen.findByRole("region", { name: "Processo Digital" });
     expect(screen.getByRole("region", { name: "Frota" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Pagamentos" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Despesa" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Transporte Regulado" })).toBeNull();
     expect(dashboardMock).not.toHaveBeenCalled();
     expect(alvarasKpisMock).not.toHaveBeenCalled();
@@ -155,7 +155,7 @@ describe("o que precisa de você hoje", () => {
   it("módulo contratado sem a permissão de leitura não aparece", async () => {
     estado.perms = ["processo"];
     await abrir();
-    await screen.findByRole("region", { name: "Protocolo" });
+    await screen.findByRole("region", { name: "Processo Digital" });
     expect(screen.queryByRole("region", { name: "Frota" })).toBeNull();
     expect(solicitacoesMock).not.toHaveBeenCalled();
   });
@@ -163,7 +163,7 @@ describe("o que precisa de você hoje", () => {
   it("protocolo: cada número leva à lista que o conta", async () => {
     estado.perms = ["processo"];
     await abrir();
-    const p = await cartao("Protocolo");
+    const p = await cartao("Processo Digital");
     expect(await p.findByRole("link", { name: /A receber na unidade: 3/ })).toHaveAttribute(
       "href", "/m/protocolo/processos?caixa=entrada&ativos=0");
     expect(p.getByRole("link", { name: /Na mesa da unidade: 12/ })).toHaveAttribute(
@@ -180,8 +180,8 @@ describe("o que precisa de você hoje", () => {
     });
     await abrir();
     expect(await (await cartao("Frota")).findByRole("link", { name: /aguardando aprovação: 2/ })).toBeInTheDocument();
-    expect(await (await cartao("Pagamentos")).findByRole("link", { name: /Aguardando aprovação: 5/ })).toBeInTheDocument();
-    expect((await cartao("Pagamentos")).getByRole("link", { name: /Parcelas vencidas: 1/ })).toBeInTheDocument();
+    expect(await (await cartao("Despesa")).findByRole("link", { name: /Aguardando aprovação: 5/ })).toBeInTheDocument();
+    expect((await cartao("Despesa")).getByRole("link", { name: /Parcelas vencidas: 1/ })).toBeInTheDocument();
     expect(await (await cartao("Transporte Regulado")).findByRole("link", { name: /Alvarás vencidos: 1/ })).toBeInTheDocument();
   });
 
@@ -190,7 +190,7 @@ describe("o que precisa de você hoje", () => {
     painelMock.mockRejectedValue(new Error("fora do ar"));
     await abrir();
     expect(
-      await (await cartao("Protocolo")).findByText(/Não foi possível carregar os números deste módulo/),
+      await (await cartao("Processo Digital")).findByText(/Não foi possível carregar os números deste módulo/),
     ).toBeInTheDocument();
   });
 

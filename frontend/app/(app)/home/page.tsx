@@ -319,7 +319,7 @@ function CartaoProtocolo({ faixa }: { faixa: boolean }) {
   const p = q.data;
   return (
     <Cartao
-      titulo="Protocolo"
+      titulo="Processo Digital"
       icone={FileText}
       href={MENUS.protocolo.raiz}
       carregando={q.isLoading}
@@ -345,7 +345,7 @@ function CartaoPagamentos({ faixa }: { faixa: boolean }) {
   const k = q.data?.kpis;
   return (
     <Cartao
-      titulo="Pagamentos"
+      titulo="Despesa"
       icone={Banknote}
       href={MENUS.pagamentos.raiz}
       carregando={q.isLoading}

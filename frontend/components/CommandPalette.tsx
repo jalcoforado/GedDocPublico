@@ -73,6 +73,7 @@ export const KEYWORDS_POR_HREF: Record<string, string[]> = {
   "/m/protocolo/painel": ["sei", "quadros", "caixas", "prazos", "início"],
   "/m/protocolo/processos": ["processos", "todos", "lista", "caixas"],
   "/m/protocolo/workflow": ["bpm", "fluxo"],
+  "/m/protocolo/avaliacoes": ["para avaliar", "aprovar", "devolver", "documentos"],
   "/m/administracao/organograma": ["unidades", "hierarquia"],
   "/m/administracao/auditoria": ["log", "histórico"],
   "/m/administracao/jobs": ["celery", "tarefas"],
