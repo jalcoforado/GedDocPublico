@@ -3,10 +3,10 @@
 import { ShieldCheck, User, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { AtalhosPublicos, CAMPO_LOGIN, CAMPO_SENHA_LOGIN } from "@/components/login/comum";
+import { CartaoDaCidade, FundoDaCidade, TopoDoCartao } from "@/components/login/FundoDaCidade";
 import { EsqueciSenha } from "@/components/login/EsqueciSenha";
 import { EtapaCodigo } from "@/components/login/EtapaCodigo";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -49,16 +49,6 @@ export default function LoginPage() {
   const [desafio, setDesafio] = useState<{ token: string; email: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A foto entra com fade quando termina de carregar. Sem isso, em conexão
-  // lenta ela era pintada de cima para baixo, aos pedaços, por vários
-  // segundos. O `ref` cobre o caso em que o navegador já a tinha em cache e o
-  // `load` dispara antes de o React anexar o `onLoad`.
-  const fotoRef = useRef<HTMLImageElement>(null);
-  const [fotoPronta, setFotoPronta] = useState(false);
-  const fotoUrl = branding?.imagem_login_url ?? null;
-  useEffect(() => {
-    setFotoPronta(fotoRef.current?.complete === true && fotoRef.current.naturalWidth > 0);
-  }, [fotoUrl]);
 
   useEffect(() => {
     const salvo = emailLembrado();
@@ -118,104 +108,18 @@ export default function LoginPage() {
     setError(null);
   }
 
-  const nome = branding?.nome ?? "Aprimora";
-  // Tinta do painel da cidade: a cor de destaque do município, senão a
-  // primária, senão a marca. Vai por `style` porque vem do banco — não há
-  // classe do Tailwind para um valor só conhecido em runtime.
-  const tinta = branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))";
-
-
-  // Layout de referência: protótipo Figma "Sistema - Aprimora" (tela de login).
+  // Desde 2026-12-03 (fora de card, pedido do Heitor) o login é um cartão
+  // centralizado, como um modal, sobre a foto do município em tela cheia —
+  // a mesma moldura do login e do cadastro do cidadão (`FundoDaCidade`). Até
+  // então era o layout do protótipo Figma "Sistema - Aprimora": foto a ~58% à
+  // esquerda e o formulário solto no fundo à direita.
   return (
-    // Painel da cidade a ~58% da largura, como na arte de Itaitinga
-    // (apresentação de 2026-10-21): a foto é quase quadrada, e com o painel a
-    // 50% o `cover` cortava as laterais. O formulário tem `max-w-sm` e cabe
-    // folgado nos 42% restantes.
-    <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      {/* === Painel da cidade (esquerda) — só desktop ===
-          Empilhamento pela ORDEM do DOM (foto → faixa → crédito), sem z-index
-          local: cada camada posicionada cobre a anterior.
-
-          A foto vai em COR e sem véu. Até 2026-10-10 era um duotone (tons de
-          cinza multiplicados pela cor do município), que só funcionava com cor
-          escura e saturada; depois virou um véu na cor do município subindo da
-          base. Saiu em 2026-10-21, quando Itaitinga mandou uma arte pronta, com
-          as cores dela: o véu laranja tingia o pórtico. A cor do município
-          continua no fundo do painel — é o que aparece enquanto a foto carrega
-          e quando o tenant não tem foto. */}
-      <aside
-        className="relative hidden overflow-hidden lg:block"
-        style={{ backgroundColor: tinta }}
-      >
-        {fotoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            ref={fotoRef}
-            src={fotoUrl}
-            alt=""
-            // É a maior imagem da tela: pede prioridade de rede.
-            fetchPriority="high"
-            decoding="async"
-            onLoad={() => setFotoPronta(true)}
-            // Onde o painel é mais estreito que a foto (tela de 1024 px), o
-            // `cover` corta as laterais. Ancorar a 15% da largura poupa o texto
-            // da arte, à esquerda, e corta mais da borda direita.
-            className={`absolute inset-0 h-full w-full object-cover object-[15%_50%] transition-opacity duration-slow motion-reduce:transition-none ${
-              fotoPronta ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        ) : null}
-        {branding?.imagem_login_credito ? (
-          <>
-            {/* Faixa escura só no rodapé, para o crédito ler sobre qualquer cor. */}
-            <div
-              className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/50 to-transparent"
-              aria-hidden="true"
+    <FundoDaCidade>
+      <CartaoDaCidade>
+            <TopoDoCartao
+              titulo={etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Entrar"}
+              subtitulo={etapa === "senha" ? "Servidor da prefeitura: use seu e-mail e senha." : undefined}
             />
-            {/* Atribuição exigida pela licença da foto: fica legível, não
-                escondida de leitor de tela. */}
-            <p className="absolute bottom-3 left-4 right-4 text-[11px] text-white/80">
-              {branding.imagem_login_credito}
-            </p>
-          </>
-        ) : null}
-      </aside>
-
-      {/* === Formulário (direita) === */}
-      <section className="flex flex-col bg-background p-6 sm:p-12">
-        <div className="flex flex-1 items-center justify-center">
-          <div className="w-full max-w-sm motion-safe:animate-slide-up">
-            <div className="flex flex-col items-center text-center">
-              {branding?.logo_login_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={branding.logo_login_url}
-                  alt={nome}
-                  className="max-h-28 w-auto max-w-full object-contain"
-                />
-              ) : (
-                <div className="flex items-center gap-3">
-                  {branding?.logo_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={branding.logo_url}
-                      alt=""
-                      className="h-14 w-14 rounded-lg object-contain"
-                    />
-                  ) : (
-                    <div className="inline-flex h-14 w-14 items-center justify-center rounded-lg bg-brand-gradient font-display text-xl font-bold text-white shadow-brand">
-                      A
-                    </div>
-                  )}
-                  <div className="text-left font-display text-lg font-semibold tracking-tight text-foreground">
-                    {nome}
-                  </div>
-                </div>
-              )}
-              <h1 className="mt-8 text-2xl font-normal text-foreground-muted">
-                {etapa === "codigo" ? "Confirme que é você" : etapa === "esqueci" ? "Nova senha" : "Login"}
-              </h1>
-            </div>
 
             {etapa === "codigo" && desafio && (
               <EtapaCodigo
@@ -228,7 +132,7 @@ export default function LoginPage() {
             {etapa === "esqueci" && <EsqueciSenha emailInicial={email} onVoltar={voltarAoLogin} />}
 
             {etapa === "senha" && (
-            <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
               <div>
                 <label htmlFor="email" className="sr-only">
                   E-mail
@@ -272,7 +176,7 @@ export default function LoginPage() {
                     className="h-5 w-5 text-accent opacity-50 transition-opacity duration-fast peer-checked:opacity-100 peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
                     aria-hidden="true"
                   />
-                  Lembrar meu usuário
+                  Lembrar meu e-mail
                 </label>
                 {/* Só com a conta por e-mail ligada: sem ela o link não chegaria. */}
                 {branding?.conta_por_email && (
@@ -284,7 +188,7 @@ export default function LoginPage() {
                     }}
                     className="-mx-1.5 rounded px-1.5 py-0.5 text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    Não lembro a senha
+                    Esqueci minha senha
                   </button>
                 )}
               </div>
@@ -298,23 +202,22 @@ export default function LoginPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3 pt-3">
+              <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   type="submit"
                   disabled={loading}
                   aria-label="Entrar como servidor"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Users className="h-5 w-5" aria-hidden="true" />
-                  {loading ? "Entrando..." : "Servidor"}
+                  <Users className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
+                  {loading ? "Entrando..." : "Entrar"}
                 </button>
                 <Link
                   href="/cidadao/login"
-                  aria-label="Acessar como solicitante (portal do cidadão)"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
-                  <User className="h-5 w-5" aria-hidden="true" />
-                  Solicitante
+                  <User className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
+                  Sou cidadão
                 </Link>
               </div>
 
@@ -326,22 +229,19 @@ export default function LoginPage() {
             </form>
             )}
 
-            <p className="mt-8 px-2 text-sm text-foreground-muted">
-              Ainda não tem acesso?{" "}
+            <p className="mt-5 px-2 text-sm text-foreground-muted">
+              {/* Servidor não se cadastra: quem cria o acesso dele é a prefeitura. */}
+              Cidadão sem conta?{" "}
               <Link
                 href="/cidadao/cadastrar"
                 className="font-semibold text-accent-dark underline-offset-2 hover:underline"
               >
-                Crie uma conta
+                Criar conta
               </Link>
             </p>
 
-            <AtalhosPublicos className="mt-8" />
-          </div>
-        </div>
-
-        <AssinaturaAprimora className="pt-8" />
-      </section>
-    </main>
+            <AtalhosPublicos className="mt-5 [@media(max-height:760px)]:mt-4" />
+      </CartaoDaCidade>
+    </FundoDaCidade>
   );
 }

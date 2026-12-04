@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { ListaDocumentos } from "@/components/cidadao/ListaDocumentos";
+import { useNaMolduraPublica } from "@/components/login/FundoDaCidade";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { portalApi, type ServicoPublico } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 function fmtPrazo(dias: number): string {
   return dias === 1 ? "até 1 dia" : `até ${dias} dias`;
@@ -42,39 +44,67 @@ export default function ServicosPublicosPage() {
     );
   }, [todos, busca]);
 
+  // Visitante (sem sessão): a página vive no painel da moldura pública
+  // (`PainelPublico`, no layout) — título e busca na mesma linha, busca em
+  // pílula e cartões mais baixos. Com sessão, o layout do portal de sempre.
+  const naMoldura = useNaMolduraPublica();
+
+  const campoBusca = todos.length >= MIN_PARA_BUSCA && (
+    <div role="search" className={cn("relative", naMoldura ? "w-full sm:w-80 sm:shrink-0" : "max-w-md")}>
+      <Search
+        className={cn(
+          "pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted",
+          naMoldura ? "left-4" : "left-3",
+        )}
+        aria-hidden="true"
+      />
+      <Input
+        type="search"
+        value={busca}
+        onChange={(e) => setBusca(e.target.value)}
+        aria-label="Procurar serviço"
+        placeholder="Procure: certidão, alvará, iluminação…"
+        className={cn("pl-9 pr-11", naMoldura && "h-11 rounded-full border-border-strong bg-transparent pl-11")}
+      />
+      {busca && (
+        <button
+          type="button"
+          onClick={() => setBusca("")}
+          aria-label="Limpar busca"
+          className={cn(
+            "absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground",
+            naMoldura ? "rounded-full" : "rounded-md",
+          )}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-5">
-      <PageHeader
-        icon={ListChecks}
-        title="Carta de Serviços"
-        description="O que a prefeitura oferece, o que você precisa levar e quanto tempo costuma levar. Escolha um serviço para pedir."
-      />
-
-      {todos.length >= MIN_PARA_BUSCA && (
-        <div role="search" className="relative max-w-md">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            aria-label="Procurar serviço"
-            placeholder="Procure: certidão, alvará, iluminação…"
-            className="pl-9 pr-11"
-          />
-          {busca && (
-            <button
-              type="button"
-              onClick={() => setBusca("")}
-              aria-label="Limpar busca"
-              className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+      {naMoldura ? (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+              Carta de serviços
+            </h1>
+            <p className="mt-1 text-sm text-foreground-muted">
+              O que a prefeitura oferece, o que levar e quanto tempo leva.
+            </p>
+          </div>
+          {campoBusca}
         </div>
+      ) : (
+        <>
+          <PageHeader
+            icon={ListChecks}
+            title="Carta de Serviços"
+            description="O que a prefeitura oferece, o que você precisa levar e quanto tempo costuma levar. Escolha um serviço para pedir."
+          />
+          {campoBusca}
+        </>
       )}
 
       {servicosQ.isLoading && (
@@ -110,13 +140,81 @@ export default function ServicosPublicosPage() {
       )}
 
       {visiveis.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {visiveis.map((s) => (
-            <ServicoCard key={s.slug} servico={s} />
-          ))}
+        <div className={cn("grid grid-cols-1 sm:grid-cols-2", naMoldura ? "gap-3" : "gap-4")}>
+          {visiveis.map((s) =>
+            naMoldura ? <ServicoCompacto key={s.slug} servico={s} /> : <ServicoCard key={s.slug} servico={s} />,
+          )}
         </div>
       )}
     </div>
+  );
+}
+
+const CHIP = "inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs text-foreground-muted";
+
+/**
+ * O cartão do serviço na moldura pública: prazo e quem atende viram etiquetas
+ * e os documentos cabem numa linha. Mesmo conteúdo do `ServicoCard`, metade
+ * da altura.
+ */
+function ServicoCompacto({ servico: s }: { servico: ServicoPublico }) {
+  return (
+    <article className="flex flex-col gap-1.5 rounded-2xl border border-border bg-background/50 p-4 transition-colors duration-fast hover:border-border-strong">
+      {(s.categoria || s.destaque) && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-foreground-subtle">{s.categoria}</p>
+          {s.destaque && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-accent-dark">
+              <Star className="h-3.5 w-3.5" aria-hidden="true" />
+              Destaque
+            </span>
+          )}
+        </div>
+      )}
+      <h2 className="font-display text-base font-semibold text-foreground">{s.nome}</h2>
+      {s.descricao_curta && <p className="text-sm text-foreground-muted">{s.descricao_curta}</p>}
+
+      {(s.prazo_estimado_dias != null || s.unidade_responsavel) && (
+        <dl className="mt-0.5 flex flex-wrap gap-1.5">
+          {s.prazo_estimado_dias != null && (
+            <div className={CHIP}>
+              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <dt className="sr-only">Prazo estimado</dt>
+              <dd>{fmtPrazo(s.prazo_estimado_dias)}</dd>
+            </div>
+          )}
+          {s.unidade_responsavel && (
+            <div className={CHIP}>
+              <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <dt className="sr-only">Quem atende</dt>
+              <dd>{s.unidade_responsavel}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      <ListaDocumentos documentos={s.documentos_exigidos ?? []} emLinha className="mt-0.5" />
+
+      <div className="mt-auto pt-2">
+        {s.solicitar_habilitado ? (
+          <Link
+            href={`/cidadao/servicos/${s.slug}`}
+            className="inline-flex h-10 w-full items-center justify-center rounded-full bg-primary px-5 font-display text-sm font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:opacity-90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
+          >
+            Solicitar serviço
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            title="O atendimento online deste serviço está pausado pela prefeitura."
+            className="inline-flex h-10 w-full cursor-not-allowed items-center justify-center rounded-full border border-border px-5 font-display text-sm font-medium text-foreground-muted sm:w-auto"
+          >
+            Solicitação indisponível
+          </button>
+        )}
+      </div>
+    </article>
   );
 }
 
