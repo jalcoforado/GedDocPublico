@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import { ListaDocumentos } from "@/components/cidadao/ListaDocumentos";
+import { BOTAO_LOGIN } from "@/components/login/comum";
+import { useNaMolduraPublica } from "@/components/login/FundoDaCidade";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { portalApi } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 function fmtPrazo(dias: number): string {
   return dias === 1 ? "até 1 dia" : `até ${dias} dias`;
@@ -54,12 +57,20 @@ export default function ServicoDetalhePage() {
   const s = servicoQ.data;
   // A descrição curta vai no cabeçalho; a detalhada, no corpo — sem repetir.
   const corpo = s?.descricao_detalhada && s.descricao_detalhada !== s.descricao_curta ? s.descricao_detalhada : null;
+  // Visitante (sem sessão): a página vive no painel da moldura pública, que
+  // já é o cartão — aqui sai o `Card` de dentro e o cabeçalho com ícone.
+  const naMoldura = useNaMolduraPublica();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className={cn("space-y-4", !naMoldura && "mx-auto max-w-2xl")}>
       <Link
         href="/cidadao/servicos"
-        className="inline-flex min-h-9 items-center gap-1 rounded text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "inline-flex min-h-9 items-center gap-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          naMoldura
+            ? "-ml-2.5 rounded-full px-2.5 text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
+            : "rounded text-primary hover:underline",
+        )}
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Voltar à Carta de Serviços
@@ -82,15 +93,26 @@ export default function ServicoDetalhePage() {
 
       {s && (
         <>
-          <PageHeader
-            icon={ListChecks}
-            title={s.nome}
-            description={s.descricao_curta ?? undefined}
-            actions={s.categoria ? <Badge intent="neutral">{s.categoria}</Badge> : undefined}
-          />
+          {naMoldura ? (
+            <div>
+              {s.categoria && (
+                <p className="text-[11px] font-medium uppercase tracking-wider text-foreground-subtle">
+                  {s.categoria}
+                </p>
+              )}
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">{s.nome}</h1>
+              {s.descricao_curta && <p className="mt-1 text-sm text-foreground-muted">{s.descricao_curta}</p>}
+            </div>
+          ) : (
+            <PageHeader
+              icon={ListChecks}
+              title={s.nome}
+              description={s.descricao_curta ?? undefined}
+              actions={s.categoria ? <Badge intent="neutral">{s.categoria}</Badge> : undefined}
+            />
+          )}
 
-          <Card>
-            <CardContent className="space-y-5 pt-4 sm:pt-[var(--density-space)]">
+          <Caixa naMoldura={naMoldura}>
               {corpo && <p className="whitespace-pre-wrap text-sm text-foreground">{corpo}</p>}
 
               {(s.publico_alvo || s.prazo_estimado_dias != null || s.unidade_responsavel) && (
@@ -135,12 +157,37 @@ export default function ServicoDetalhePage() {
                   ou abra uma nova solicitação em outro momento.
                 </Alert>
               )}
-            </CardContent>
-          </Card>
+          </Caixa>
 
-          {/* Botão fixo no celular: o cidadão sempre vê o "Solicitar" mesmo
+          {naMoldura ? (
+            // Na moldura não há barra de baixo do portal: o botão fica no fluxo.
+            <div className="pt-1">
+              {s.solicitar_habilitado ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/cidadao/servicos/${slug}/solicitar`)}
+                  className={cn(
+                    BOTAO_LOGIN,
+                    "bg-primary text-primary-foreground shadow-sm hover:opacity-90 hover:shadow-md sm:w-auto sm:px-8",
+                  )}
+                >
+                  Solicitar serviço
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="O atendimento online deste serviço está pausado pela prefeitura."
+                  className={cn(BOTAO_LOGIN, "border border-border text-foreground-muted sm:w-auto sm:px-8")}
+                >
+                  Solicitação indisponível
+                </button>
+              )}
+            </div>
+          ) : (
+          /* Botão fixo no celular: o cidadão sempre vê o "Solicitar" mesmo
               rolando textos longos; sobe pela barra de baixo do portal
-              (`--barra-inferior`). Em ≥sm volta a ser um botão no fluxo. */}
+              (`--barra-inferior`). Em ≥sm volta a ser um botão no fluxo. */
           <div
             className="
               sticky bottom-[var(--barra-inferior,0px)] z-10 -mx-4 border-t border-border bg-card/95
@@ -168,9 +215,20 @@ export default function ServicoDetalhePage() {
               </Button>
             )}
           </div>
+          )}
         </>
       )}
     </div>
+  );
+}
+
+/** O corpo do serviço: num `Card` no portal; solto no painel da moldura (que já é o cartão). */
+function Caixa({ naMoldura, children }: { naMoldura: boolean; children: React.ReactNode }) {
+  if (naMoldura) return <div className="space-y-5 border-t border-border pt-5">{children}</div>;
+  return (
+    <Card>
+      <CardContent className="space-y-5 pt-4 sm:pt-[var(--density-space)]">{children}</CardContent>
+    </Card>
   );
 }
 

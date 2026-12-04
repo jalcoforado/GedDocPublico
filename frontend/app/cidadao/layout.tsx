@@ -181,10 +181,10 @@ const PILULA_TOPO =
  * município no canto e Entrar/Criar conta à direita. Quem tem sessão chega
  * pelo menu "Serviços" e continua no layout do portal, com o menu.
  */
-function PainelPublico({ children }: { children: React.ReactNode }) {
+function PainelPublico({ children, estreito = false }: { children: React.ReactNode; estreito?: boolean }) {
   const pronto = useBrandingPronto();
   return (
-    <CartaoDaCidade className="max-w-[65rem] px-4 py-5 sm:px-9 sm:py-7">
+    <CartaoDaCidade className={cn("px-4 py-5 sm:px-9 sm:py-7", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
       <div className="flex items-center justify-between gap-3">
         <div className={cn("min-h-9 transition-opacity duration-slow sm:min-h-11", pronto ? "opacity-100" : "opacity-0")}>
           {pronto ? <MarcaDoMunicipio className="h-9 max-w-[45vw] sm:h-11" /> : null}
@@ -206,16 +206,23 @@ function PainelPublico({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A Carta e a página de cada serviço são públicas; o formulário de pedido
+// (`/solicitar`) exige sessão e fica fora.
+const ehCartaPublica = (p: string) =>
+  p === "/cidadao/servicos" || (p.startsWith("/cidadao/servicos/") && !p.endsWith("/solicitar"));
+
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { cidadao, loading } = useCidadao();
   if (TELAS_DE_ENTRADA.includes(pathname)) return <>{children}</>;
-  if (pathname === "/cidadao/servicos" && !cidadao) {
+  if (ehCartaPublica(pathname) && !cidadao) {
     // Enquanto a sessão não responde, só o fundo: decidir cedo pela moldura
     // ou pelo portal faria um dos dois piscar.
     return (
       <NaMolduraPublica.Provider value={true}>
-        <FundoDaCidade rolavel>{loading ? null : <PainelPublico>{children}</PainelPublico>}</FundoDaCidade>
+        <FundoDaCidade rolavel>
+          {loading ? null : <PainelPublico estreito={pathname !== "/cidadao/servicos"}>{children}</PainelPublico>}
+        </FundoDaCidade>
       </NaMolduraPublica.Provider>
     );
   }

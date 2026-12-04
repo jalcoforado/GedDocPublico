@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ServicoDetalhePage from "@/app/cidadao/servicos/[slug]/page";
+import { NaMolduraPublica } from "@/components/login/FundoDaCidade";
 import { portalApi } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({ portalApi: { servico: vi.fn(), servicos: vi.fn(), abrirPorServico: vi.fn() } }));
@@ -115,5 +116,26 @@ describe("Detalhe público do serviço (PR 4b)", () => {
     expect(text).not.toMatch(/garantia|garantido/i);
     expect(text).not.toMatch(/prazo legal/i);
     expect(text).not.toMatch(/deferid[oa]|indeferid[oa]/i);
+  });
+});
+
+// Visitante (sem sessão): o layout põe a página no painel da moldura pública.
+describe("detalhe do serviço — na moldura pública (visitante)", () => {
+  it("título próprio, mesmo conteúdo e o botão leva ao pedido", async () => {
+    servicoMock.mockResolvedValue(base());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NaMolduraPublica.Provider value={true}>
+          <ServicoDetalhePage />
+        </NaMolduraPublica.Provider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Certidão de IPTU" })).toBeInTheDocument();
+    expect(screen.getByText("Tributos")).toBeInTheDocument();
+    expect(screen.getByText("Como solicitar")).toBeInTheDocument();
+    expect(screen.getByText(/Prazo estimado: até 5 dias/i)).toBeInTheDocument();
+    screen.getByRole("button", { name: /^Solicitar serviço$/i }).click();
+    expect(pushMock).toHaveBeenCalledWith("/cidadao/servicos/certidao-iptu/solicitar");
   });
 });
