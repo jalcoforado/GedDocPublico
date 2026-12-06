@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 
+import { aplicarSkin, SKIN_PADRAO, SKINS, type Skin, skinValido, STORAGE_SKIN } from "@/lib/skins";
+
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 
@@ -16,6 +18,19 @@ interface ThemeCtx {
   theme: Theme; // resolvido (light/dark) — segue sistema quando pref="system"
   preference: ThemePreference;
   setPreference: (p: ThemePreference) => void;
+  /** SI-91 — o tema (skin), independente de claro/escuro. */
+  skin: Skin;
+  setSkin: (s: Skin) => void;
+}
+
+function readSkin(): Skin {
+  if (typeof window === "undefined") return SKIN_PADRAO;
+  try {
+    const raw = localStorage.getItem(STORAGE_SKIN);
+    return skinValido(raw) ? raw : SKIN_PADRAO;
+  } catch {
+    return SKIN_PADRAO;
+  }
 }
 
 const ThemeContext = createContext<ThemeCtx | null>(null);
@@ -42,13 +57,28 @@ function resolveTheme(pref: ThemePreference): Theme {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPrefState] = useState<ThemePreference>("system");
   const [theme, setThemeState] = useState<Theme>("light");
+  // Nasce do que o script de <head> já gravou: começar no Padrão faria o
+  // efeito abaixo apagar o `data-skin` e a tela piscar até a hidratação.
+  // Nada no HTML do servidor depende disto, então não há divergência.
+  const [skin, setSkinState] = useState<Skin>(() => {
+    if (typeof document === "undefined") return SKIN_PADRAO;
+    const atual = document.documentElement.dataset.skin;
+    return skinValido(atual) ? atual : SKIN_PADRAO;
+  });
 
   // Hidrata do localStorage no mount
   useEffect(() => {
     const p = readPreference();
     setPrefState(p);
     setThemeState(resolveTheme(p));
+    setSkinState(readSkin());
   }, []);
+
+  // O script de <head> já pôs o tema antes da 1ª pintura; daqui em diante é
+  // o provider que mantém o <html> em dia.
+  useEffect(() => {
+    aplicarSkin(document.documentElement, skin);
+  }, [skin]);
 
   // Aplica class no <html>
   useEffect(() => {
@@ -79,9 +109,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setSkin = useCallback((s: Skin) => {
+    setSkinState(s);
+    try {
+      if (s === SKIN_PADRAO) localStorage.removeItem(STORAGE_SKIN);
+      else localStorage.setItem(STORAGE_SKIN, s);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ theme, preference, setPreference }),
-    [theme, preference, setPreference],
+    () => ({ theme, preference, setPreference, skin, setSkin }),
+    [theme, preference, setPreference, skin, setSkin],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -106,6 +146,12 @@ export const THEME_INIT_SCRIPT = `
     if (dark) document.documentElement.classList.add("dark");
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    // SI-91 — o tema (skin) antes da 1ª pintura, só se for um dos conhecidos:
+    // o localStorage não é confiável o bastante para virar atributo sem filtro.
+    var s = localStorage.getItem("${STORAGE_SKIN}");
+    if (s && s !== "${SKIN_PADRAO}" && ${JSON.stringify(SKINS.map((k) => k.id))}.indexOf(s) >= 0) {
+      document.documentElement.dataset.skin = s;
+    }
     // O "modo compacto" saiu (2026-11-06): limpa a escolha que ficou guardada.
     localStorage.removeItem("aprimora.density");
     // Sidebar colapsada (UX-03 fatia 3.2): a marca no <html> deixa a Sidebar

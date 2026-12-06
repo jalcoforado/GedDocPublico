@@ -8,6 +8,7 @@ import {
   KeyboardIcon,
   LogOut,
   Monitor,
+  Palette,
   Moon,
   Plus,
   Search,
@@ -20,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { abaDoHref, usePerfilModal } from "@/components/perfil/PerfilModal";
 import { api, buscaApi } from "@/lib/api";
+import { SKINS } from "@/lib/skins";
 import { useAuth } from "@/lib/auth";
 import { CAIXAS, hrefDaCaixa } from "@/lib/caixas-processos";
 import { canSeeItem, itensNavegaveis, type NavItem } from "@/lib/menus";
@@ -112,7 +114,7 @@ interface Props {
 export function CommandPalette({ open, onOpenChange }: Props) {
   const router = useRouter();
   const { logout, can } = useAuth();
-  const { setPreference } = useTheme();
+  const { setPreference, setSkin } = useTheme();
   const perfil = usePerfilModal();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -194,14 +196,16 @@ export function CommandPalette({ open, onOpenChange }: Props) {
       ...extras,
 
       // Preferências (tema)
-      { id: "pref-theme-system", type: "action", title: "Tema: seguir sistema", icon: Monitor, onSelect: () => setPreference("system"), group: "preferencias", keywords: ["theme", "auto", "modo"] },
-      { id: "pref-theme-light", type: "action", title: "Tema: claro", icon: Sun, onSelect: () => setPreference("light"), group: "preferencias", keywords: ["theme", "light", "claro"] },
-      { id: "pref-theme-dark", type: "action", title: "Tema: escuro", icon: Moon, onSelect: () => setPreference("dark"), group: "preferencias", keywords: ["theme", "dark", "escuro", "noturno"] },
+      { id: "pref-theme-system", type: "action", title: "Modo: seguir sistema", icon: Monitor, onSelect: () => setPreference("system"), group: "preferencias", keywords: ["theme", "auto", "modo"] },
+      { id: "pref-theme-light", type: "action", title: "Modo: claro", icon: Sun, onSelect: () => setPreference("light"), group: "preferencias", keywords: ["theme", "light", "claro"] },
+      { id: "pref-theme-dark", type: "action", title: "Modo: escuro", icon: Moon, onSelect: () => setPreference("dark"), group: "preferencias", keywords: ["theme", "dark", "escuro", "noturno"] },
+      // SI-91 — um por tema (skin); o modo claro/escuro é a escolha de cima.
+      ...SKINS.map(({ id, nome }) => ({ id: `pref-skin-${id}`, type: "action" as const, title: `Tema: ${nome}`, icon: Palette, onSelect: () => setSkin(id), group: "preferencias" as const, keywords: ["tema", "skin", "cores", "aparência"] })),
 
       // Conta
       { id: "act-logout", type: "action", title: "Sair", icon: LogOut, onSelect: logout, group: "conta", keywords: ["logout", "sign out"] },
     ];
-  }, [can, modulosContratados, logout, setPreference]);
+  }, [can, modulosContratados, logout, setPreference, setSkin]);
 
   /* ---- Resultados de busca como ações ---- */
   const searchResults: CommandAction[] = useMemo(() => {
