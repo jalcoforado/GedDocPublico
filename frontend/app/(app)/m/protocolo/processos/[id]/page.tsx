@@ -31,7 +31,6 @@ function isTabId(v: string | null): v is TabId {
 import { AcoesProcesso } from "@/components/AcoesProcesso";
 import { AnexosProcesso } from "@/components/AnexosProcesso";
 import { separarVersoes } from "@/lib/versoes-anexo";
-import { MinutasProcesso } from "@/components/MinutasProcesso";
 import { CancelarComplementacaoDialog } from "@/components/CancelarComplementacaoDialog";
 import { ChecklistDocumentosCard } from "@/components/ChecklistDocumentosCard";
 import { ClassificarSigiloDialog } from "@/components/ClassificarSigiloDialog";
@@ -808,22 +807,12 @@ export default function ProcessoDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Anexos</CardTitle>
+              <CardTitle>Documentos</CardTitle>
             </CardHeader>
             <CardContent>
               <AnexosProcesso processo={p} />
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Documentos redigidos</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <MinutasProcesso processo={p} />
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader>
               <CardTitle>Assinaturas</CardTitle>

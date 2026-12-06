@@ -24,7 +24,7 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,6 +140,18 @@ def _sem_reenvio():
     return ~select(reenvio.c.id).where(
         reenvio.c.id_avaliacao_anterior == AvaliacaoDocumento.id
     ).exists()
+
+
+def devolvido_sem_reenvio():
+    """Documento devolvido que ainda não voltou corrigido — o "precisa
+    corrigir" da caixa e o indicador do Panorama (SI-81)."""
+    return and_(AvaliacaoDocumento.resultado == "devolvido", _sem_reenvio())
+
+
+def pedido_com_prazo_vencido():
+    """Pedido pendente com prazo antes de hoje — o filtro "prazo vencido" das
+    caixas e o indicador do Panorama (SI-81): uma regra só para os dois."""
+    return and_(AvaliacaoPedido.situacao == "pendente", AvaliacaoPedido.prazo < date.today())
 
 
 async def _devolvido_sem_reenvio_da_cadeia(
@@ -537,16 +549,12 @@ async def listar_meus(
             .where(
                 AvaliacaoDocumento.id_pedido == AvaliacaoPedido.id,
                 AvaliacaoDocumento.tenant_id == tenant_id,
-                AvaliacaoDocumento.resultado == "devolvido",
-                _sem_reenvio(),
+                devolvido_sem_reenvio(),
             )
             .exists()
         )
     if f.prazo_vencido:
-        filtro += [
-            AvaliacaoPedido.situacao == "pendente",
-            AvaliacaoPedido.prazo < date.today(),
-        ]
+        filtro.append(pedido_com_prazo_vencido())
     if f.criado_de:
         filtro.append(AvaliacaoPedido.criado_em >= datetime.combine(f.criado_de, time.min))
     if f.criado_ate:

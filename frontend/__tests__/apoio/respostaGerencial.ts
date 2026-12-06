@@ -40,5 +40,14 @@ export function respostaGerencial(): GerencialResposta {
       pendentes: 5, parciais: 3, completos: 12, sem_documentos_exigidos: 122,
       complementacao_pedida: 7, aguardando_cidadao: 4, complementacao_respondida: 2, dias_medio_resposta: 3.5,
     },
+    avaliacao: {
+      pendentes: 11, prazo_vencido: 3, devolvidos_sem_correcao: 2,
+      concluidos: 17, documentos_decididos: 40, documentos_devolvidos: 6,
+      taxa_devolucao: 15, minutos_medio_decisao: 150,
+      por_avaliador: [
+        { id_usuario: 7, nome: "Ana Avaliadora", pendentes: 8, concluidos: 10 },
+        { id_usuario: 8, nome: "Bruno Revisor", pendentes: 3, concluidos: 7 },
+      ],
+    },
   };
 }

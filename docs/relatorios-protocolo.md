@@ -1,7 +1,7 @@
 # Relatórios do Protocolo
 
 > **Status:** vivo · **Autoridade sobre:** o que cada número de `/m/protocolo/relatorios` mede, quem vê, e as limitações conhecidas.
-> **Última verificação:** 2026-11-29 (SI-63: indicadores depois de desarquivar, cancelar recebimento e despachar).
+> **Última verificação:** 2026-12-02 (SI-81: avaliação de documentos e corresponsáveis; estadia do processo arquivado fechada no arquivamento).
 > Índice: [docs/INDEX.md](INDEX.md) · precedência: código > `CLAUDE.md` > este doc.
 
 Fonte de verdade executável: `backend/app/services/relatorios_comum.py` (as
@@ -71,6 +71,8 @@ campos são um componente só (`CamposDoRecorte`).
 | Documentos exigidos | abertos cujo serviço exige documentos: pendentes, parciais, completos | abertura; situação dos documentos **hoje** |
 | Complementação | processos com pedido feito / aguardando o cidadão / respondido; tempo médio de resposta | pedido / **hoje** / resposta |
 | Assinaturas | pedidas, pendentes, concluídas, canceladas, tempo médio | pedido |
+| Avaliação de documentos (SI-81) | pedidos pendentes, com prazo vencido, documentos devolvidos sem correção | **hoje** |
+| | pedidos concluídos; documentos decididos, devolvidos, taxa de devolução, tempo médio até a decisão; por avaliador | conclusão do pedido / decisão do documento |
 
 Por que não um seletor único de data: com o período pela abertura, a Saída
 contaria "abertos em outubro que um dia foram arquivados" — número plausível
@@ -90,6 +92,8 @@ No Panorama, cada bloco leva à sua lista com o recorte que produziu o número:
 | Onde os processos demoram? | tramitação, pela data de chegada |
 | Os documentos estão em dia? (cada fatia) | lista de documentação, na visão da fatia |
 | Assinaturas pendentes; Como andam as assinaturas? | assinaturas, pela data do pedido |
+| Como andam as avaliações? | caixa de avaliações (`/m/protocolo/avaliacoes`) — não há lista de relatório de avaliação |
+| Quem tem avaliação na fila? | os 5 avaliadores com mais pendentes; a tabela completa sai no PDF do panorama |
 
 Na lista de processos, o seletor **"Mostrar"** escolhe o recorte de cada número
 do grupo (abertos, arquivados, em andamento, em trânsito, parados, no prazo, com
@@ -150,8 +154,11 @@ entram: processo antigo pode ser de um serviço que saiu do catálogo.
   recebimento. Envio pendente ou recusado não é entrada.
 - **Atraso:** a estadia na unidade terminou (ou segue) depois do **fim do dia**
   do prazo do envio que trouxe o processo — a definição das caixas de trabalho.
-  Desarquivar abre uma estadia nova na mesma unidade, **sem** o prazo daquele
-  envio; a estadia anterior termina no arquivamento (SI-63).
+  **A estadia termina no arquivamento**: o processo que segue arquivado não
+  acumula tempo nem atrasa depois de arquivado (SI-81), e isso vale na
+  Tramitação, nos Gargalos, no montado e nos PDFs (todos usam
+  `resumir_tramitacao`). Desarquivar abre uma estadia nova na mesma unidade,
+  **sem** o prazo daquele envio (SI-63).
 - **Prazo do serviço:** abertura — ou o último desarquivamento, que reinicia a
   contagem (SI-60) — + N dias **corridos** (o N é congelado na abertura). Arquivado até o prazo = no prazo. Em aberto: *vencido* se já
   passou; *vencendo* se faltam 20% do prazo ou menos (mínimo 1 dia). Processo
@@ -185,6 +192,19 @@ entram: processo antigo pode ser de um serviço que saiu do catálogo.
   respondido no período. A lista mostra o pedido mais recente de cada processo.
   A **mensagem do pedido não aparece** em tela nem em CSV: é texto livre e pode
   trazer dado pessoal.
+- **Avaliação de documento** (SI-81, regras do RF-04 em
+  [avaliacao-de-documentos.md](avaliacao-de-documentos.md)): as regras de
+  *prazo vencido* (pendente com prazo antes de hoje) e de *devolvido sem
+  correção* (devolvido ainda não reenviado) são **as mesmas funções** das
+  caixas de avaliação (`avaliacoes.pedido_com_prazo_vencido` e
+  `devolvido_sem_reenvio`), então o Panorama bate com a "Para avaliar" e os
+  filtros dela. Os pedidos contam pelo processo do recorte (unidade, tipo,
+  assunto, serviço e **sigilo** de quem consulta, inclusive o restrito por
+  vínculo). **Taxa de devolução** = documentos devolvidos ÷ decididos no
+  período. **Tempo médio até a decisão** é **por documento**: da entrada do
+  documento no pedido (no reenvio, da entrada da versão corrigida) até a
+  decisão — o pedido reaberto pelo reenvio não estica a conta do avaliador
+  (decisão de 2026-12-02).
 
 ## Relatório montado pela própria pessoa (SI-35)
 
@@ -199,9 +219,15 @@ consulta), `relatorios_salvos.py` (os salvos), `schemas/relatorio_montado.py`
   sentidos, assunto, tipo, serviço, período pela abertura ou pelo
   arquivamento, situação, prazo, parados, sigilo e origem. O montador só
   acrescenta filtros que estreitam esse conjunto: situação dos documentos,
-  complementação aguardando o cidadão, etapa atrasada na tramitação e
-  assinatura pendente — cada um com a regra da tela de origem (os testes
-  comparam com a Documentação, a Tramitação e as Assinaturas).
+  complementação aguardando o cidadão, etapa atrasada na tramitação,
+  assinatura pendente e, desde o SI-81, **com corresponsável** (ativo) — cada
+  um com a regra da tela de origem (os testes comparam com a Documentação, a
+  Tramitação e as Assinaturas).
+- **Avaliação e corresponsáveis (SI-81):** a coluna **"Documentos aguardando
+  avaliação"** é o número de documentos do processo esperando decisão (a conta
+  de `avaliacoes.pendencias_do_processo`); **"Corresponsáveis"** traz os nomes
+  dos ativos, em ordem alfabética — quem foi removido não aparece. O teto de
+  colunas é o tamanho do catálogo (dá para escolher todas).
 - **Tramitação e assinaturas são colunas resumidas do processo** (envios,
   unidades por onde passou, etapas atrasadas, último envio, unidade onde ficou
   mais tempo; assinaturas pedidas, concluídas, pendentes, última conclusão),
@@ -277,11 +303,6 @@ consulta), `relatorios_salvos.py` (os salvos), `schemas/relatorio_montado.py`
 - **Dashboard executivo** (`/dashboard`) saiu do menu em 2026-08-07 e só abre
   pela URL, para quem tem a transação `dashboard`. O Ctrl+K "dashboard" leva ao
   Início, não a ele. O quadro "Ativos agora" dele ainda conta `processo.ativo`.
-- **Processo arquivado na tramitação** (achado no SI-63, não corrigido): a
-  última estadia do processo que continua arquivado fica **em aberto** — o
-  tempo nela segue crescendo e, se o envio tinha prazo, ela pode virar
-  "atrasada" depois do arquivamento. Só o desarquivado tem a estadia fechada
-  no arquivamento. Card separado.
 - **PDF da tramitação em segundo plano:** o botão "Gerar em background" saiu da
   tela em 2026-11-12. Gerava o mesmo PDF de 200 processos que o botão PDF,
   deixava o arquivo em Administração → Jobs (outro módulo) e o download
