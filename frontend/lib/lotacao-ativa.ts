@@ -22,8 +22,8 @@ export interface LotacaoAtiva {
 
 /**
  * E1 (benchmark SUiTE) — o "alterar setor": a regra da lotação ativa num
- * lugar só. O cabeçalho (`UnidadeAtiva`) e o menu da conta (`AvatarDropdown`)
- * consomem daqui; duas cópias divergiriam, e o sintoma seria um mostrar uma
+ * lugar só. O cabeçalho (`UnidadeAtiva`) consome daqui (o menu da conta, que
+ * também consumia, saiu no SI-92); duas cópias divergiriam, e o sintoma seria um mostrar uma
  * unidade e o outro, outra.
  *
  * Trocar invalida TODAS as queries, e não só painel/caixas/processos: o

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { fmtDataHora } from "@/components/pagamentos/format";
 import { api, type ChecklistItemDebito } from "@/lib/api";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export const chaveChecklist = (id: number) => ["pag-checklist", id] as const;
 
@@ -71,9 +72,8 @@ export function ChecklistDebito({ id, editavel }: { id: number; editavel: boolea
           <ul className="divide-y divide-border rounded-lg border border-border">
             {itens.map((item) => (
               <li key={item.id_checklist_item} className="flex items-start gap-3 px-3 py-2.5">
-                <input
+                <Checkbox
                   id={`checklist-${item.id_checklist_item}`}
-                  type="checkbox"
                   checked={item.marcado}
                   disabled={!editavel || marcarM.isPending}
                   onChange={(e) =>
@@ -82,7 +82,7 @@ export function ChecklistDebito({ id, editavel }: { id: number; editavel: boolea
                       marcado: e.target.checked,
                     })
                   }
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed"
+                  className="mt-0.5 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
                   <label

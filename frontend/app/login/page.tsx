@@ -56,6 +56,9 @@ export default function LoginPage() {
       setEmail(salvo);
       setLembrar(true);
     }
+    // Volta do login com o Google sem sessão (`?google=<motivo>`, SI-32).
+    const doGoogle = mensagemDoGoogle(window.location.search);
+    if (doGoogle) setError(doGoogle);
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {

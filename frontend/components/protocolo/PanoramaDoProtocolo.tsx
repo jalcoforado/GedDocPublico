@@ -47,6 +47,8 @@ const PERIODOS = [
   { value: 30, label: "30 dias" },
   { value: 90, label: "90 dias" },
 ];
+/** A caixa de avaliações (SI-74): "Para avaliar" e "Avaliações solicitadas". */
+const ROTA_AVALIACOES = "/m/protocolo/avaliacoes";
 /** O "parado" do painel: o mesmo padrão da lista de processos. */
 export const DIAS_PARADO_PANORAMA = 15;
 
@@ -312,6 +314,61 @@ export function PanoramaDoProtocolo({
                   ? `Tempo médio até concluir: ${fmtMinutos(g.assinaturas.minutos_medio_conclusao)}.`
                   : "Nenhuma concluída no período."
               }
+            />
+          ) : null}
+        </QuadroGrafico>
+      </div>
+
+      {/* SI-81 — avaliação de documentos (RF-04). A fila é a de hoje e bate
+          com a caixa "Para avaliar"; decisões, taxa e tempo contam no
+          período. A tabela completa por avaliador sai no PDF gerencial. */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <QuadroGrafico
+          pergunta="Como andam as avaliações?"
+          resposta="Pedidos de avaliação de documento: a fila de hoje e as decisões tomadas no período."
+          acao={{ href: ROTA_AVALIACOES, label: "Ver avaliações" }}
+        >
+          {q.isLoading ? <Esqueleto altura="h-48" /> : q.isError ? <Falhou /> : g ? (
+            <div className="space-y-5">
+              <Faixa
+                titulo="Pedidos pendentes hoje"
+                segmentos={[
+                  { rotulo: "No prazo ou sem prazo", valor: g.avaliacao.pendentes - g.avaliacao.prazo_vencido, cor: COR.info },
+                  { rotulo: "Prazo vencido", valor: g.avaliacao.prazo_vencido, cor: COR.perigo },
+                ]}
+                vazio="Nenhum pedido de avaliação pendente."
+                nota={`${g.avaliacao.devolvidos_sem_correcao} documento(s) devolvido(s) aguardando correção.`}
+              />
+              <Faixa
+                titulo="Documentos decididos no período"
+                segmentos={[
+                  { rotulo: "Aprovados", valor: g.avaliacao.documentos_decididos - g.avaliacao.documentos_devolvidos, cor: COR.sucesso },
+                  { rotulo: "Devolvidos", valor: g.avaliacao.documentos_devolvidos, cor: COR.alerta },
+                ]}
+                vazio="Nenhum documento decidido no período."
+                nota={
+                  g.avaliacao.documentos_decididos
+                    ? `Taxa de devolução: ${String(g.avaliacao.taxa_devolucao ?? 0).replace(".", ",")}%. Tempo médio até a decisão: ${fmtMinutos(g.avaliacao.minutos_medio_decisao)}. ${g.avaliacao.concluidos} pedido(s) concluído(s).`
+                    : `${g.avaliacao.concluidos} pedido(s) concluído(s) no período.`
+                }
+              />
+            </div>
+          ) : null}
+        </QuadroGrafico>
+
+        <QuadroGrafico
+          pergunta="Quem tem avaliação na fila?"
+          resposta="Avaliadores com mais pedidos pendentes hoje (os cinco primeiros)."
+        >
+          {q.isLoading ? <Esqueleto altura="h-48" /> : q.isError ? <Falhou /> : g ? (
+            <ListaDeBarras
+              cor={COR.alerta}
+              vazio="Ninguém com avaliação pendente."
+              formato={(n) => `${n} pendente${n === 1 ? "" : "s"}`}
+              itens={g.avaliacao.por_avaliador
+                .filter((a) => a.pendentes > 0)
+                .slice(0, 5)
+                .map((a) => ({ rotulo: a.nome ?? "—", valor: a.pendentes }))}
             />
           ) : null}
         </QuadroGrafico>

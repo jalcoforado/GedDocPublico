@@ -40,6 +40,9 @@ export interface BrandingResponse {
   /** Conta por e-mail ligada (convite, confirmação, "Não lembro a senha",
    * 2FA)? Desligada por padrão desde 2026-11-09: a tela esconde essas partes. */
   conta_por_email?: boolean;
+  /** "Entrar com o Google" (SI-32): o servidor tem client ID/secret do Google.
+   * Sem eles o botão não aparece (backend: `auth_google_login.py`). */
+  login_google?: boolean;
   cor_primaria: string | null;
   /** Tema do município: com `cor_primaria`, `lib/tema-cores.ts` deriva a paleta. */
   cor_destaque: string | null;
@@ -63,6 +66,8 @@ export interface MeResponse {
   id_unidade_trabalho: number | null;
   /** SEC-1 Commit 4 — espelho da flag, consultável a qualquer momento. */
   must_change_password: boolean;
+  /** SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais). */
+  foto_url?: string | null;
   is_super_usuario: boolean;
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
@@ -122,6 +127,8 @@ export interface Usuario {
   nivel_acesso_sigilo: NivelSigilo;
   /** `null` = convite enviado e ainda não aceito (0136). */
   email_verificado_em?: string | null;
+  /** SI-93 — foto de perfil; nulo = sem foto. */
+  foto_url?: string | null;
 }
 export interface UsuarioDetail extends Usuario {
   grupos: number[];
@@ -1128,6 +1135,21 @@ export interface GerencialResposta {
     complementacao_respondida: number;
     dias_medio_resposta: number | null;
   };
+  /** SI-81 — avaliação de documentos (RF-04). A fila é a de hoje (bate com a
+   * caixa "Para avaliar"); concluídos, decisões, taxa e tempo, no período. */
+  avaliacao: {
+    pendentes: number;
+    prazo_vencido: number;
+    devolvidos_sem_correcao: number;
+    concluidos: number;
+    documentos_decididos: number;
+    documentos_devolvidos: number;
+    /** % devolvidos ÷ decididos; null sem decisão no período. */
+    taxa_devolucao: number | null;
+    /** Por documento decidido: da entrada no pedido (ou do reenvio) à decisão. */
+    minutos_medio_decisao: number | null;
+    por_avaliador: { id_usuario: number; nome: string | null; pendentes: number; concluidos: number }[];
+  };
 }
 
 /** Uma visão = a lista de um número do grupo Documentação. */
@@ -1184,7 +1206,8 @@ export type ColunaMontado =
   | "ultima_movimentacao" | "dias_parado" | "prazo_situacao" | "prazo_previsto"
   | "doc_situacao" | "doc_obrigatorios" | "complementacao"
   | "tram_envios" | "tram_unidades" | "tram_atrasos" | "tram_ultimo_envio" | "tram_unidade_mais_tempo"
-  | "ass_pedidas" | "ass_concluidas" | "ass_pendentes" | "ass_ultima_conclusao";
+  | "ass_pedidas" | "ass_concluidas" | "ass_pendentes" | "ass_ultima_conclusao"
+  | "aval_pendentes" | "corresponsaveis";
 export type OrdemMontado =
   | "numero" | "aberto_em" | "arquivado_em" | "ultima_movimentacao"
   | "assunto" | "servico" | "unidade_dona" | "local_atual";
@@ -1215,6 +1238,7 @@ export interface FiltrosMontado {
   complementacao_aberta?: boolean;
   com_atraso?: boolean;
   assinatura_pendente?: boolean;
+  tem_corresponsavel?: boolean;
 }
 
 export interface DefinicaoMontado {
@@ -1572,8 +1596,17 @@ export function anexoInlineUrl(anexoId: number): string {
   return `${BROWSER_API_URL}/anexos/${anexoId}/download?inline=1`;
 }
 
-export function anexoCarimbadoUrl(anexoId: number, inline = true): string {
-  return `${BROWSER_API_URL}/anexos/${anexoId}/carimbado.pdf${inline ? "" : "?inline=false"}`;
+/** PDF carimbado do anexo. `processoId` diz qual número de processo vai no
+ *  carimbo — o mesmo anexo pode estar em mais de um processo (SI-70). */
+export function anexoCarimbadoUrl(
+  anexoId: number,
+  { processoId, inline = true }: { processoId?: number; inline?: boolean } = {},
+): string {
+  const params = new URLSearchParams();
+  if (processoId !== undefined) params.set("processo_id", String(processoId));
+  if (!inline) params.set("inline", "false");
+  const qs = params.toString();
+  return `${BROWSER_API_URL}/anexos/${anexoId}/carimbado.pdf${qs ? `?${qs}` : ""}`;
 }
 
 export function processoCapaUrl(processoId: number, inline = true): string {
@@ -4131,6 +4164,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ id_unidade_trabalho }),
     }),
+  /** SI-93 — foto de perfil da própria pessoa (já recortada no navegador). */
+  enviarFoto: (foto: Blob) => {
+    const fd = new FormData();
+    fd.append("file", foto, "foto.webp");
+    return request<{ foto_url: string | null }>("/auth/me/foto", { method: "PUT", body: fd });
+  },
+  removerFoto: () => request<void>("/auth/me/foto", { method: "DELETE" }),
   alterarSenha: (senha_atual: string, nova_senha: string) =>
     request<void>("/auth/alterar-senha", {
       method: "POST",
@@ -4315,6 +4355,8 @@ export const api = {
       request<ResetSenhaResponse>(`/usuarios/${id}/resetar-senha`, {
         method: "POST",
       }),
+    /** SI-93 — o administrador tira a foto de outra pessoa (foto imprópria). */
+    removerFoto: (id: number) => request<void>(`/usuarios/${id}/foto`, { method: "DELETE" }),
     /** Convite pendente: manda o link de novo (o anterior deixa de valer). */
     reenviarConvite: (id: number) =>
       request<void>(`/usuarios/${id}/reenviar-convite`, { method: "POST" }),
@@ -6803,6 +6845,16 @@ export const apensamentoApi = {
  */
 export function govbrLoginUrl(next: string): string {
   return `${BROWSER_API_URL}/auth/govbr/login?next=${encodeURIComponent(next)}`;
+}
+
+/**
+ * Início do login do SERVIDOR com a conta Google (SI-32): navegação de topo,
+ * pelo mesmo motivo do gov.br — o navegador segue o redirect até o Google
+ * levando o cookie de estado. `next` volta à tela pedida; o backend aplica a
+ * mesma allowlist de `lib/destino-login.ts`.
+ */
+export function googleLoginUrl(next: string): string {
+  return `${BROWSER_API_URL}/auth/google-login/inicio?next=${encodeURIComponent(next)}`;
 }
 
 export function termoApensamentoPdfUrl(apensamentoId: number): string {

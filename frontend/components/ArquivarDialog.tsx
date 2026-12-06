@@ -152,7 +152,7 @@ export function ArquivarDialog({
             id="arq-permanente"
             checked={permanente}
             onChange={(e) => setPermanente(e.target.checked)}
-            className="mt-0.5 h-4 w-4"
+            className="mt-0.5"
           />
           <span className="text-sm">
             <span className="block font-medium text-foreground">Guarda permanente</span>

@@ -80,12 +80,23 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import { AcoesProcesso } from "@/components/AcoesProcesso";
-import { MinutasProcesso } from "@/components/MinutasProcesso";
+import { useRascunhosDoProcesso } from "@/components/MinutasProcesso";
 import { RedigirDocumentoDialog } from "@/components/RedigirDocumentoDialog";
 import { RegistrarDespachoDialog } from "@/components/protocolo/RegistrarDespachoDialog";
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { ToastProvider } from "@/components/ui/toast";
 import type { ProcessoDetail } from "@/lib/api";
+
+// SI-45: os rascunhos agora são linhas da lista "Documentos" (AnexosProcesso).
+function ListaDeRascunhos({ processo }: { processo: ProcessoDetail }) {
+  const r = useRascunhosDoProcesso(processo);
+  return (
+    <>
+      <ul>{r.linhas()}</ul>
+      {r.dialogos}
+    </>
+  );
+}
 
 function envolver(ui: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -236,7 +247,7 @@ describe("aba Documentos", () => {
         status: "rascunho", versao: 1, id_anexo_final: null, id_usuario_criacao: 1,
         criado_em: "2026-11-22T10:00:00", atualizado_em: null },
     ]);
-    envolver(<MinutasProcesso processo={processo()} />);
+    envolver(<ListaDeRascunhos processo={processo()} />);
     expect(await screen.findByRole("button", { name: /Continuar despacho/ })).toBeInTheDocument();
     expect(screen.getByText(/só você vê até assinar/)).toBeInTheDocument();
     // O "Finalizar" comum existe só para o ofício.

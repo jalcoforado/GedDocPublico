@@ -4,7 +4,7 @@ import { join } from "path";
 
 import { describe, expect, it } from "vitest";
 
-import { EXCECOES, contraste, hslParaRgb, medir } from "../scripts/contrast-check.mjs";
+import { EXCECOES, contraste, hslParaRgb, medir, medirTemas } from "../scripts/contrast-check.mjs";
 
 /**
  * Guarda de contraste (UX-01, fatia 1.4).
@@ -62,6 +62,59 @@ describe("contraste dos pares de token (WCAG AA)", () => {
     for (const [par, { min, razao }] of Object.entries(EXCECOES)) {
       expect(min, `${par}: exceção não pode ficar abaixo de 3:1`).toBeGreaterThanOrEqual(3);
       expect(razao.length, `${par} sem razão registrada`).toBeGreaterThan(30);
+    }
+  });
+});
+
+/**
+ * SI-91 — temas (skins). Cada tema troca superfícies, textos e a lateral nos
+ * dois modos; todos precisam ler em AA. Tema novo entra coberto: os ids saem
+ * do CSS.
+ */
+describe("contraste dos temas (SI-91)", () => {
+  const { ids, linhas } = medirTemas();
+
+  it("acha os oito temas no CSS", () => {
+    expect(ids).toEqual([
+      "padrao", "crepusculo", "nanquim", "onix", "oceano", "glacial", "musgo", "cerejeira",
+    ]);
+  });
+
+  it("todo tema passa nos dois modos", () => {
+    const ruins = linhas
+      .filter((l) => !l.ok)
+      .map((l) => `[${l.tema}] ${l.par}: ${l.razao}:1 (min ${l.min})`);
+    expect(ruins).toEqual([]);
+  });
+
+  it("mede cada tema nos dois modos, inclusive o marcador da lateral", () => {
+    for (const id of ids) {
+      for (const modo of ["light", "dark"]) {
+        const doTema = linhas.filter((l) => l.tema === `${id}/${modo}`);
+        expect(doTema.length, `${id}/${modo}`).toBeGreaterThan(10);
+        expect(doTema.some((l) => l.par === "sidebar-active/accent" && l.min === 3)).toBe(true);
+      }
+    }
+  });
+
+  it("reprova tema com lateral ilegível (inversão da guarda)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ct-tema-"));
+    try {
+      const css = join(dir, "globals.css");
+      writeFileSync(
+        css,
+        `:root {\n  --bg: 0 0% 100%;\n  --background: var(--bg);\n  --foreground: 0 0% 0%;\n}\n` +
+          `:root.dark {\n  --bg: 0 0% 0%;\n  --foreground: 0 0% 100%;\n}\n` +
+          `:root:not(.dark) [data-skin-previa="ruim"] {\n  --sidebar: 0 0% 50% !important;\n` +
+          `  --sidebar-foreground: 0 0% 55% !important;\n}\n`,
+        "utf-8",
+      );
+      const { ids: achados, linhas: medidas } = medirTemas(css);
+      expect(achados).toEqual(["ruim"]);
+      const ruins = medidas.filter((l) => !l.ok).map((l) => `${l.tema} ${l.par}`);
+      expect(ruins).toContain("ruim/light sidebar/sidebar-foreground");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
