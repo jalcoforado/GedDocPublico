@@ -109,6 +109,7 @@ const config: Config = {
           foreground: "hsl(var(--danger-foreground) / <alpha-value>)",
           soft: "hsl(var(--danger-soft) / <alpha-value>)",
           "soft-foreground": "hsl(var(--danger-soft-foreground) / <alpha-value>)",
+          texto: "hsl(var(--danger-texto) / <alpha-value>)",
         },
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",

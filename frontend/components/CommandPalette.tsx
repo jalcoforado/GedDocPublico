@@ -18,6 +18,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { abaDoHref, usePerfilModal } from "@/components/perfil/PerfilModal";
 import { api, buscaApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { CAIXAS, hrefDaCaixa } from "@/lib/caixas-processos";
@@ -112,6 +113,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
   const router = useRouter();
   const { logout, can } = useAuth();
   const { setPreference } = useTheme();
+  const perfil = usePerfilModal();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
@@ -263,7 +265,12 @@ export function CommandPalette({ open, onOpenChange }: Props) {
 
   function executeItem(item: CommandAction) {
     onOpenChange(false);
-    if (item.type === "navigate" && item.href) {
+    // SI-92 — "Meu perfil" e as preferências de notificação são o modal,
+    // aberto por cima da tela atual em vez de navegar para longe dela.
+    const aba = item.type === "navigate" && item.href ? abaDoHref(item.href) : null;
+    if (aba && perfil) {
+      perfil.abrir(aba);
+    } else if (item.type === "navigate" && item.href) {
       router.push(item.href);
     } else if (item.onSelect) {
       item.onSelect();
