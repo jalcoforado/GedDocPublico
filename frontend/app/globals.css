@@ -502,9 +502,81 @@
      Onde não aceita, continua a nativa — o campo funciona igual. Vale para
      todo `<select>` simples sem tocar nas telas: a API (`<option>`,
      `onChange`, `required`) não muda. */
-  /* Caixas de marcar e botões de opção na cor da marca — eram o azul do
-     navegador, a única cor fora da paleta nas listas de seleção em lote. */
-  input[type="checkbox"],
+  /* === Caixa de marcar (checkbox) — o padrão do sistema, num lugar só ===
+     SI-51. A caixa nativa do navegador muda entre Chrome, Firefox e Edge e
+     ignora o tema (no escuro, caixa branca com ✓ preto, cara de "Windows
+     7"). Decisão do time (18/11): o estilo mora AQUI, não tela por tela —
+     toda `<input type="checkbox">`, com ou sem o componente `Checkbox`, já
+     nasce no padrão. Só a aparência muda: o input continua nativo (clique
+     no rótulo, espaço, leitor de tela, `checked`/`onChange`).
+     16 px; borda `--border-strong` sobre `--background`; marcada ou
+     meio-marcada (`indeterminate`) em `--primary` com o sinal em
+     `--primary-foreground`; foco com `--ring`; erro (`aria-invalid`) em
+     `--danger`; desabilitada a 50%. Os tokens já trocam no tema escuro e
+     com a cor do município. Margem e alinhamento seguem com as classes da
+     tela (`mt-0.5`, `shrink-0`), que vêm depois desta camada. */
+  input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    vertical-align: middle;
+    border: 1px solid hsl(var(--border-strong));
+    border-radius: 4px;
+    background-color: hsl(var(--background));
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast),
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
+  }
+  /* O ✓ é desenhado com borda (sem imagem), para herdar a cor do token. */
+  input[type="checkbox"]::before {
+    content: "";
+    width: 0.3125rem;
+    height: 0.5625rem;
+    border: solid hsl(var(--primary-foreground));
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg) scale(0);
+    transition: transform var(--duration-fast);
+  }
+  input[type="checkbox"]:hover:not(:disabled) {
+    border-color: hsl(var(--primary));
+  }
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: hsl(var(--primary));
+    background-color: hsl(var(--primary));
+  }
+  input[type="checkbox"]:checked::before {
+    transform: translateY(-1px) rotate(45deg) scale(1);
+  }
+  /* Meio-marcada ("selecionar todos" com parte marcada): um traço. */
+  input[type="checkbox"]:indeterminate::before {
+    width: 0.5rem;
+    height: 0;
+    border-width: 0 0 2px 0;
+    transform: none;
+  }
+  input[type="checkbox"]:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px hsl(var(--background)),
+      0 0 0 4px hsl(var(--ring));
+  }
+  input[type="checkbox"][aria-invalid="true"] {
+    border-color: hsl(var(--danger));
+  }
+  input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Botões de opção na cor da marca — eram o azul do navegador. */
   input[type="radio"] {
     accent-color: hsl(var(--brand));
   }

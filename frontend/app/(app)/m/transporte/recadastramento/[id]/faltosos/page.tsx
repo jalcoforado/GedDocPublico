@@ -18,6 +18,7 @@ import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface PageParams {
   params: Promise<{ id: string }>;
@@ -134,8 +135,7 @@ export default function FaltososPage({ params }: PageParams) {
           <THead>
             <TR>
               <TH className="w-8">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label="Selecionar todos"
                   checked={todosMarcados}
                   onChange={(e) =>
@@ -155,8 +155,7 @@ export default function FaltososPage({ params }: PageParams) {
             {itens.map((f) => (
               <TR key={f.id}>
                 <TD>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={`Selecionar ${f.nome_regulado}`}
                     checked={selecionados.includes(f.id)}
                     onChange={() => alternar(f.id)}
