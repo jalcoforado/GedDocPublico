@@ -22,6 +22,7 @@ import { MENUS } from "@/lib/menus";
 import type { NavItem } from "@/lib/menus";
 import { nomeDoModulo } from "@/lib/modulos";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type FormState = Omit<Grupo, "id">;
 type Acao = "inserir" | "atualizar" | "excluir";
@@ -517,12 +518,10 @@ function MatrizPermissoes({
                                 : "border-border bg-card text-foreground-subtle hover:border-border-strong hover:text-foreground",
                             )}
                           >
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={ligado}
                               onChange={(e) => onAlternar(t.id, campo, e.target.checked)}
                               aria-label={`${rotulo} em ${t.transacao}`}
-                              className="h-3.5 w-3.5 accent-current"
                             />
                             {ligado ? "Sim" : "Não"}
                           </label>

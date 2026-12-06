@@ -21,7 +21,7 @@ resumidos do processo — não como fonte própria.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -70,6 +70,9 @@ ColunaMontado = Literal[
     "ass_concluidas",
     "ass_pendentes",
     "ass_ultima_conclusao",
+    # Avaliação e corresponsáveis (SI-81)
+    "aval_pendentes",
+    "corresponsaveis",
 ]
 
 OrdemMontado = Literal[
@@ -81,7 +84,9 @@ TipoPeriodo = Literal["sem", "fixo", "ultimos_dias", "mes_atual", "mes_anterior"
 StatusDocFiltro = Literal["sem_documentos_exigidos", "pendente", "parcial", "completo"]
 TipoValor = Literal["texto", "numero", "data", "data_hora"]
 
-MAX_COLUNAS = 30
+# Teto = o catálogo inteiro (dá para escolher todas). Era o número fixo 30,
+# que só valia enquanto o catálogo tinha 30 colunas (SI-81 acrescentou duas).
+MAX_COLUNAS = len(get_args(ColunaMontado))
 
 
 class _Fechado(BaseModel):
@@ -129,6 +134,8 @@ class FiltrosMontado(_Fechado):
     complementacao_aberta: bool = False
     com_atraso: bool = False
     assinatura_pendente: bool = False
+    # Com corresponsável ATIVO (SI-81, RF-09).
+    tem_corresponsavel: bool = False
 
 
 class DefinicaoMontado(_Fechado):

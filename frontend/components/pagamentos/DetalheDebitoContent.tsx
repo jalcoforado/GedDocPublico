@@ -76,6 +76,7 @@ import {
   type TipoRetencao,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Etapa que ABRIU o ajuste, a partir da situação atual — espelha
 // `ajustes.ETAPA_POR_SITUACAO` (backend). Não confundir com "de quem é a vez
@@ -1527,14 +1528,13 @@ export function DetalheDebitoContent({ id }: { id: number }) {
                   da solicitação ({fmtMoeda(debito.valor_total)}).
                 </p>
                 <label className="flex items-start gap-2">
-                  <input
+                  <Checkbox
                     id="acao-excecao"
-                    type="checkbox"
                     checked={semSaldoAutorizado}
                     onChange={(e) => setSemSaldoAutorizado(e.target.checked)}
                     aria-invalid={vAcao.erro("excecao") ? true : undefined}
                     aria-describedby={vAcao.erro("excecao") ? "acao-excecao-erro" : undefined}
-                    className="mt-0.5 h-4 w-4 shrink-0"
+                    className="mt-0.5 shrink-0"
                   />
                   Autorizar mesmo assim, como exceção registrada
                 </label>
