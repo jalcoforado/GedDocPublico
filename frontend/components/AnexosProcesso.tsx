@@ -17,6 +17,8 @@ import {
   Globe,
   Lock,
   Paperclip,
+  PenLine,
+  Plus,
   Send,
   Stamp,
   Trash2,
@@ -27,7 +29,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { useRascunhosDoProcesso } from "@/components/MinutasProcesso";
 import { AcoesDaLinha } from "@/components/ui/acoes-da-linha";
+import { ActionsMenu } from "@/components/ui/actions-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -83,13 +87,15 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
   const confirm = useConfirm();
   const [openUpload, setOpenUpload] = useState(false);
   const [viewer, setViewer] = useState<ViewerState | null>(null);
+  // SI-45 — os rascunhos redigidos no sistema entram nesta mesma lista.
+  const rascunhos = useRascunhosDoProcesso(processo);
 
   const deleteM = useMutation({
     mutationFn: (anexoId: number) =>
       api.processos.deleteAnexo(processo.id, anexoId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["processo", processo.id] });
-      toast.success("Anexo excluído.");
+      toast.success("Documento excluído.");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -116,6 +122,7 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
   const podeNovaVersao = podeAnexar && !processo.arquivado;
   const { principais, anterioresDe, porId } = separarVersoes(processo.anexos);
   const qtdAnteriores = processo.anexos.length - principais.length;
+  const qtdRascunhos = rascunhos.rascunhos.length;
   const [historicoAberto, setHistoricoAberto] = useState<Set<number>>(new Set());
   const [versaoDe, setVersaoDe] = useState<AnexoNoProcesso | null>(null);
   const [desentranhando, setDesentranhando] = useState<AnexoNoProcesso | null>(null);
@@ -368,7 +375,7 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
                 oculta: substituida,
                 onClick: async () => {
                   const ok = await confirm({
-                    title: versao > 1 ? `Excluir a versão ${versao}` : "Excluir anexo",
+                    title: versao > 1 ? `Excluir a versão ${versao}` : "Excluir documento",
                     message:
                       versao > 1
                         ? `Excluir a versão ${versao} de "${a.descricao ?? `Anexo #${a.id}`}"? A versão anterior volta a valer.`
@@ -390,12 +397,14 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="text-sm text-muted-foreground">
-          {principais.length} anexo{principais.length === 1 ? "" : "s"}
+          {principais.length} documento{principais.length === 1 ? "" : "s"}
           {qtdAnteriores > 0 &&
             ` · ${qtdAnteriores} ${qtdAnteriores === 1 ? "versão anterior" : "versões anteriores"}`}
+          {qtdRascunhos > 0 &&
+            ` · ${qtdRascunhos} rascunho${qtdRascunhos === 1 ? "" : "s"}`}
         </div>
         <div className="flex gap-2">
-          {/* Mesmo tamanho do "Adicionar anexo" (antes era `sm`, e a dupla
+          {/* Mesmo tamanho do "Incluir documento" (antes era `sm`, e a dupla
               ficava com alturas e letras diferentes). */}
           {temPdf && (
             <Button
@@ -421,17 +430,36 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
               Pedir avaliação
             </Button>
           )}
-          <Button onClick={() => setOpenUpload(true)} disabled={!podeAnexar}>
-            Adicionar anexo
-          </Button>
+          {/* SI-45 — um botão só para os dois jeitos de incluir (como no SEI):
+              enviar um arquivo pronto ou redigir no editor do sistema. */}
+          <ActionsMenu
+            label="Incluir documento"
+            icon={Plus}
+            variant="primary"
+            size="md"
+            items={[
+              {
+                label: "Enviar arquivo",
+                icon: Upload,
+                disabled: !podeAnexar,
+                onClick: () => setOpenUpload(true),
+              },
+              {
+                label: "Redigir no editor",
+                icon: PenLine,
+                disabled: !processo.ativo,
+                onClick: rascunhos.redigirNovo,
+              },
+            ]}
+          />
         </div>
       </div>
 
-      {processo.anexos.length === 0 ? (
+      {processo.anexos.length === 0 && qtdRascunhos === 0 ? (
         <EmptyState
           icon={Paperclip}
-          title="Sem anexos"
-          description="Nenhum documento foi anexado a este processo."
+          title="Sem documentos"
+          description="Use “Incluir documento” para enviar um arquivo ou redigir no editor."
           className="p-6"
         />
       ) : (
@@ -442,8 +470,13 @@ export function AnexosProcesso({ processo }: { processo: ProcessoDetail }) {
               ? anterioresDe(a).map((x) => linha(x, { anterior: true }))
               : []),
           ])}
+          {/* Rascunhos por último: ao finalizar, viram o PDF no fim da lista,
+              como qualquer juntada (a folha não se renumera). */}
+          {rascunhos.linhas()}
         </ul>
       )}
+
+      {rascunhos.dialogos}
 
       {desentranhando?.id_anexo_processo != null && (
         <DesentranharDialog
