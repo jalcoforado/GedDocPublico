@@ -18,7 +18,7 @@ from .routers import (
     audit,
     auth,
     auth_govbr,
-    auth_google_login,
+    foto_usuario,
     branding,
     busca,
     catalogo,
@@ -110,6 +110,8 @@ app.include_router(permissoes.router, prefix="/api/v2")
 app.include_router(modulos.router, prefix="/api/v2")
 app.include_router(catalogo.router, prefix="/api/v2")
 app.include_router(usuarios.router, prefix="/api/v2")
+# SI-93 — foto de perfil: /auth/me/foto e /usuarios/{id}/foto.
+app.include_router(foto_usuario.router, prefix="/api/v2")
 app.include_router(unidades.router, prefix="/api/v2")
 app.include_router(grupos.router, prefix="/api/v2")
 app.include_router(localizacao.router, prefix="/api/v2")

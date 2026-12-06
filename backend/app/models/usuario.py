@@ -23,6 +23,8 @@ class Usuario(Base):
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     cargo: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # SI-93 — nome do arquivo da foto de perfil (`services/foto_usuario.py`).
+    foto_arquivo: Mapped[str | None] = mapped_column(String(64), nullable=True)
     app: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Fase 16 — necessário pra canal whatsapp. Formato livre (sugerido E.164).
     telefone: Mapped[str | None] = mapped_column(String(20), nullable=True)

@@ -46,6 +46,7 @@ from ..schemas.auth import (
 )
 from ..services import conta_email, conta_tokens
 from ..services.conta import ContaError, alterar_senha
+from ..services.foto_usuario import url_da_foto
 from ..services.google_oauth_flow import GoogleOAuthFlow, OutroUsuarioError
 from ..services.minutas import criar_google_doc_para_minuta, obter_minuta_autorizada
 from ..services.permissoes import listar_lotacoes, load_permissions, resolver_unidade_ativa
@@ -333,6 +334,7 @@ async def me(
         cargo=user.cargo,
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
+        foto_url=url_da_foto(user.id, user.foto_arquivo),
         is_super_usuario=perms.is_super_usuario,
         permissoes=[
             PermissaoItem(
@@ -397,6 +399,7 @@ async def trocar_lotacao_ativa(
         cargo=user.cargo,
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
+        foto_url=url_da_foto(user.id, user.foto_arquivo),
         is_super_usuario=perms.is_super_usuario,
         permissoes=[
             PermissaoItem(

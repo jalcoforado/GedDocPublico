@@ -66,6 +66,8 @@ export interface MeResponse {
   id_unidade_trabalho: number | null;
   /** SEC-1 Commit 4 — espelho da flag, consultável a qualquer momento. */
   must_change_password: boolean;
+  /** SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais). */
+  foto_url?: string | null;
   is_super_usuario: boolean;
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
@@ -125,6 +127,8 @@ export interface Usuario {
   nivel_acesso_sigilo: NivelSigilo;
   /** `null` = convite enviado e ainda não aceito (0136). */
   email_verificado_em?: string | null;
+  /** SI-93 — foto de perfil; nulo = sem foto. */
+  foto_url?: string | null;
 }
 export interface UsuarioDetail extends Usuario {
   grupos: number[];
@@ -4160,6 +4164,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ id_unidade_trabalho }),
     }),
+  /** SI-93 — foto de perfil da própria pessoa (já recortada no navegador). */
+  enviarFoto: (foto: Blob) => {
+    const fd = new FormData();
+    fd.append("file", foto, "foto.webp");
+    return request<{ foto_url: string | null }>("/auth/me/foto", { method: "PUT", body: fd });
+  },
+  removerFoto: () => request<void>("/auth/me/foto", { method: "DELETE" }),
   alterarSenha: (senha_atual: string, nova_senha: string) =>
     request<void>("/auth/alterar-senha", {
       method: "POST",
@@ -4344,6 +4355,8 @@ export const api = {
       request<ResetSenhaResponse>(`/usuarios/${id}/resetar-senha`, {
         method: "POST",
       }),
+    /** SI-93 — o administrador tira a foto de outra pessoa (foto imprópria). */
+    removerFoto: (id: number) => request<void>(`/usuarios/${id}/foto`, { method: "DELETE" }),
     /** Convite pendente: manda o link de novo (o anterior deixa de valer). */
     reenviarConvite: (id: number) =>
       request<void>(`/usuarios/${id}/reenviar-convite`, { method: "POST" }),

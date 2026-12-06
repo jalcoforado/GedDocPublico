@@ -105,6 +105,15 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     # sessão, não mutação de dado de negócio; o alvo já é validado contra a
     # lista de lotações do próprio usuário (403 se não pertencer a ele).
     ("POST", "/api/v2/auth/lotacao-ativa"),
+    # SI-93 — foto de perfil da PRÓPRIA pessoa: o alvo é sempre o requisitante
+    # (não há id na rota), e a foto de outro só sai pelo DELETE gateado em
+    # `usuario/atualizar` (`/usuarios/{usuario_id}/foto`).
+    ("PUT", "/api/v2/auth/me/foto"),
+    ("DELETE", "/api/v2/auth/me/foto"),
+    # SI-93 — ver a foto de um colega é ver o avatar dele, que aparece em toda
+    # tela; exigir transação esconderia o rosto de quem a pessoa trabalha junto.
+    # O tenant é conferido (usuário de outro município dá 404).
+    ("GET", "/api/v2/usuarios/{usuario_id}/foto"),
     # OAuth do Google: vincula a conta pessoal do próprio usuário. A credencial
     # é do usuário, não do módulo que a consome depois (minutas).
     ("GET", "/api/v2/auth/google"),
@@ -270,6 +279,9 @@ ENDPOINTS_LEITURA_SEM_GATE_DECIDIDOS: frozenset[tuple[str, str]] = frozenset()
 # dívida: é a resposta a "quem pode ler isto?" para os casos em que exigir
 # permissão não protegeria nada e cobraria caro.
 LEITURA_SEM_PERMISSAO_DECIDIDA: frozenset[tuple[str, str]] = frozenset({
+    # -- SI-93: a foto de perfil de um colega é o avatar dele. Ver o rosto de
+    # quem trabalha no mesmo município não pede transação; o tenant é conferido.
+    ("GET", "/api/v2/usuarios/{usuario_id}/foto"),
     # -- Catálogos de formulário. São as listas que preenchem `<select>` em
     # todo módulo. Exigir transação para ler "a lista de estados" não protege
     # dado sensível nenhum e obrigaria todo grupo futuro a receber `catalogo`

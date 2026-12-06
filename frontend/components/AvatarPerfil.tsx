@@ -28,7 +28,7 @@ export function AvatarPerfil() {
   if (!perfil) {
     return (
       <a href="/perfil" aria-label={rotulo} className={classe}>
-        <AvatarUsuario nome={user.nome} tamanho="sm" />
+        <AvatarUsuario nome={user.nome} fotoUrl={user.foto_url} tamanho="sm" />
       </a>
     );
   }
@@ -40,7 +40,7 @@ export function AvatarPerfil() {
       aria-label={rotulo}
       className={classe}
     >
-      <AvatarUsuario nome={user.nome} tamanho="sm" />
+      <AvatarUsuario nome={user.nome} fotoUrl={user.foto_url} tamanho="sm" />
     </button>
   );
 }

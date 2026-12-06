@@ -352,6 +352,13 @@ def tenant_editor_imagens_dir(tenant_slug: str) -> Path:
     return p
 
 
+def tenant_fotos_usuario_dir(tenant_slug: str) -> Path:
+    """Fotos de perfil dos usuários do tenant (SI-93)."""
+    p = Path(get_settings().tenants_storage_root) / tenant_slug / "fotos-usuario"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def tenant_carimbados_dir(tenant_slug: str) -> Path:
     """Pasta de PDFs carimbados (cache) do tenant."""
     p = Path(get_settings().tenants_storage_root) / tenant_slug / "carimbados"
