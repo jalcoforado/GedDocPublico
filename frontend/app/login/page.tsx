@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AtalhosPublicos, CAMPO_LOGIN, CAMPO_SENHA_LOGIN } from "@/components/login/comum";
+import { mensagemDoGoogle } from "@/components/login/EntrarComGoogle";
 import { CartaoDaCidade, FundoDaCidade, TopoDoCartao } from "@/components/login/FundoDaCidade";
 import { EsqueciSenha } from "@/components/login/EsqueciSenha";
 import { EtapaCodigo } from "@/components/login/EtapaCodigo";

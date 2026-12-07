@@ -4,7 +4,7 @@ import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 
 import { LogoAprimora } from "@/components/AssinaturaAprimora";
-import { AvatarDropdown } from "@/components/AvatarDropdown";
+import { AvatarPerfil } from "@/components/AvatarPerfil";
 import { BuscaGlobal } from "@/components/BuscaGlobal";
 import { useCommandPalette } from "@/components/CommandPalette";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";

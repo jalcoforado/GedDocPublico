@@ -18,6 +18,7 @@ from .routers import (
     audit,
     auth,
     auth_govbr,
+    auth_google_login,
     foto_usuario,
     branding,
     busca,
