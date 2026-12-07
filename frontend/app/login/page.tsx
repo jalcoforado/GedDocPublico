@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AtalhosPublicos, CAMPO_LOGIN, CAMPO_SENHA_LOGIN } from "@/components/login/comum";
+import { EntrarComGoogle, mensagemDoGoogle } from "@/components/login/EntrarComGoogle";
 import { CartaoDaCidade, FundoDaCidade, TopoDoCartao } from "@/components/login/FundoDaCidade";
 import { EsqueciSenha } from "@/components/login/EsqueciSenha";
 import { EtapaCodigo } from "@/components/login/EtapaCodigo";
@@ -231,6 +232,9 @@ export default function LoginPage() {
               )}
             </form>
             )}
+
+            {/* SI-32 — só com o Google configurado no servidor. */}
+            {etapa === "senha" && branding?.login_google && <EntrarComGoogle className="mt-4" />}
 
             <p className="mt-5 px-2 text-sm text-foreground-muted">
               {/* Servidor não se cadastra: quem cria o acesso dele é a prefeitura. */}
