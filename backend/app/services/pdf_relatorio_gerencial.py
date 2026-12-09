@@ -1,4 +1,6 @@
-"""PDF da página gerencial de relatórios (SI-34) — a tela inteira, uma página."""
+"""PDF da página gerencial de relatórios (SI-34) — a tela inteira, uma página.
+Desde o SI-81 traz também a avaliação de documentos, com a tabela completa
+por avaliador (o Panorama mostra só os cinco com mais pendentes)."""
 from __future__ import annotations
 
 import html
@@ -26,6 +28,18 @@ def _dias(v: float | None) -> str:
 
 def _horas_de_minutos(m: float) -> str:
     return _dias(m / 1440) if m else "—"
+
+
+def _duracao(m: float | None) -> str:
+    """Minutos → a unidade que se lê: avaliação costuma levar horas, e
+    "0,1 dias" não diz nada."""
+    if m is None:
+        return "—"
+    if m < 60:
+        return f"{round(m)} min"
+    if m < 1440:
+        return f"{m / 60:.1f} h".replace(".", ",")
+    return _dias(m / 1440)
 
 
 def gerar_gerencial_pdf(r: GerencialResposta) -> bytes:
@@ -171,5 +185,35 @@ def gerar_gerencial_pdf(r: GerencialResposta) -> bytes:
             [3 * cm, 3.2 * cm, 3.8 * cm, 3.4 * cm, 3.6 * cm],
         ),
     ]
+
+    av = r.avaliacao
+    taxa = "—" if av.taxa_devolucao is None else f"{av.taxa_devolucao:.1f}%".replace(".", ",")
+    s += [
+        Spacer(1, 0.4 * cm),
+        Paragraph("Avaliação de documentos — fila de hoje e decisões no período", h2),
+        tabela(
+            [["Hoje", "Pedidos pendentes", "Com prazo vencido", "Devolvidos sem correção"],
+             ["", str(av.pendentes), str(av.prazo_vencido), str(av.devolvidos_sem_correcao)],
+             ["No período", "Pedidos concluídos", "Documentos decididos", "Devolvidos (taxa)"],
+             ["", str(av.concluidos), str(av.documentos_decididos),
+              f"{av.documentos_devolvidos} ({taxa})"]],
+            [3.4 * cm, 4.4 * cm, 4.4 * cm, 4.8 * cm],
+        ),
+        Paragraph(
+            "Tempo médio até a decisão, por documento decidido no período: "
+            f"{_duracao(av.minutos_medio_decisao)}. Devolvido sem correção: "
+            "documento devolvido que ainda não voltou em versão corrigida.", small,
+        ),
+    ]
+    if av.por_avaliador:
+        s += [
+            Spacer(1, 0.2 * cm),
+            tabela(
+                [["Avaliador", "Pendentes (hoje)", "Concluídos (período)"]]
+                + [[Paragraph(html.escape(x.nome or "—"), normal), str(x.pendentes),
+                    str(x.concluidos)] for x in av.por_avaliador],
+                [9 * cm, 4 * cm, 4 * cm],
+            ),
+        ]
     doc.build(s)
     return buf.getvalue()

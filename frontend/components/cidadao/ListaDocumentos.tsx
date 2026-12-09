@@ -1,4 +1,5 @@
 import { FileText } from "lucide-react";
+import { Fragment } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -19,8 +20,11 @@ export function ListaDocumentos({
   documentos,
   titulo = "Documentos necessários",
   compacta,
+  emLinha,
   className,
 }: {
+  /** Tudo numa linha ("Documentos necessários: RG · CPF"). */
+  emLinha?: boolean;
   documentos: Documento[];
   titulo?: string;
   /** Na carta de serviços (cartão pequeno): itens mais juntos. */
@@ -28,6 +32,25 @@ export function ListaDocumentos({
   className?: string;
 }) {
   if (documentos.length === 0) return null;
+  if (emLinha) {
+    // Carta de serviços na moldura pública: a lista numa linha só, separada
+    // por "·" — a lista com marcadores dobrava a altura de cada cartão.
+    return (
+      <p className={cn("text-sm text-foreground-muted", className)}>
+        <span className="font-medium text-foreground">{titulo}</span>:{" "}
+        {documentos.map((d, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span aria-hidden="true"> · </span>}
+            <span>
+              <span className="text-foreground">{d.nome}</span>
+              {!d.obrigatorio && <span className="ml-1 text-xs text-foreground-subtle">(se tiver)</span>}
+              {d.descricao && <span className="text-xs text-foreground-subtle"> ({d.descricao})</span>}
+            </span>
+          </Fragment>
+        ))}
+      </p>
+    );
+  }
   return (
     <div className={className}>
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">

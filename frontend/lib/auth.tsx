@@ -15,6 +15,9 @@ interface AuthContextValue {
   /** E1 (benchmark SUiTE) — troca a lotação ativa ("alterar setor" do
    * SUiTE). Atualiza `user`/`perms` com a resposta, sem round-trip extra. */
   trocarLotacao: (idUnidadeTrabalho: number) => Promise<void>;
+  /** SI-93 — envia (Blob) ou tira (null) a foto de perfil e atualiza o
+   * `user`, para o avatar trocar na hora em todo lugar. */
+  atualizarFoto: (foto: Blob | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -82,9 +85,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPerms(atualizado);
   }
 
+  async function atualizarFoto(foto: Blob | null) {
+    const foto_url = foto ? (await api.enviarFoto(foto)).foto_url : (await api.removerFoto(), null);
+    const aplicar = (u: MeResponse | null) => (u ? { ...u, foto_url } : u);
+    setUser((u) => {
+      const novo = aplicar(u);
+      if (novo) guardarSessao(novo);
+      return novo;
+    });
+    setPerms(aplicar);
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, perms, loading, logout, can, trocarLotacao }}
+      value={{ user, perms, loading, logout, can, trocarLotacao, atualizarFoto }}
     >
       {children}
     </AuthContext.Provider>

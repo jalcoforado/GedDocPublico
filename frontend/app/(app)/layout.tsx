@@ -7,6 +7,7 @@ import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { CommandPaletteProvider } from "@/components/CommandPalette";
 import { Header } from "@/components/Header";
 import { LoadingBar } from "@/components/LoadingBar";
+import { PerfilModalProvider } from "@/components/perfil/PerfilModal";
 import { RastreadorDeNavegacao } from "@/components/RastreadorDeNavegacao";
 import { ShellCarregando } from "@/components/ShellCarregando";
 import { Sidebar } from "@/components/Sidebar";
@@ -94,9 +95,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <Providers>
       <AuthProvider>
-        <CommandPaletteProvider>
-          <Shell>{children}</Shell>
-        </CommandPaletteProvider>
+        {/* Fora da paleta: o Ctrl+K abre o modal Meu perfil (SI-92). */}
+        <PerfilModalProvider>
+          <CommandPaletteProvider>
+            <Shell>{children}</Shell>
+          </CommandPaletteProvider>
+        </PerfilModalProvider>
       </AuthProvider>
     </Providers>
   );

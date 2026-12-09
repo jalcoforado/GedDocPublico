@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ServicosPublicosPage from "@/app/cidadao/servicos/page";
+import { NaMolduraPublica } from "@/components/login/FundoDaCidade";
 import { portalApi } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
@@ -193,5 +194,54 @@ describe("Carta de Serviços — busca", () => {
     expect(screen.getByText(/Nenhum serviço com “xyz”/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Limpar a busca/i }));
     expect(screen.getByText("Certidão de IPTU")).toBeInTheDocument();
+  });
+});
+
+// Visitante (sem sessão): o layout do portal põe a página na moldura pública
+// e liga `NaMolduraPublica`; a página troca cabeçalho e cartões (2026-12-03).
+describe("Carta de Serviços — na moldura pública (visitante)", () => {
+  function renderNaMoldura() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <NaMolduraPublica.Provider value={true}>
+          <ServicosPublicosPage />
+        </NaMolduraPublica.Provider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("título próprio e documentos numa linha, com '(se tiver)' só no opcional", async () => {
+    servicosMock.mockResolvedValue([
+      servico({
+        documentos_exigidos: [
+          { nome: "RG", obrigatorio: true, descricao: null },
+          { nome: "Procuração", obrigatorio: false, descricao: null },
+        ],
+      }),
+    ]);
+    renderNaMoldura();
+    await screen.findByText("Certidão de IPTU");
+    expect(screen.getByRole("heading", { level: 1, name: "Carta de serviços" })).toBeInTheDocument();
+    expect(screen.getByText("Documentos necessários")).toBeInTheDocument();
+    expect(screen.getByText("RG").parentElement).not.toHaveTextContent(/se tiver/i);
+    expect(screen.getByText("Procuração").parentElement).toHaveTextContent(/(se tiver)/i);
+    // Prazo e quem atende continuam lá, como etiquetas.
+    expect(screen.getByText("até 5 dias")).toBeInTheDocument();
+    expect(screen.getByText("Protocolo Geral")).toBeInTheDocument();
+  });
+
+  it("Solicitar leva à página do serviço; pausado continua explicando por quê", async () => {
+    servicosMock.mockResolvedValue([
+      servico(),
+      servico({ nome: "Alvará", slug: "alvara", solicitar_habilitado: false }),
+    ]);
+    renderNaMoldura();
+    const link = await screen.findByRole("link", { name: /Solicitar serviço/i });
+    expect(link).toHaveAttribute("href", "/cidadao/servicos/certidao-iptu");
+    expect(screen.getByRole("button", { name: /Solicitação indisponível/i })).toHaveAttribute(
+      "title",
+      expect.stringMatching(/pausado pela prefeitura/i),
+    );
   });
 });

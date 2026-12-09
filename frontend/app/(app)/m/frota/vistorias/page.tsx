@@ -451,7 +451,6 @@ export default function VistoriasPage() {
               {ITENS.map((i) => (
                 <label key={i.key} className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
                   <Checkbox
-                    className="h-4 w-4"
                     checked={form[i.key as keyof VistForm] as boolean}
                     onChange={(e) => set(i.key as keyof VistForm, e.target.checked as never)}
                   />

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import PreferenciasNotificacoesPage from "@/app/(app)/perfil/notificacoes/page";
+import { PreferenciasNotificacoes as PreferenciasNotificacoesPage } from "@/components/perfil/PreferenciasNotificacoes";
 import { notificacoesApi } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
@@ -71,5 +71,14 @@ describe("Preferências de notificações — telefone", () => {
   it("cada caixa da matriz tem nome: canal e evento", async () => {
     renderPage();
     expect(await screen.findByRole("checkbox", { name: "E-mail — Processo recebido" })).not.toBeChecked();
+  });
+
+  it("sem telefone salvo, a caixa do WhatsApp fica travada e diz por quê", async () => {
+    renderPage();
+    const caixa = await screen.findByRole("checkbox", { name: "WhatsApp — Processo recebido" });
+    expect(caixa).toBeDisabled();
+    expect(caixa.closest("label")?.getAttribute("title")).toMatch(/celular com WhatsApp/);
+    expect(caixa.getAttribute("aria-describedby")).toBe("aviso-telefone-whatsapp");
+    expect(document.getElementById("aviso-telefone-whatsapp")?.textContent).toMatch(/telefone/);
   });
 });
