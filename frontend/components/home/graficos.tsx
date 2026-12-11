@@ -180,11 +180,15 @@ export function CartaoTendencia({
   dica,
   desenho,
   carregando,
+  aoAbrir,
 }: {
   rotulo: string;
   valor: React.ReactNode;
   icone: LucideIcon;
   href?: string;
+  /** SI-84: abre o drill-down (os itens por trás do número) em vez de
+   *  navegar. Tem precedência sobre `href`. */
+  aoAbrir?: () => void;
   variacao?: Variacao;
   dica?: React.ReactNode;
   desenho?: React.ReactNode;
@@ -210,7 +214,7 @@ export function CartaoTendencia({
           {dica && <span className="text-xs text-foreground-muted">{dica}</span>}
         </>
       )}
-      {href && (
+      {(href || aoAbrir) && (
         <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
           Ver detalhe
           <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
@@ -219,18 +223,31 @@ export function CartaoTendencia({
     </>
   );
   const caixa = "flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  const clicavel = cn(
+    "group",
+    caixa,
+    "transition-[box-shadow,border-color,transform] duration-fast ease-out",
+    "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
+    "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+  );
+  if (aoAbrir) {
+    return (
+      <button
+        type="button"
+        onClick={aoAbrir}
+        aria-haspopup="dialog"
+        className={cn(
+          clicavel,
+          "text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        )}
+      >
+        {conteudo}
+      </button>
+    );
+  }
   if (!href) return <div className={caixa}>{conteudo}</div>;
   return (
-    <Link
-      href={href}
-      className={cn(
-        "group",
-        caixa,
-        "transition-[box-shadow,border-color,transform] duration-fast ease-out",
-        "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
-        "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-      )}
-    >
+    <Link href={href} className={clicavel}>
       {conteudo}
     </Link>
   );
