@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { indicadoresDespesas } from "@/components/pagamentos/DrillDespesas";
+import { indicadoresDespesas, indicadoresParcelas } from "@/components/pagamentos/DrillDespesas";
 import type { Debito } from "@/lib/api";
 
 const d = (id: number, valor: string, criado: string, urgente = false, nome = `Credor ${id}`) =>
@@ -33,5 +33,30 @@ describe("indicadoresDespesas", () => {
     expect(urgentes).toMatchObject({ valor: 0, detalhe: "nenhuma", intent: "neutral" });
     expect(antiga).toMatchObject({ valor: "1 dia", intent: "neutral" });
     expect(indicadoresDespesas([], HOJE)).toEqual([]);
+  });
+});
+
+describe("indicadoresParcelas (SI-85)", () => {
+  const p = (id: number, valor: string, venc: string, vencida = false, nome = `Credor ${id}`) =>
+    ({ id, id_debito: id, numero: 1, valor, vencimento: venc, vencida, nome_fornecedor: nome,
+       descricao_debito: "x" });
+
+  it("vencidas (quantidade e valor), o próximo vencimento e a de maior valor", () => {
+    const [vencidas, proxima, maior] = indicadoresParcelas([
+      p(1, "100.00", "2026-11-01", true),
+      p(2, "900.00", "2026-12-20", false, "Gráfica Sol"),
+      p(3, "50.00", "2026-12-15", false, "Posto Central"),
+    ]);
+    expect(vencidas).toMatchObject({ rotulo: "Vencidas", valor: 1, intent: "danger" });
+    expect(String(vencidas.detalhe).replace(/\s/g, " ")).toBe("R$ 100,00");
+    expect(proxima).toMatchObject({ valor: "15/12/2026", detalhe: "Posto Central" });
+    expect(maior).toMatchObject({ detalhe: "Gráfica Sol" });
+  });
+
+  it("todas vencidas: sem próximo vencimento; lista vazia não tem indicador", () => {
+    const [vencidas, proxima] = indicadoresParcelas([p(1, "10.00", "2026-11-01", true)]);
+    expect(vencidas).toMatchObject({ valor: 1 });
+    expect(proxima).toMatchObject({ valor: "—", detalhe: "todas vencidas" });
+    expect(indicadoresParcelas([])).toEqual([]);
   });
 });

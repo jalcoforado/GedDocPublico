@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, LucideIcon, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, Info, LucideIcon, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -59,6 +59,8 @@ interface KpiCardProps {
   previous?: number | null;
   lowerIsBetter?: boolean;
   className?: string;
+  /** Abre o drill-down do número (SI-85): o card vira botão e ganha "Ver detalhe". */
+  aoAbrir?: () => void;
 }
 
 interface DeltaInfo {
@@ -141,14 +143,22 @@ export function KpiCard({
   previous,
   lowerIsBetter = false,
   className,
+  aoAbrir,
 }: KpiCardProps) {
   const i = INTENT_CLASSES[intent];
   const delta = computeDelta(current, previous);
+  // Com `aoAbrir` (SI-85) o card inteiro abre o drill-down do número.
+  const Raiz = aoAbrir ? "button" : "div";
 
   return (
-    <div
+    <Raiz
+      {...(aoAbrir
+        ? { type: "button" as const, onClick: aoAbrir, "aria-haspopup": "dialog" as const }
+        : {})}
       className={cn(
         "group relative overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
+        aoAbrir &&
+          "block w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "transition-all duration-base hover:-translate-y-0.5 hover:shadow-card-hover",
         "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r",
         "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
@@ -202,6 +212,15 @@ export function KpiCard({
         {value}
       </div>
       {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
-    </div>
+      {aoAbrir && (
+        <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
+          Ver detalhe
+          <ArrowRight
+            className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </span>
+      )}
+    </Raiz>
   );
 }

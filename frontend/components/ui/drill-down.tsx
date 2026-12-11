@@ -89,6 +89,9 @@ export interface ConferenciaDrillDown {
   valorNoCartao: number;
   /** O que o cartão conta: a quantidade de itens ou a soma dos valores. */
   medida: "quantidade" | "valor";
+  /** De onde veio o número, para a frase da conferência ("o cartão", "o
+   *  gráfico"). Padrão: "o cartão". */
+  origem?: string;
 }
 
 export function DrillConferencia({
@@ -106,6 +109,7 @@ export function DrillConferencia({
   formatarValor?: (v: number) => string;
 }) {
   const porValor = conferencia.medida === "valor";
+  const origem = conferencia.origem ?? "o cartão";
   const naLista = porValor ? soma : quantidade;
   const confere = porValor
     ? Math.abs(naLista - conferencia.valorNoCartao) < TOLERANCIA_VALOR
@@ -124,12 +128,12 @@ export function DrillConferencia({
       {confere ? (
         <>
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Confere com o cartão
+          Confere com {origem}
         </>
       ) : (
         <>
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          Não confere: o cartão mostra {fmt(conferencia.valorNoCartao)}, a lista soma {fmt(naLista)}
+          Não confere: {origem} mostra {fmt(conferencia.valorNoCartao)}, a lista soma {fmt(naLista)}
         </>
       )}
     </p>
@@ -202,7 +206,7 @@ export interface DrillTabelaProps<T> {
   chave: (item: T) => string | number;
   /** Para onde cada item leva. A linha inteira vira link e a 1ª coluna é o
    *  `<a>` (Ctrl+clique abre em outra aba). */
-  hrefItem?: (item: T) => string;
+  hrefItem?: (item: T) => string | null | undefined;
   /** Alternativa ao link: o item abre outra coisa (um drill mais fundo, um
    *  painel). A linha fica clicável por mouse e teclado. */
   aoAbrirItem?: (item: T) => void;
@@ -261,8 +265,9 @@ export function DrillTabela<T>({
         {esperando
           ? Array.from({ length: 3 }, (_, i) => <SkeletonRow key={i} cols={nCols} />)
           : lista.map((item) => {
-              if (hrefItem) {
-                const href = hrefItem(item);
+              // Sem href (ex.: aporte, que não tem despesa), a linha não é link.
+              const href = hrefItem?.(item);
+              if (href) {
                 return (
                   <TRLink key={chave(item)} href={href}>
                     {celulas(item, href)}
@@ -308,7 +313,7 @@ export interface DrillDownProps<T> {
   erro?: string | null;
   chave: (item: T) => string | number;
   /** Para onde cada item leva (ver `DrillTabela`). */
-  hrefItem?: (item: T) => string;
+  hrefItem?: (item: T) => string | null | undefined;
   aoAbrirItem?: (item: T) => void;
   colunas: ColunaDrillDown<T>[];
   /** Valor de cada item: dá o valor grande do resumo e o Total. */
@@ -449,3 +454,55 @@ export function DrillDown<T>({
     </Dialog>
   );
 }
+
+/* ------------------------------------------------------------ gatilhos -- */
+
+/**
+ * Qual item dos DADOS a barra clicada representa. O segundo argumento do
+ * `onClick` do recharts é a posição entre as barras DESENHADAS, e barra de
+ * valor zero não é desenhada: com só "8 a 15 dias" preenchida, ela chegava
+ * como 0 e abria "Até 3 dias" (SI-85). O `payload` é o próprio item dos dados.
+ */
+export function indiceDaBarra<T>(dados: T[], barra: { payload?: unknown; originalDataIndex?: number }): number {
+  const i = dados.indexOf(barra.payload as T);
+  return i >= 0 ? i : (barra.originalDataIndex ?? -1);
+}
+
+/** Trecho de frase que abre o drill-down do número que ele cita (SI-85):
+ *  "7 despesas aguardam há mais de 7 dias" abre essas 7. Mesmo peso do
+ *  `<strong>` que substitui, sublinhado para dizer que é clicável. */
+export function DrillBotaoNaFrase({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onClick}
+      className="rounded font-semibold text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Botões escondidos até receberem foco: a barra do recharts não recebe foco,
+ *  e é por eles que o drill-down de um gráfico abre pelo teclado. Ficam fora
+ *  da vista para não repetir o gráfico em texto. */
+export function DrillAtalhos({ rotulo, itens }: { rotulo: string; itens: { nome: string; abrir: () => void }[] }) {
+  return (
+    <ul aria-label={rotulo} className="sr-only focus-within:not-sr-only focus-within:mt-2 focus-within:flex focus-within:flex-wrap focus-within:gap-1">
+      {itens.map((i) => (
+        <li key={i.nome}>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={i.abrir}
+            className="rounded border border-border px-2 py-0.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {i.nome}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+

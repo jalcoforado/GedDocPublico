@@ -6,7 +6,7 @@ import mimetypes
 import urllib.parse
 
 from fastapi import (
-    APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status,
+    APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, Response, UploadFile, status,
 )
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from ..schemas.common import Paginated
 from ..schemas.pagamentos import (
+    ItensContasOut, ItensEtapaPanoramaOut, ItensMovimentacaoOut,
     PanoramaVisaoGeralOut,
     CreditoCreate,
     CreditoOut,
@@ -912,6 +913,46 @@ async def panorama_visao_geral(_: Usuario = Depends(require_any_permission(*PERM
     return await panorama.montar_panorama(db, tenant_id=tenant_id)
 
 
+@operacoes_router.get("/panorama/etapas/{chave}", response_model=ItensEtapaPanoramaOut)
+async def itens_da_etapa_panorama(chave: str,
+                                  _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                  tenant_id: int = Depends(require_tenant_id),
+                                  db: AsyncSession = Depends(get_db)):
+    """Os itens por trás de uma barra do "Despesas por etapa" (SI-85): mesmo
+    filtro e mesma permissão do panorama, para o total bater com a barra."""
+    out = await panorama.itens_da_etapa(db, tenant_id=tenant_id, chave=chave)
+    if out is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Etapa desconhecida.")
+    return out
+
+
+@operacoes_router.get("/panorama/envelhecimento/{indice}", response_model=ItensEtapaPanoramaOut)
+async def itens_da_faixa_panorama(indice: int,
+                                  _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                  tenant_id: int = Depends(require_tenant_id),
+                                  db: AsyncSession = Depends(get_db)):
+    """As despesas de uma faixa do "Há quanto tempo as despesas esperam?"
+    (SI-85), na ordem das faixas do panorama (0 = "Até 3 dias")."""
+    out = await panorama.itens_da_faixa(db, tenant_id=tenant_id, indice=indice)
+    if out is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Faixa desconhecida.")
+    return out
+
+
+@operacoes_router.get("/panorama/fluxo/{semana}/{serie}", response_model=ItensEtapaPanoramaOut)
+async def itens_da_semana_panorama(semana: date, serie: str,
+                                   _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                   tenant_id: int = Depends(require_tenant_id),
+                                   db: AsyncSession = Depends(get_db)):
+    """Uma coluna do "A fila está crescendo ou encolhendo?" (SI-85): `semana`
+    é a segunda-feira que o panorama devolve; `serie` é `entraram` (despesas
+    criadas) ou `autorizadas` (atos de autorização)."""
+    out = await panorama.itens_da_semana(db, tenant_id=tenant_id, semana=semana, serie=serie)
+    if out is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Série desconhecida.")
+    return out
+
+
 @operacoes_router.get("/orcamento/execucao", response_model=ExecucaoOrcamentariaOut)
 async def execucao_orcamentaria(exercicio: int | None = None,
                                 _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
@@ -1078,6 +1119,77 @@ async def dashboard(meses: int = 12,
         db, tenant_id=tenant_id, meses=meses,
         filtros={"unidade": unidade, "fornecedor": fornecedor, "contrato": contrato,
                  "natureza": natureza, "fonte": fonte})
+
+
+# ---- drill-down dos números do painel (SI-85): mesma permissão e mesmo
+# filtro de cada número, para a lista somar o que o cartão mostra.
+def _404_se_vazio(out, oque: str):
+    if out is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{oque} desconhecido.")
+    return out
+
+
+@operacoes_router.get("/dashboard/drill/parcelas/{tipo}", response_model=ItensEtapaPanoramaOut)
+async def dashboard_drill_parcelas(tipo: str, conta: int | None = None,
+                                   _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                   tenant_id: int = Depends(require_tenant_id),
+                                   db: AsyncSession = Depends(get_db)):
+    """`comprometido` (todas as contas ativas, ou `?conta=`), `a_vencer_30d`, `vencidas`."""
+    return _404_se_vazio(await dash.drill_parcelas(db, tenant_id=tenant_id, tipo=tipo,
+                                                   conta_id=conta), "Tipo")
+
+
+@operacoes_router.get("/dashboard/drill/contas", response_model=ItensContasOut)
+async def dashboard_drill_contas(_: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                 tenant_id: int = Depends(require_tenant_id),
+                                 db: AsyncSession = Depends(get_db)):
+    """As contas ativas por trás de "Saldo total" e "Disponível"."""
+    return await dash.drill_contas(db, tenant_id=tenant_id)
+
+
+@operacoes_router.get("/dashboard/drill/despesas/{tipo}", response_model=ItensEtapaPanoramaOut)
+async def dashboard_drill_despesas(tipo: str,
+                                   _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                   tenant_id: int = Depends(require_tenant_id),
+                                   db: AsyncSession = Depends(get_db)):
+    """`aguardando_aprovacao` ou `aguardando_autorizacao`."""
+    return _404_se_vazio(await dash.drill_despesas(db, tenant_id=tenant_id, tipo=tipo), "Tipo")
+
+
+@operacoes_router.get("/dashboard/drill/pago-no-mes", response_model=ItensMovimentacaoOut)
+async def dashboard_drill_pago_no_mes(_: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                      tenant_id: int = Depends(require_tenant_id),
+                                      db: AsyncSession = Depends(get_db)):
+    return await dash.drill_pago_no_mes(db, tenant_id=tenant_id)
+
+
+@operacoes_router.get("/dashboard/drill/pago-no-periodo", response_model=ItensMovimentacaoOut)
+async def dashboard_drill_pago_no_periodo(meses: int = 12,
+                                          unidade: int | None = None,
+                                          fornecedor: int | None = None,
+                                          contrato: int | None = None,
+                                          natureza: int | None = None,
+                                          fonte: int | None = None,
+                                          _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                          tenant_id: int = Depends(require_tenant_id),
+                                          db: AsyncSession = Depends(get_db)):
+    """Os pagamentos dos gráficos de despesa paga, com os mesmos parâmetros de
+    período e recorte do `/dashboard`."""
+    return await dash.drill_pago_no_periodo(
+        db, tenant_id=tenant_id, meses=meses,
+        filtros={"unidade": unidade, "fornecedor": fornecedor, "contrato": contrato,
+                 "natureza": natureza, "fonte": fonte})
+
+
+@operacoes_router.get("/dashboard/drill/fluxo/{mes}/{tipo}", response_model=ItensMovimentacaoOut)
+async def dashboard_drill_fluxo(tipo: str, mes: str = Path(pattern=r"^\d{4}-\d{2}$"),
+                                meses: int = 12,
+                                _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                tenant_id: int = Depends(require_tenant_id),
+                                db: AsyncSession = Depends(get_db)):
+    """Uma barra do "Fluxo de caixa mensal": `mes` AAAA-MM, `tipo` ENTRADA ou SAIDA."""
+    return _404_se_vazio(await dash.drill_fluxo(db, tenant_id=tenant_id, meses=meses, mes=mes,
+                                                tipo=tipo), "Tipo")
 
 
 @operacoes_router.get("/minha-fila", response_model=MinhaFilaOut)

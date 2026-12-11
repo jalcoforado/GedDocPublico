@@ -16,6 +16,19 @@ const painelMock = vi.fn(() =>
     { id_conta: 1, nome: "Conta Movimento", disponivel: "900.00", comprometido: "100.00", saldo_atual: "1000.00" },
   ]),
 );
+const comprometidoMock = vi.fn(() =>
+  Promise.resolve({
+    chave: "conta-1", rotulo: "Conta Movimento", tipo: "parcela" as const,
+    itens: [
+      { id: 71, id_debito: 8, nome_fornecedor: "Gráfica Sol", descricao: "Cartilhas", valor: "60.00",
+        urgente: false, criado_em: "2026-12-01T10:00:00", parado_desde: null, parcela_numero: 1,
+        qtd_parcelas: 2, vencimento: "2026-12-20", vencida: false },
+      { id: 72, id_debito: 9, nome_fornecedor: "Posto Central", descricao: "Combustível", valor: "40.00",
+        urgente: false, criado_em: "2026-12-01T10:00:00", parado_desde: null, parcela_numero: 1,
+        qtd_parcelas: 1, vencimento: "2026-12-22", vencida: false },
+    ],
+  }),
+);
 const filaMock = vi.fn(() =>
   Promise.resolve({
     solicitar: [{ id: 7, nome_fornecedor: "Fornecedor X", valor_total: "50.00", descricao: "Teste" }],
@@ -32,7 +45,7 @@ vi.mock("@/lib/api", async () => {
       pagamentos: {
         ...actual.api.pagamentos,
         minhaFila: filaMock,
-        caixa: { ...actual.api.pagamentos.caixa, painel: painelMock },
+        caixa: { ...actual.api.pagamentos.caixa, painel: painelMock, comprometido: comprometidoMock },
       },
     },
   };
@@ -94,10 +107,16 @@ describe("visão geral de pagamentos", () => {
     );
     await abrir();
     const etapas = await screen.findByRole("navigation", { name: "Etapas do pagamento" });
-    const solicitar = within(etapas).getByRole("link", { name: /^Solicitar/ });
-    expect(solicitar).toHaveAttribute("href", "/m/pagamentos/solicitacoes");
-    expect(solicitar).toHaveTextContent("rascunhos seus");
     expect(within(etapas).getAllByText("Ver detalhe")).toHaveLength(4);
+    // SI-85: o cartão abre o drill-down, e o caminho para a fila fica no rodapé dele.
+    const solicitar = within(etapas).getByRole("button", { name: /^Solicitar/ });
+    expect(solicitar).toHaveTextContent("rascunhos seus");
+    await userEvent.click(solicitar);
+    const dialogo = await screen.findByRole("dialog", { name: "Meus rascunhos" });
+    expect(within(dialogo).getByRole("link", { name: /Abrir as solicitações/ })).toHaveAttribute(
+      "href", "/m/pagamentos/solicitacoes",
+    );
+    await userEvent.keyboard("{Escape}");
 
     const pagar = within(etapas).getByText("Pagar", { selector: "span" }).closest("div.rounded-card")!;
     expect(pagar.tagName).toBe("DIV");
@@ -140,6 +159,56 @@ describe("visão geral de pagamentos", () => {
     expect(within(dialogo).getByRole("link", { name: /Abrir a fila de autorização/ })).toHaveAttribute(
       "href", "/m/pagamentos/solicitacoes/autoridade",
     );
+  });
+
+  it("SI-85: 'Aprovar' junta as duas filas e 'Liberar pagamento' lista parcelas", async () => {
+    estado.perms = ["pagamento_validar", "pagamento_gerir", "pagamento_autorizar"];
+    const debito = (id: number, nome: string, valor: string) =>
+      ({ id, nome_fornecedor: nome, valor_total: valor, descricao: "Objeto", urgente: false,
+         criado_em: "2026-12-01T10:00:00" });
+    filaMock.mockImplementationOnce(() =>
+      Promise.resolve({
+        solicitar: [], autorizar: [], pagar: [], pendencias_ajuste: [],
+        validar: [debito(51, "Credor A", "100.00")],
+        encaminhar: [debito(52, "Credor B", "200.00"), debito(53, "Credor C", "300.00")],
+        liberar: [
+          { id: 91, id_debito: 61, numero: 2, valor: "1250.00", vencimento: "2026-11-30",
+            nome_fornecedor: "Construtora Norte", descricao_debito: "Reforma", vencida: true },
+        ],
+      } as never),
+    );
+    await abrir();
+    const etapas = await screen.findByRole("navigation", { name: "Etapas do pagamento" });
+
+    await userEvent.click(within(etapas).getByRole("button", { name: /^Aprovar/ }));
+    let dialogo = await screen.findByRole("dialog", { name: "Despesas a aprovar" });
+    expect(within(dialogo).getByTestId("drill-quantidade")).toHaveTextContent("3 despesas");
+    expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o cartão");
+    // Leva à primeira fila da etapa que tem algo, como o próprio cartão.
+    expect(within(dialogo).getByRole("link", { name: /Abrir a fila/ })).toHaveAttribute(
+      "href", "/m/pagamentos/solicitacoes/validacao",
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.click(within(etapas).getByRole("button", { name: /^Liberar pagamento/ }));
+    dialogo = await screen.findByRole("dialog", { name: "Parcelas a liberar" });
+    expect(within(dialogo).getByTestId("drill-quantidade")).toHaveTextContent("1 parcela");
+    expect(within(dialogo).getByText(/venceu 30\/11\/2026/)).toBeInTheDocument();
+    expect(within(dialogo).getByRole("link", { name: /Construtora Norte/ })).toHaveAttribute(
+      "href", "/m/pagamentos/solicitacoes/61",
+    );
+  });
+
+  it("SI-85: o Comprometido de uma conta abre as parcelas que o reservam e confere com a tabela", async () => {
+    estado.perms = ["pagamento_cadastro"];
+    await abrir();
+    await userEvent.click(await screen.findByRole("button", { name: /^Comprometido em Conta Movimento/ }));
+    const dialogo = await screen.findByRole("dialog", { name: "Comprometido em Conta Movimento" });
+    expect(comprometidoMock).toHaveBeenCalledWith(1);
+    expect(await within(dialogo).findByTestId("drill-quantidade")).toHaveTextContent("2 parcelas");
+    expect(within(dialogo).getByText("1 de 2")).toBeInTheDocument();
+    expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com a tabela");
   });
 
   it("os links dos cards apontam para a rota atual, não para o redirecionamento antigo", async () => {
