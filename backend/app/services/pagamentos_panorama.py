@@ -19,15 +19,16 @@ qualquer edição de campo, e um ajuste de descrição faria uma despesa parada 
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Debito, DebitoHistorico, Parcela
+from ..models import Debito, DebitoHistorico, Fornecedor, Parcela
 from ..schemas.pagamentos import (
-    EnvelhecimentoItem, EtapaValorItem, FluxoSemanalItem, PanoramaVisaoGeralOut,
+    EnvelhecimentoItem, EtapaValorItem, FluxoSemanalItem, ItemEtapaPanorama,
+    ItensEtapaPanoramaOut, PanoramaVisaoGeralOut,
 )
 from . import pagamentos_estados as est
 
@@ -41,6 +42,12 @@ _ETAPAS_DEBITO = [
     ("validacao", "Em validação", est.AGUARDANDO_VALIDACAO),
     ("autoridade", "A autorizar", est.AGUARDANDO_AUTORIDADE),
 ]
+# As duas últimas etapas são de PARCELA, não de débito: depois de autorizada,
+# o que anda é a parcela.
+_ETAPAS_PARCELA = [
+    ("liberar", "A liberar", "A_PAGAR"),
+    ("pagar", "Na tesouraria", "LIBERADA"),
+]
 
 # Faixas de envelhecimento, em dias. A última é aberta.
 _FAIXAS = [(0, 3, "Até 3 dias"), (4, 7, "4 a 7 dias"), (8, 15, "8 a 15 dias"),
@@ -53,12 +60,68 @@ def _utcnow() -> datetime:
     return datetime.utcnow()
 
 
+def _filtro_etapa_debito(tenant_id: int, situacao: str):
+    """O que a barra de uma etapa de débito conta. Um lugar só: a contagem do
+    gráfico e a lista do drill-down (SI-85) leem daqui, e por isso o total do
+    modal bate com a barra por construção."""
+    return and_(Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
+                Debito.situacao_tramitacao == situacao)
+
+
+def _filtro_etapa_parcela(tenant_id: int, status: str):
+    """Idem para as etapas de parcela. Pede o join com `Debito`."""
+    return and_(Parcela.tenant_id == tenant_id, Parcela.excluido.is_(False),
+                Parcela.status == status, Debito.excluido.is_(False), _TEM_RESERVA)
+
+
 def _sq_parado_desde(tenant_id: int):
     """Subconsulta: a data da última transição de cada débito."""
     return (select(DebitoHistorico.id_debito,
                    func.max(DebitoHistorico.criado_em).label("parado_desde"))
             .where(DebitoHistorico.tenant_id == tenant_id)
             .group_by(DebitoHistorico.id_debito)).subquery()
+
+
+def _stmt_em_curso(tenant_id: int):
+    """As despesas que o "Há quanto tempo as despesas esperam?" conta, com a
+    data da última transição. Um lugar só para o gráfico e para o drill-down
+    de uma faixa (SI-85). O join com o histórico é INNER de propósito: é o
+    que o gráfico sempre contou."""
+    sq = _sq_parado_desde(tenant_id)
+    em_curso = Debito.situacao_tramitacao.in_(
+        (est.AGUARDANDO_GESTOR, est.AGUARDANDO_VALIDACAO, est.AGUARDANDO_AUTORIDADE))
+    return (select(Debito, Fornecedor.nome, sq.c.parado_desde)
+            .join(sq, sq.c.id_debito == Debito.id)
+            .join(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+            .where(Debito.tenant_id == tenant_id, Debito.excluido.is_(False), em_curso))
+
+
+def _dias_parado(agora: datetime, parado_desde: datetime) -> int:
+    return max((agora - parado_desde).days, 0)
+
+
+def _faixa(dias: int) -> int:
+    """Índice da faixa de envelhecimento (a última é aberta)."""
+    for i, (minimo, maximo, _r) in enumerate(_FAIXAS):
+        if dias >= minimo and (maximo is None or dias <= maximo):
+            return i
+    return len(_FAIXAS) - 1
+
+
+def _semana_de(coluna):
+    """Segunda-feira da semana da data, como texto 'AAAA-MM-DD'."""
+    return func.to_char(func.date_trunc("week", coluna), "YYYY-MM-DD")
+
+
+def _filtro_entraram(tenant_id: int):
+    """O que a coluna "Entraram" conta: despesas criadas (por semana)."""
+    return and_(Debito.tenant_id == tenant_id, Debito.excluido.is_(False))
+
+
+def _filtro_autorizadas(tenant_id: int):
+    """O que a coluna "Autorizadas" conta: ATOS de autorização (histórico), na
+    semana em que foram realizados — não despesas."""
+    return and_(DebitoHistorico.tenant_id == tenant_id, DebitoHistorico.acao == "AUTORIZADO")
 
 
 async def montar_panorama(db: AsyncSession, *, tenant_id: int) -> PanoramaVisaoGeralOut:
@@ -70,61 +133,44 @@ async def montar_panorama(db: AsyncSession, *, tenant_id: int) -> PanoramaVisaoG
     for chave, rotulo, situacao in _ETAPAS_DEBITO:
         valor, qtd = (await db.execute(
             select(func.coalesce(func.sum(Debito.valor_total), 0), func.count(Debito.id))
-            .where(Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
-                   Debito.situacao_tramitacao == situacao))).one()
+            .where(_filtro_etapa_debito(tenant_id, situacao)))).one()
         etapas.append(EtapaValorItem(chave=chave, rotulo=rotulo,
                                      qtd=int(qtd), valor=Decimal(valor)))
 
-    # As duas últimas etapas são de PARCELA, não de débito: depois de
-    # autorizada, o que anda é a parcela.
-    for chave, rotulo, status in (("liberar", "A liberar", "A_PAGAR"),
-                                  ("pagar", "Na tesouraria", "LIBERADA")):
+    for chave, rotulo, status in _ETAPAS_PARCELA:
         valor, qtd = (await db.execute(
             select(func.coalesce(func.sum(Parcela.valor), 0), func.count(Parcela.id))
             .join(Debito, Debito.id == Parcela.id_debito)
-            .where(Parcela.tenant_id == tenant_id, Parcela.excluido.is_(False),
-                   Parcela.status == status, Debito.excluido.is_(False), _TEM_RESERVA))).one()
+            .where(_filtro_etapa_parcela(tenant_id, status)))).one()
         etapas.append(EtapaValorItem(chave=chave, rotulo=rotulo,
                                      qtd=int(qtd), valor=Decimal(valor)))
 
     # ------------------------------------------------------ envelhecimento
-    sq = _sq_parado_desde(tenant_id)
-    em_curso = Debito.situacao_tramitacao.in_(
-        (est.AGUARDANDO_GESTOR, est.AGUARDANDO_VALIDACAO, est.AGUARDANDO_AUTORIDADE))
-    linhas = (await db.execute(
-        select(Debito.valor_total, sq.c.parado_desde)
-        .join(sq, sq.c.id_debito == Debito.id)
-        .where(Debito.tenant_id == tenant_id, Debito.excluido.is_(False), em_curso))).all()
-
-    baldes: dict[str, tuple[int, Decimal]] = {r: (0, Decimal("0")) for _a, _b, r in _FAIXAS}
+    linhas = (await db.execute(_stmt_em_curso(tenant_id))).all()
+    baldes = [(0, Decimal("0")) for _ in _FAIXAS]
     mais_antigo_dias = 0
-    for valor, parado_desde in linhas:
-        dias = max((agora - parado_desde).days, 0)
+    for d, _nome, parado_desde in linhas:
+        dias = _dias_parado(agora, parado_desde)
         mais_antigo_dias = max(mais_antigo_dias, dias)
-        for minimo, maximo, rotulo in _FAIXAS:
-            if dias >= minimo and (maximo is None or dias <= maximo):
-                q, v = baldes[rotulo]
-                baldes[rotulo] = (q + 1, v + (valor or Decimal("0")))
-                break
-    envelhecimento = [EnvelhecimentoItem(faixa=r, qtd=baldes[r][0], valor=baldes[r][1])
-                      for _a, _b, r in _FAIXAS]
+        i = _faixa(dias)
+        q, v = baldes[i]
+        baldes[i] = (q + 1, v + (d.valor_total or Decimal("0")))
+    envelhecimento = [EnvelhecimentoItem(faixa=r, qtd=baldes[i][0], valor=baldes[i][1])
+                      for i, (_a, _b, r) in enumerate(_FAIXAS)]
 
     # -------------------------------------------------------- ritmo semanal
     inicio = hoje - timedelta(weeks=_SEMANAS - 1)
     inicio = inicio - timedelta(days=inicio.weekday())  # segunda-feira
-    semana = func.to_char(func.date_trunc("week", Debito.criado_em), "YYYY-MM-DD")
+    semana = _semana_de(Debito.criado_em)
     criados = dict((await db.execute(
         select(semana, func.count(Debito.id))
-        .where(Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
-               Debito.criado_em >= inicio)
+        .where(_filtro_entraram(tenant_id), Debito.criado_em >= inicio)
         .group_by(semana))).all())
 
-    semana_h = func.to_char(func.date_trunc("week", DebitoHistorico.criado_em), "YYYY-MM-DD")
+    semana_h = _semana_de(DebitoHistorico.criado_em)
     autorizados = dict((await db.execute(
         select(semana_h, func.count(DebitoHistorico.id))
-        .where(DebitoHistorico.tenant_id == tenant_id,
-               DebitoHistorico.acao == "AUTORIZADO",
-               DebitoHistorico.criado_em >= inicio)
+        .where(_filtro_autorizadas(tenant_id), DebitoHistorico.criado_em >= inicio)
         .group_by(semana_h))).all())
 
     fluxo: list[FluxoSemanalItem] = []
@@ -142,3 +188,137 @@ async def montar_panorama(db: AsyncSession, *, tenant_id: int) -> PanoramaVisaoG
         em_curso_qtd=em_curso_qtd,
         em_curso_valor=sum((i.valor for i in envelhecimento), Decimal("0")),
         mais_antigo_dias=mais_antigo_dias, apurado_em=agora)
+
+
+async def itens_da_etapa(db: AsyncSession, *, tenant_id: int,
+                         chave: str) -> ItensEtapaPanoramaOut | None:
+    """Os itens por trás de uma barra do "Despesas por etapa" (SI-85).
+
+    Mesmo filtro da contagem (`_filtro_etapa_*`), então a soma dos itens é o
+    número da barra. Nas etapas de parcela cada linha é uma PARCELA — é ela que
+    a barra soma — e leva à despesa dona. `None` = chave desconhecida.
+    """
+    for c, rotulo, situacao in _ETAPAS_DEBITO:
+        if c != chave:
+            continue
+        return ItensEtapaPanoramaOut(
+            chave=c, rotulo=rotulo, tipo="debito",
+            itens=await itens_de_debito(db, tenant_id=tenant_id,
+                                        filtro=_filtro_etapa_debito(tenant_id, situacao)))
+
+    for c, rotulo, status in _ETAPAS_PARCELA:
+        if c != chave:
+            continue
+        return ItensEtapaPanoramaOut(
+            chave=c, rotulo=rotulo, tipo="parcela",
+            itens=await itens_de_parcela(db, tenant_id=tenant_id,
+                                         filtro=_filtro_etapa_parcela(tenant_id, status)))
+    return None
+
+
+async def itens_de_debito(db: AsyncSession, *, tenant_id: int, filtro) -> list[ItemEtapaPanorama]:
+    """Linhas de drill-down de DESPESA para um filtro sobre `Debito`, com a
+    última movimentação. Urgentes primeiro, depois a mais antiga. Quem chama
+    passa o MESMO filtro do número que o drill explica (SI-85)."""
+    sq = _sq_parado_desde(tenant_id)
+    linhas = (await db.execute(
+        select(Debito, Fornecedor.nome, sq.c.parado_desde)
+        .join(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+        .outerjoin(sq, sq.c.id_debito == Debito.id)
+        .where(filtro)
+        .order_by(Debito.urgente.desc(), Debito.criado_em, Debito.id))).all()
+    return [
+        ItemEtapaPanorama(
+            id=d.id, id_debito=d.id, nome_fornecedor=nome, descricao=d.descricao,
+            valor=d.valor_total, urgente=d.urgente, criado_em=d.criado_em,
+            parado_desde=parado)
+        for d, nome, parado in linhas]
+
+
+async def itens_de_parcela(db: AsyncSession, *, tenant_id: int, filtro) -> list[ItemEtapaPanorama]:
+    """Linhas de drill-down de PARCELA para um filtro sobre `Parcela` + `Debito`
+    (o join já vem feito). Quem chama passa o MESMO filtro do número que o
+    drill explica — etapa do panorama, comprometido da conta (SI-85)."""
+    hoje = _utcnow().date()
+    qtd_parcelas = (select(func.count(Parcela.id))
+                    .where(Parcela.tenant_id == tenant_id,
+                           Parcela.id_debito == Debito.id,
+                           Parcela.excluido.is_(False))
+                    .correlate(Debito).scalar_subquery())
+    linhas = (await db.execute(
+        select(Parcela, Debito, Fornecedor.nome, qtd_parcelas)
+        .join(Debito, Debito.id == Parcela.id_debito)
+        .join(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+        .where(filtro)
+        .order_by(Parcela.vencimento, Parcela.id))).all()
+    return [
+        ItemEtapaPanorama(
+            id=p.id, id_debito=d.id, nome_fornecedor=nome, descricao=d.descricao,
+            valor=p.valor, urgente=d.urgente, criado_em=d.criado_em,
+            parcela_numero=p.numero, qtd_parcelas=int(qtd), vencimento=p.vencimento,
+            vencida=p.vencimento < hoje)
+        for p, d, nome, qtd in linhas]
+
+
+async def itens_da_faixa(db: AsyncSession, *, tenant_id: int,
+                         indice: int) -> ItensEtapaPanoramaOut | None:
+    """As despesas de uma faixa do "Há quanto tempo as despesas esperam?"
+    (SI-85): mesma consulta e mesma régua de faixa do gráfico (`_stmt_em_curso`,
+    `_faixa`). A mais parada primeiro. `None` = faixa inexistente."""
+    if not 0 <= indice < len(_FAIXAS):
+        return None
+    agora = _utcnow()
+    linhas = [(d, nome, parado) for d, nome, parado
+              in (await db.execute(_stmt_em_curso(tenant_id))).all()
+              if _faixa(_dias_parado(agora, parado)) == indice]
+    linhas.sort(key=lambda r: (r[2], r[0].id))
+    return ItensEtapaPanoramaOut(
+        chave=str(indice), rotulo=_FAIXAS[indice][2], tipo="debito", itens=[
+            ItemEtapaPanorama(
+                id=d.id, id_debito=d.id, nome_fornecedor=nome, descricao=d.descricao,
+                valor=d.valor_total, urgente=d.urgente, criado_em=d.criado_em,
+                parado_desde=parado)
+            for d, nome, parado in linhas])
+
+
+SERIES_FLUXO = ("entraram", "autorizadas")
+
+
+async def itens_da_semana(db: AsyncSession, *, tenant_id: int, semana: date,
+                          serie: str) -> ItensEtapaPanoramaOut | None:
+    """Uma coluna do "A fila está crescendo ou encolhendo?" (SI-85).
+
+    - `entraram`: as despesas criadas na semana;
+    - `autorizadas`: os ATOS de autorização da semana (uma linha por ato, que
+      é o que a coluna conta), com a data do ato.
+    Mesmo filtro da contagem (`_filtro_entraram`, `_filtro_autorizadas`,
+    `_semana_de`). `None` = série desconhecida.
+    """
+    chave = semana.isoformat()
+    rotulo = semana.strftime("%d/%m")
+    if serie == "entraram":
+        linhas = (await db.execute(
+            select(Debito, Fornecedor.nome)
+            .join(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+            .where(_filtro_entraram(tenant_id), _semana_de(Debito.criado_em) == chave)
+            .order_by(Debito.criado_em, Debito.id))).all()
+        return ItensEtapaPanoramaOut(chave=f"{chave}:{serie}", rotulo=rotulo, tipo="debito", itens=[
+            ItemEtapaPanorama(
+                id=d.id, id_debito=d.id, nome_fornecedor=nome, descricao=d.descricao,
+                valor=d.valor_total, urgente=d.urgente, criado_em=d.criado_em)
+            for d, nome in linhas])
+    if serie == "autorizadas":
+        linhas = (await db.execute(
+            select(DebitoHistorico, Debito, Fornecedor.nome)
+            .join(Debito, Debito.id == DebitoHistorico.id_debito)
+            .join(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+            .where(_filtro_autorizadas(tenant_id),
+                   _semana_de(DebitoHistorico.criado_em) == chave)
+            .order_by(DebitoHistorico.criado_em, DebitoHistorico.id))).all()
+        return ItensEtapaPanoramaOut(chave=f"{chave}:{serie}", rotulo=rotulo, tipo="debito", itens=[
+            ItemEtapaPanorama(
+                id=h.id, id_debito=d.id, nome_fornecedor=nome, descricao=d.descricao,
+                valor=d.valor_total, urgente=d.urgente, criado_em=d.criado_em,
+                autorizado_em=h.criado_em)
+            for h, d, nome in linhas])
+    return None

@@ -206,8 +206,11 @@ function lerODado(linhas: Linha[], totais: Totais, semVinculacao: number): React
 
 export function DisponibilidadeContas({
   itens,
+  aoAbrirComprometido,
 }: {
   itens: ContaDisponibilidadeItem[];
+  /** SI-85: abre as parcelas que reservam o saldo da conta. */
+  aoAbrirComprometido?: (conta: { id_conta: number; nome: string; comprometido: number }) => void;
 }) {
   const [ordem, setOrdem] = useState<Ordem>("disponibilidade");
   const { can } = useAuth();
@@ -426,6 +429,20 @@ export function DisponibilidadeContas({
                   </Link>
                 ) : (
                   <div className="px-1 py-3">{conteudo}</div>
+                )}
+                {/* Fora do link da conta (botão dentro de link não é válido):
+                    o comprometido abre as parcelas que o reservam (SI-85). */}
+                {aoAbrirComprometido && l.comprometido > 0 && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() =>
+                      aoAbrirComprometido({ id_conta: l.id_conta, nome: l.nome, comprometido: l.comprometido })
+                    }
+                    className="-mt-1 mb-2 ml-1 rounded text-xs text-foreground-muted underline decoration-dotted underline-offset-2 hover:text-foreground hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Comprometido: {fmtBRL(l.comprometido)} · ver parcelas
+                  </button>
                 )}
               </li>
             );

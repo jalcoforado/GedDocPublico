@@ -16,6 +16,8 @@ import {
 } from "recharts";
 
 import { QuadroGrafico } from "@/components/home/graficos";
+import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
+import { DrillAtalhos, DrillBotaoNaFrase, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
 import { api } from "@/lib/api";
 import { EIXO, GRAFICO } from "@/lib/chart-theme";
 
@@ -145,7 +147,139 @@ function Quadro({
   );
 }
 
+/** Uma barra do "Despesas por etapa", como o gráfico a mostrou. */
+interface EtapaClicada {
+  chave: string;
+  rotulo: string;
+  qtd: number;
+  valor: number;
+}
+
+/** Qual número do panorama foi clicado (SI-85). Um modal só atende os três
+ *  gráficos: cada um diz o que é e o número que mostrou. */
+type PedidoPanorama =
+  | ({ tipo: "etapa" } & EtapaClicada)
+  | { tipo: "faixa"; indices: number[]; faixa: string; qtd: number; valor: number }
+  | { tipo: "semana"; semana: string; rotulo: string; serie: "entraram" | "autorizadas"; qtd: number };
+
+/** O que cada barra abre (SI-85). As duas últimas são de PARCELA: depois de
+ *  autorizada, o que anda é a parcela, e é ela que a barra soma. */
+const DRILL_ETAPA: Record<string, { titulo: string; descricao: string; fila: { href: string; rotulo: string } }> = {
+  gestor: {
+    titulo: "Despesas com o gestor",
+    descricao: "Enviadas pelo solicitante, esperando a decisão do gestor.",
+    fila: { href: "/m/pagamentos/solicitacoes/gestor", rotulo: "Abrir a fila do gestor" },
+  },
+  validacao: {
+    titulo: "Despesas em validação",
+    descricao: "Aprovadas pelo gestor, esperando a validação.",
+    fila: { href: "/m/pagamentos/solicitacoes/validacao", rotulo: "Abrir a fila de validação" },
+  },
+  autoridade: {
+    titulo: "Despesas a autorizar",
+    descricao: "Validadas, esperando a autorização da autoridade.",
+    fila: { href: "/m/pagamentos/solicitacoes/autoridade", rotulo: "Abrir a fila de autorização" },
+  },
+  liberar: {
+    titulo: "Parcelas a liberar",
+    descricao: "Parcelas de despesas autorizadas, esperando a liberação do pagamento.",
+    fila: { href: "/m/pagamentos/autorizacao?tab=pagamento", rotulo: "Abrir a fila de liberação" },
+  },
+  pagar: {
+    titulo: "Parcelas na tesouraria",
+    descricao: "Parcelas liberadas, esperando o pagamento pela tesouraria.",
+    fila: { href: "/m/pagamentos/tesouraria", rotulo: "Abrir a tesouraria" },
+  },
+};
+const ETAPAS_DE_PARCELA = new Set(["liberar", "pagar"]);
+const VER_DESPESAS = { href: "/m/pagamentos/solicitacoes", rotulo: "Ver todas as despesas" };
+
+function buscarItens(p: PedidoPanorama) {
+  if (p.tipo === "etapa") return api.pagamentos.itensDaEtapa(p.chave);
+  if (p.tipo === "faixa") {
+    // Várias faixas juntas (a frase "há mais de 7 dias"): uma chamada por faixa,
+    // cada uma com o filtro do gráfico, e as listas somadas.
+    return Promise.all(p.indices.map((i) => api.pagamentos.itensDaFaixa(i))).then((rs) => ({
+      chave: p.indices.join(","),
+      rotulo: p.faixa,
+      tipo: "debito" as const,
+      itens: rs.flatMap((r) => r.itens),
+    }));
+  }
+  return api.pagamentos.itensDaSemana(p.semana, p.serie);
+}
+
+/**
+ * O drill-down de um número do panorama (SI-85). Busca os itens só quando
+ * abre, por uma rota que usa o MESMO filtro do gráfico; a conferência compara
+ * a lista com o número que o gráfico mostrou.
+ */
+function DrillDoPanorama({ pedido, onFechar }: { pedido: PedidoPanorama | null; onFechar: () => void }) {
+  const q = useQuery({
+    queryKey: ["pag-panorama-drill", pedido],
+    queryFn: () => buscarItens(pedido!),
+    enabled: !!pedido,
+  });
+  if (!pedido) return null;
+  const estado = {
+    aberto: true,
+    onFechar,
+    carregando: q.isLoading,
+    erro: q.isError ? "Não foi possível carregar os itens deste número." : null,
+  };
+  const itens = q.data?.itens;
+
+  if (pedido.tipo === "etapa") {
+    const cfg = DRILL_ETAPA[pedido.chave];
+    const comum = {
+      ...estado,
+      titulo: cfg?.titulo ?? pedido.rotulo,
+      descricao: cfg?.descricao,
+      conferencia: { valorNoCartao: pedido.valor, medida: "valor" as const, origem: "o gráfico" },
+      verTudo: cfg?.fila,
+    };
+    return ETAPAS_DE_PARCELA.has(pedido.chave) ? (
+      <DrillParcelas {...comum} itens={itens?.map(parcelaDoItem)} />
+    ) : (
+      <DrillDespesas {...comum} itens={itens} comParada />
+    );
+  }
+
+  if (pedido.tipo === "faixa") {
+    const faixa = pedido.faixa.toLowerCase();
+    return (
+      <DrillDespesas
+        {...estado}
+        titulo={`Esperando há ${faixa}`}
+        descricao={`Despesas em tramitação cuja última movimentação foi há ${faixa}.`}
+        itens={itens}
+        comParada
+        conferencia={{ valorNoCartao: pedido.valor, medida: "valor", origem: "o gráfico" }}
+        verTudo={VER_DESPESAS}
+      />
+    );
+  }
+
+  const autorizadas = pedido.serie === "autorizadas";
+  return (
+    <DrillDespesas
+      {...estado}
+      titulo={`${autorizadas ? "Autorizadas" : "Entraram"} na semana de ${pedido.rotulo}`}
+      descricao={
+        autorizadas
+          ? "Autorizações realizadas nesta semana, independente de quando a despesa foi criada."
+          : "Despesas criadas nesta semana, em qualquer etapa em que estejam hoje."
+      }
+      itens={itens}
+      data={autorizadas ? { titulo: "Autorizada em", de: (d) => d.autorizado_em } : undefined}
+      conferencia={{ valorNoCartao: pedido.qtd, medida: "quantidade", origem: "o gráfico" }}
+      verTudo={VER_DESPESAS}
+    />
+  );
+}
+
 export function PanoramaVisaoGeral() {
+  const drill = useDrillDown<PedidoPanorama>();
   const q = useQuery({
     queryKey: ["pag-panorama"],
     queryFn: () => api.pagamentos.panorama(),
@@ -162,7 +296,8 @@ export function PanoramaVisaoGeral() {
   if (q.isError || !q.data) return null;
   const d = q.data;
 
-  const etapas = d.etapas.map((e) => ({
+  const etapas: EtapaClicada[] = d.etapas.map((e) => ({
+    chave: e.chave,
     rotulo: e.rotulo,
     qtd: e.qtd,
     valor: Number(e.valor),
@@ -181,6 +316,7 @@ export function PanoramaVisaoGeral() {
     .reduce((a, e) => ({ qtd: a.qtd + e.qtd, valor: a.valor + e.valor }), { qtd: 0, valor: 0 });
 
   const fluxo = d.fluxo_semanal.map((f) => ({
+    semana: f.semana,
     rotulo: f.rotulo,
     entraram: f.entraram,
     autorizadas: f.autorizadas,
@@ -190,6 +326,12 @@ export function PanoramaVisaoGeral() {
   const saldoFila = totalEntraram - totalAutorizadas;
 
   if (d.em_curso_qtd === 0 && totalParado === 0) return null;
+
+  const abrirFaixa = (i: number) =>
+    idades[i] && drill.abrir({ tipo: "faixa", indices: [i], ...idades[i] });
+  const abrirSemana = (i: number, serie: "entraram" | "autorizadas") =>
+    fluxo[i] &&
+    drill.abrir({ tipo: "semana", semana: fluxo[i].semana, rotulo: fluxo[i].rotulo, serie, qtd: fluxo[i][serie] });
 
   return (
     <div className="space-y-4">
@@ -201,7 +343,9 @@ export function PanoramaVisaoGeral() {
           maiorEtapa && maiorEtapa.valor > 0 ? (
             <>
               A maior concentração está em{" "}
-              <strong className="font-semibold text-foreground">{maiorEtapa.rotulo}</strong>:{" "}
+              <DrillBotaoNaFrase onClick={() => drill.abrir({ tipo: "etapa", ...maiorEtapa })}>
+                {maiorEtapa.rotulo}
+              </DrillBotaoNaFrase>:{" "}
               {fmtBRL(maiorEtapa.valor)}
               {totalParado > 0
                 ? `, ${((maiorEtapa.valor / totalParado) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do valor em andamento.`
@@ -217,7 +361,18 @@ export function PanoramaVisaoGeral() {
               <XAxis dataKey="rotulo" {...EIXO} interval={0} />
               <YAxis {...EIXO} tickFormatter={fmtCompacto} width={70} />
               <Tooltip content={<TooltipValor />} cursor={{ fill: GRAFICO.cursor }} />
-              <Bar dataKey="valor" radius={[6, 6, 0, 0]} barSize={46}>
+              {/* Clicar na barra abre o drill-down (SI-85). Pelo teclado, o
+                  mesmo drill abre pelas contagens logo abaixo do gráfico. */}
+              <Bar
+                dataKey="valor"
+                radius={[6, 6, 0, 0]}
+                barSize={46}
+                cursor="pointer"
+                onClick={(b) => {
+                  const e = etapas[indiceDaBarra(etapas, b)];
+                  if (e) drill.abrir({ tipo: "etapa", ...e });
+                }}
+              >
                 {etapas.map((e, i) => (
                   <Cell
                     key={e.rotulo}
@@ -239,20 +394,30 @@ export function PanoramaVisaoGeral() {
             validação" com a mesma contagem liam como um número repetido. E a
             unidade é o processo de pagamento, não um "item" genérico. Com duas
             colunas (celular) o tracejado só vale entre as da mesma linha. */}
-        <ul className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-5">
+        <ul aria-label="Abrir uma etapa" className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-5">
           {etapas.map((e) => (
             <li
               key={e.rotulo}
               className="border-dashed border-border px-3 text-xs even:border-l sm:border-l sm:first:border-l-0"
             >
-              <span className="block truncate text-foreground-subtle">{e.rotulo}</span>
-              <span className="block text-foreground">
-                <span className="font-semibold tabular-nums">{e.qtd}</span>{" "}
-                {e.qtd === 1 ? "processo de pagamento" : "processos de pagamento"}
-              </span>
+              {/* Botão (SI-85): a barra do recharts não recebe foco, então é
+                  por aqui que o drill-down abre pelo teclado. */}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => drill.abrir({ tipo: "etapa", ...e })}
+                className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded px-1.5 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="block truncate text-foreground-subtle">{e.rotulo}</span>
+                <span className="block text-foreground">
+                  <span className="font-semibold tabular-nums">{e.qtd}</span>{" "}
+                  {e.qtd === 1 ? "processo de pagamento" : "processos de pagamento"}
+                </span>
+              </button>
             </li>
           ))}
         </ul>
+        <DrillDoPanorama pedido={drill.pedido} onFechar={drill.fechar} />
       </Quadro>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -262,10 +427,20 @@ export function PanoramaVisaoGeral() {
           leitura={
             velhos.qtd > 0 ? (
               <>
-                <strong className="font-semibold text-foreground">
-                  {velhos.qtd} {velhos.qtd === 1 ? "despesa aguarda" : "despesas aguardam"}{" "}
-                  há mais de 7 dias
-                </strong>
+                <DrillBotaoNaFrase
+                  onClick={() =>
+                    drill.abrir({
+                      tipo: "faixa",
+                      indices: idades.map((_, i) => i).slice(2),
+                      faixa: "mais de 7 dias",
+                      qtd: velhos.qtd,
+                      valor: velhos.valor,
+                    })
+                  }
+                >
+                  {velhos.qtd} {velhos.qtd === 1 ? "despesa aguarda" : "despesas aguardam"} há mais de 7
+                  dias
+                </DrillBotaoNaFrase>
                 , somando {fmtBRL(velhos.valor)}. A mais antiga espera há {d.mais_antigo_dias}{" "}
                 {d.mais_antigo_dias === 1 ? "dia" : "dias"}.
               </>
@@ -296,7 +471,13 @@ export function PanoramaVisaoGeral() {
                   tickLine={false}
                 />
                 <Tooltip content={<TooltipValor />} cursor={{ fill: GRAFICO.cursor }} />
-                <Bar dataKey="qtd" radius={[0, 5, 5, 0]} barSize={20}>
+                <Bar
+                  dataKey="qtd"
+                  radius={[0, 5, 5, 0]}
+                  barSize={20}
+                  cursor="pointer"
+                  onClick={(b) => abrirFaixa(indiceDaBarra(idades, b))}
+                >
                   {idades.map((e, i) => (
                     <Cell key={e.faixa} fill={COR_FAIXA[i] ?? GRAFICO.principal} />
                   ))}
@@ -310,6 +491,13 @@ export function PanoramaVisaoGeral() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <DrillAtalhos
+            rotulo="Abrir uma faixa de espera"
+            itens={idades.map((e, i) => ({
+              nome: `${e.faixa}: ${e.qtd} ${e.qtd === 1 ? "despesa" : "despesas"}`,
+              abrir: () => abrirFaixa(i),
+            }))}
+          />
         </Quadro>
 
         <Quadro
@@ -356,6 +544,8 @@ export function PanoramaVisaoGeral() {
                   fill={SERIES_FLUXO.entraram.cor}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={18}
+                  cursor="pointer"
+                  onClick={(b) => abrirSemana(indiceDaBarra(fluxo, b), "entraram")}
                 />
                 <Bar
                   dataKey="autorizadas"
@@ -363,10 +553,21 @@ export function PanoramaVisaoGeral() {
                   fill={SERIES_FLUXO.autorizadas.cor}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={18}
+                  cursor="pointer"
+                  onClick={(b) => abrirSemana(indiceDaBarra(fluxo, b), "autorizadas")}
                 />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          <DrillAtalhos
+            rotulo="Abrir uma coluna do fluxo semanal"
+            itens={fluxo.flatMap((s, i) =>
+              (["entraram", "autorizadas"] as const).map((serie) => ({
+                nome: `Semana de ${s.rotulo}, ${SERIES_FLUXO[serie].nome.toLowerCase()}: ${s[serie]}`,
+                abrir: () => abrirSemana(i, serie),
+              })),
+            )}
+          />
           {/* A autorização conta na semana em que FOI AUTORIZADA, não na semana
               em que a despesa entrou (decisão da squad, 01/12). O Ramom achou
               isso confuso, então a regra fica escrita no próprio gráfico. */}
