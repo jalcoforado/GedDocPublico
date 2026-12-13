@@ -1651,3 +1651,59 @@
     padding-top: calc(var(--respiro) + 2rem);
   }
 }
+
+/* ── Telas de entrada: detalhes animados (2026-12-12, fora de card) ─────────
+   Como no login novo da IAnalisys, na cor do município: rótulo acende no
+   campo em foco, olho discreto, caixa de "Lembrar" que se enche e desenha o
+   visto, botão que sobe no hover e aviso de erro que abre a altura e treme. */
+.rotulo-vivo label { transition: color 200ms; }
+.rotulo-vivo:focus-within label { color: hsl(var(--brand)); }
+
+.olho-entrada { animation: olho-surge 0.12s ease-out both; }
+@keyframes olho-surge { from { opacity: 0; } }
+.olho-risco { stroke-dasharray: 26; transition: stroke-dashoffset 0.12s ease-out; }
+
+.caixa-entrada { transition: background-color 0.12s, border-color 0.12s, transform 0.1s; }
+.caixa-entrada:hover { border-color: hsl(var(--brand-light)); }
+.caixa-entrada:active { transform: scale(0.88); }
+.caixa-entrada:checked {
+  background-color: hsl(var(--brand));
+  border-color: hsl(var(--brand));
+  animation: caixa-pula 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes caixa-pula { 50% { transform: scale(1.12); } }
+.caixa-visto { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 0.1s ease-in; }
+.caixa-entrada:checked + svg .caixa-visto {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.16s cubic-bezier(0.16, 1, 0.3, 1) 0.03s;
+}
+
+.botao-entrar {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s, background-color 0.2s, opacity 0.3s;
+}
+.botao-entrar:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px hsl(var(--brand) / 0.6);
+}
+.botao-entrar:not(:disabled):active { transform: scale(0.985); transition-duration: 0.08s; }
+
+.erro-entrada {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: -1rem;
+  transition: grid-template-rows 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s, margin-top 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.erro-entrada[data-aberto] { grid-template-rows: 1fr; opacity: 1; margin-top: 0; }
+@keyframes erro-treme {
+  20% { transform: translateX(-5px); } 40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); } 80% { transform: translateX(2px); }
+}
+.erro-entrada[data-aberto] .erro-entrada-caixa { animation: erro-treme 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .olho-entrada, .caixa-entrada:checked, .erro-entrada[data-aberto] .erro-entrada-caixa { animation: none; }
+  .olho-risco, .caixa-entrada, .caixa-visto, .caixa-entrada:checked + svg .caixa-visto,
+  .botao-entrar, .erro-entrada, .rotulo-vivo label { transition: none; }
+  .botao-entrar:not(:disabled):hover { transform: none; }
+}

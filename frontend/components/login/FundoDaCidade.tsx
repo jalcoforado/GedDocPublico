@@ -2,11 +2,13 @@
 
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { useBranding } from "@/lib/branding";
+
+import { FundoVidro } from "./FundoVidro";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,8 +19,6 @@ import { cn } from "@/lib/utils";
  * mudar de produto. Mora aqui para não voltarem a divergir.
  */
 
-/** Fotos de fundo que este navegador já carregou nesta visita. */
-const FOTOS_CARREGADAS = new Set<string>();
 /** Se alguma tela de entrada já abriu nesta visita (o cartão não anima de novo). */
 const MOLDURA_JA_ABERTA = { valor: false };
 
@@ -41,12 +41,14 @@ export function useBrandingPronto(): boolean {
 }
 
 /**
- * A foto do município em tela cheia, com um véu e o conteúdo centralizado.
+ * A moldura das telas de entrada: o fundo de vidro na cor do município e o
+ * conteúdo centralizado.
  *
- * Empilhamento pela ORDEM do DOM (foto → véu → conteúdo → crédito). A foto
- * vai em COR. O véu é NEUTRO (preto translúcido), não a cor do município: o
- * véu laranja de 2026-10 tingia o pórtico da arte de Itaitinga. Ele só baixa
- * a foto um tom, como o fundo de um modal, para o cartão ler na frente dela.
+ * Até 2026-12-12 o fundo era a foto do município (`imagem_login_url`) sob um
+ * véu escuro; desde então (fora de card, pedido do Heitor: "como o login novo
+ * da IAnalisys, nas cores de Itaitinga") é o `FundoVidro`, desenhado em SVG
+ * com as cores do tema. A foto continua no cadastro do município, só não
+ * aparece aqui.
  */
 export function FundoDaCidade({
   children,
@@ -54,86 +56,25 @@ export function FundoDaCidade({
 }: {
   children: React.ReactNode;
   /**
-   * Página mais alta que a tela (Carta de serviços): a foto e o véu ficam
-   * PARADOS atrás (`fixed`) enquanto o conteúdo rola, e o conteúdo começa no
-   * topo em vez de centralizado. Sem isso a foto esticava junto com a página.
+   * Página mais alta que a tela (Carta de serviços): o fundo fica PARADO
+   * atrás (`fixed`) enquanto o conteúdo rola, e o conteúdo começa no topo em
+   * vez de centralizado.
    */
   rolavel?: boolean;
 }) {
-  const branding = useBranding();
-  const pronto = useBrandingPronto();
-
-  // A foto entra com fade quando termina de carregar. Sem isso, em conexão
-  // lenta ela era pintada de cima para baixo, aos pedaços, por vários
-  // segundos. O `ref` cobre o caso em que o navegador já a tinha em cache e o
-  // `load` dispara antes de o React anexar o `onLoad`.
-  //
-  // Cada tela de entrada monta a sua moldura. Sem lembrar das fotos já
-  // carregadas, ir do login para "Criar conta" recomeçava o fade do zero e o
-  // fundo piscava por baixo dela. Foto já vista entra pronta e sem fade.
-  const fotoUrl = branding?.imagem_login_url ?? null;
-  const jaVista = fotoUrl !== null && FOTOS_CARREGADAS.has(fotoUrl);
-  const fotoRef = useRef<HTMLImageElement>(null);
-  const [fotoPronta, setFotoPronta] = useState(jaVista);
-  useEffect(() => {
-    const img = fotoRef.current;
-    const ok = img?.complete === true && img.naturalWidth > 0;
-    if (ok && fotoUrl) FOTOS_CARREGADAS.add(fotoUrl);
-    setFotoPronta(ok || (fotoUrl !== null && FOTOS_CARREGADAS.has(fotoUrl)));
-  }, [fotoUrl]);
-
   // O cartão sobe com animação só na primeira tela de entrada da visita.
   // Passando de uma para a outra, a moldura fica parada e só o conteúdo troca.
   useEffect(() => {
     MOLDURA_JA_ABERTA.valor = true;
   }, []);
 
-  // Fundo enquanto a foto carrega: um neutro escuro, o mesmo tom do véu.
-  // Era a cor de destaque do município (laranja em Itaitinga), e ela piscava
-  // antes da foto. A cor do município só fica como fundo para o tenant sem
-  // foto. Antes de o branding chegar, o neutro da tela. Vai por `style`
-  // porque vem do banco.
-  const tinta = !pronto
-    ? "hsl(var(--muted))"
-    : fotoUrl
-      ? "hsl(var(--neutral-900))"
-      : (branding?.cor_destaque ?? branding?.cor_primaria ?? "hsl(var(--brand))");
-
   return (
     <main
-      className="relative isolate flex min-h-dvh flex-col overflow-hidden"
-      style={{ backgroundColor: tinta }}
+      className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-background"
     >
-      {fotoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          ref={fotoRef}
-          src={fotoUrl}
-          alt=""
-          // É a maior imagem da tela: pede prioridade de rede.
-          fetchPriority="high"
-          decoding="async"
-          onLoad={() => {
-            if (fotoUrl) FOTOS_CARREGADAS.add(fotoUrl);
-            setFotoPronta(true);
-          }}
-          // Ancorar a 15% da largura poupa o texto da arte, à esquerda, onde
-          // a tela é mais estreita que a foto.
-          className={cn(
-            rolavel ? "fixed" : "absolute",
-            "inset-0 -z-10 h-full w-full object-cover object-[15%_50%]",
-            !jaVista && "transition-opacity duration-slow motion-reduce:transition-none",
-            fotoPronta ? "opacity-100" : "opacity-0",
-          )}
-        />
-      ) : null}
-      <div
-        className={cn(
-          rolavel ? "fixed" : "absolute",
-          "inset-0 -z-10 bg-gradient-to-b from-black/25 via-black/35 to-black/55 dark:from-black/45 dark:via-black/55 dark:to-black/70",
-        )}
-        aria-hidden="true"
-      />
+      <div className={cn(rolavel ? "fixed" : "absolute", "inset-0 -z-10")}>
+        <FundoVidro />
+      </div>
 
       <div
         className={cn(
@@ -144,13 +85,6 @@ export function FundoDaCidade({
         {children}
       </div>
 
-      {branding?.imagem_login_credito ? (
-        // Atribuição exigida pela licença da foto: fica legível, não
-        // escondida de leitor de tela.
-        <p className="px-4 pb-3 text-center text-[11px] text-white/80 sm:text-left">
-          {branding.imagem_login_credito}
-        </p>
-      ) : null}
     </main>
   );
 }
@@ -227,7 +161,7 @@ export function TopoDoCartao({
       <div
         className={cn(
           "flex items-center justify-center transition-opacity duration-slow motion-reduce:transition-none",
-          compacto ? "min-h-12" : "min-h-16 [@media(max-height:760px)]:min-h-12",
+          compacto ? "min-h-12" : "min-h-16 [@media(max-height:900px)]:min-h-12",
           pronto ? "opacity-100" : "opacity-0",
         )}
       >
@@ -235,7 +169,7 @@ export function TopoDoCartao({
           <MarcaDoMunicipio
             className={cn(
               "max-w-full",
-              compacto ? "h-12" : "h-16 [@media(max-height:760px)]:h-12",
+              compacto ? "h-12" : "h-16 [@media(max-height:900px)]:h-12",
             )}
           />
         ) : (
@@ -253,7 +187,7 @@ export function TopoDoCartao({
         <h1
           className={cn(
             "font-display text-2xl font-semibold tracking-tight text-foreground",
-            compacto ? "mt-3" : "mt-4",
+            compacto ? "mt-3" : "mt-4 [@media(max-height:900px)]:mt-3",
           )}
         >
           {titulo}

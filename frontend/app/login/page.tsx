@@ -1,9 +1,9 @@
 "use client";
 
-import { ShieldCheck, User, Users } from "lucide-react";
+import { ArrowRight, Lock, Mail, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AtalhosPublicos, CAMPO_LOGIN, CAMPO_SENHA_LOGIN } from "@/components/login/comum";
 import { EntrarComGoogle, mensagemDoGoogle } from "@/components/login/EntrarComGoogle";
@@ -14,6 +14,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { type LoginResponse, api } from "@/lib/api";
 import { useBranding } from "@/lib/branding";
 import { destinoDaQuery } from "@/lib/destino-login";
+import { cn } from "@/lib/utils";
 
 const DEV = process.env.NODE_ENV !== "production";
 
@@ -50,6 +51,8 @@ export default function LoginPage() {
   const [desafio, setDesafio] = useState<{ token: string; email: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Cada erro novo treme o aviso, mesmo com o mesmo texto.
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     const salvo = emailLembrado();
@@ -59,7 +62,10 @@ export default function LoginPage() {
     }
     // Volta do login com o Google sem sessão (`?google=<motivo>`, SI-32).
     const doGoogle = mensagemDoGoogle(window.location.search);
-    if (doGoogle) setError(doGoogle);
+    if (doGoogle) {
+      setError(doGoogle);
+      setTentativa((t) => t + 1);
+    }
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -85,6 +91,7 @@ export default function LoginPage() {
       entrou(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao autenticar");
+      setTentativa((t) => t + 1);
     } finally {
       setLoading(false);
     }
@@ -136,85 +143,90 @@ export default function LoginPage() {
             {etapa === "esqueci" && <EsqueciSenha emailInicial={email} onVoltar={voltarAoLogin} />}
 
             {etapa === "senha" && (
-            <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
-              <div>
-                <label htmlFor="email" className="sr-only">
+            <form onSubmit={handleSubmit} className="entrada-cascata mt-5 flex flex-col gap-4 [@media(max-height:900px)]:mt-4 [@media(max-height:900px)]:gap-3" noValidate>
+              <div className="rotulo-vivo">
+                <label htmlFor="email" className="mb-1 block px-0.5 text-xs font-medium text-foreground-muted">
                   E-mail
                 </label>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="username"
-                  inputMode="email"
-                  placeholder="E-mail"
-                  required
-                  className={CAMPO_LOGIN}
-                />
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="username"
+                    inputMode="email"
+                    placeholder="voce@prefeitura.gov.br"
+                    required
+                    className={cn(CAMPO_LOGIN, "pl-11")}
+                  />
+                </div>
               </div>
-              <div>
-                <label htmlFor="senha" className="sr-only">
-                  Senha
-                </label>
-                <PasswordInput
-                  id="senha"
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder="Senha"
-                  required
-                  className={CAMPO_SENHA_LOGIN}
-                />
+              <div className="rotulo-vivo">
+                <div className="mb-1 flex items-baseline justify-between gap-3 px-0.5">
+                  <label htmlFor="senha" className="text-xs font-medium text-foreground-muted">
+                    Senha
+                  </label>
+                  {/* Só com a conta por e-mail ligada: sem ela o link não chegaria. */}
+                  {branding?.conta_por_email && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setEtapa("esqueci");
+                      }}
+                      className="rounded text-xs font-medium text-accent-dark transition-colors duration-fast hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Esqueci minha senha
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <PasswordInput
+                    id="senha"
+                    value={senha}
+                    onChange={(e) => setSenha(e.target.value)}
+                    autoComplete="current-password"
+                    placeholder="Sua senha"
+                    required
+                    olhoDiscreto
+                    className={cn(CAMPO_SENHA_LOGIN, "!pl-11")}
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 px-1 pt-1 text-sm">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-foreground-muted">
+              <label className="-mt-0.5 inline-flex cursor-pointer select-none items-center gap-2.5 px-0.5 text-[13px] leading-none text-foreground-muted transition-colors duration-fast hover:text-foreground">
+                <span className="relative inline-flex h-4 w-4 shrink-0">
                   <input
                     type="checkbox"
                     checked={lembrar}
                     onChange={(e) => setLembrar(e.target.checked)}
-                    className="peer sr-only"
+                    className="caixa-entrada h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <ShieldCheck
-                    className="h-5 w-5 text-accent opacity-50 transition-opacity duration-fast peer-checked:opacity-100 peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
-                    aria-hidden="true"
-                  />
-                  Lembrar meu e-mail
-                </label>
-                {/* Só com a conta por e-mail ligada: sem ela o link não chegaria. */}
-                {branding?.conta_por_email && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setEtapa("esqueci");
-                    }}
-                    className="-mx-1.5 rounded px-1.5 py-0.5 text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    Esqueci minha senha
-                  </button>
-                )}
-              </div>
+                  <svg viewBox="0 0 16 16" aria-hidden="true" className="pointer-events-none absolute inset-0 h-4 w-4 text-white">
+                    <path className="caixa-visto" d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                Lembrar meu e-mail neste dispositivo
+              </label>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
-                >
-                  {error}
-                </div>
-              )}
+              <AvisoErro erro={error} tentativa={tentativa} />
 
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-2 gap-3">
                 <button
                   type="submit"
                   disabled={loading}
                   aria-label="Entrar como servidor"
-                  className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+                  className="botao-entrar group inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <Users className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
-                  {loading ? "Entrando..." : "Entrar"}
+                  {loading ? "Entrando..." : (
+                    <>
+                      Entrar
+                      <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-300 ease-out group-hover:translate-x-1" aria-hidden="true" />
+                    </>
+                  )}
                 </button>
                 <Link
                   href="/cidadao/login"
@@ -226,7 +238,7 @@ export default function LoginPage() {
               </div>
 
               {DEV && (
-                <p className="text-center text-[11px] text-foreground-subtle">
+                <p className="text-center text-[11px] text-foreground-subtle [@media(max-height:900px)]:-mt-1.5">
                   Modo dev — credenciais pré-preenchidas
                 </p>
               )}
@@ -236,7 +248,7 @@ export default function LoginPage() {
             {/* SI-32 — só com o Google configurado no servidor. */}
             {etapa === "senha" && branding?.login_google && <EntrarComGoogle className="mt-4" />}
 
-            <p className="mt-5 px-2 text-sm text-foreground-muted">
+            <p className="mt-5 px-2 text-sm text-foreground-muted [@media(max-height:900px)]:mt-4">
               {/* Servidor não se cadastra: quem cria o acesso dele é a prefeitura. */}
               Cidadão sem conta?{" "}
               <Link
@@ -247,8 +259,31 @@ export default function LoginPage() {
               </Link>
             </p>
 
-            <AtalhosPublicos className="mt-5 [@media(max-height:760px)]:mt-4" />
+            <AtalhosPublicos className="mt-5 [@media(max-height:900px)]:mt-4" />
       </CartaoDaCidade>
     </FundoDaCidade>
+  );
+}
+
+/**
+ * Aviso de erro sempre montado (como no login da IAnalisys): abre e fecha a
+ * altura em vez de o cartão dar um salto, e treme uma vez a cada tentativa.
+ * Guarda o último texto para ele não sumir no meio do fechamento.
+ */
+function AvisoErro({ erro, tentativa }: { erro: string | null; tentativa: number }) {
+  const ultimo = useRef(erro);
+  if (erro) ultimo.current = erro;
+  return (
+    <div className="erro-entrada" data-aberto={erro ? "" : undefined} aria-hidden={!erro}>
+      <div className="min-h-0 overflow-hidden">
+        <div
+          key={tentativa}
+          role={erro ? "alert" : undefined}
+          className="erro-entrada-caixa rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger-soft-foreground"
+        >
+          {ultimo.current}
+        </div>
+      </div>
+    </div>
   );
 }
