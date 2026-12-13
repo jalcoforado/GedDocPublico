@@ -73,7 +73,7 @@ export function EtapaCodigo({
 
   return (
     <form onSubmit={confirmar} className="mt-5 space-y-4 motion-safe:animate-slide-up" noValidate>
-      <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
+      <div className="flex items-start gap-3 rounded-lg border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
         <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
         <p>
           Enviamos um código de 6 dígitos para{" "}
@@ -111,7 +111,7 @@ export function EtapaCodigo({
       {erro && (
         <div
           role="alert"
-          className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
+          className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
         >
           {erro}
         </div>

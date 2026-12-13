@@ -77,7 +77,7 @@ export function NovaSenhaForm({
         )}
       </div>
       {erro && (
-        <div role="alert" className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
+        <div role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
           {erro}
         </div>
       )}

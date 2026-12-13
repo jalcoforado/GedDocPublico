@@ -10,19 +10,27 @@ import { cn } from "@/lib/utils";
  * no que parecia outro produto.
  */
 
-/** Campo em pílula do layout de referência (protótipo Figma "Sistema - Aprimora"). */
+/**
+ * Campo das telas de entrada. Até 2026-12-12 era a pílula do protótipo Figma
+ * "Sistema - Aprimora"; desde então (fora de card, pedido do Heitor) segue o
+ * login da IAnalisys: retangular com canto de 6px, concêntrico com o cartão de
+ * vidro, e no foco a borda em degradê na cor do município (`.campo-entrada`,
+ * em `globals.css`) no lugar do anel liso.
+ */
 export const CAMPO_LOGIN =
-  "flex h-12 w-full rounded-full border border-border-strong bg-transparent px-6 text-base text-foreground shadow-input transition-colors duration-fast placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "campo-entrada flex h-11 w-full rounded-md border border-border-strong bg-background px-4 text-base text-foreground shadow-input placeholder:text-muted-foreground hover:border-brand/40 focus-visible:outline-none";
 
 /**
  * O mesmo campo, aplicado ao `PasswordInput`. Os `!` são necessários: as
- * classes de raio/altura/fundo do componente vêm depois no CSS e venceriam.
+ * classes de raio/altura do componente vêm depois no CSS e venceriam. O fundo
+ * fica sem `!`, senão apagaria o degradê da borda no foco.
  */
-export const CAMPO_SENHA_LOGIN = "!h-12 !rounded-full !border-border-strong !bg-transparent !px-6";
+export const CAMPO_SENHA_LOGIN =
+  "campo-entrada !h-11 !rounded-md !border-border-strong !px-4 !pr-11 hover:!border-brand/40";
 
-/** Botão em pílula; a cor vem de quem usa. */
+/** Botão das telas de entrada (canto de 6px, como os campos); a cor vem de quem usa. */
 export const BOTAO_LOGIN =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 font-display text-base font-medium transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-md px-4 font-display text-base font-medium transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60";
 
 const ATALHOS = [
   {
@@ -55,7 +63,7 @@ export function AtalhosPublicos({ className }: { className?: string }) {
           <li key={href}>
             <Link
               href={href}
-              className="flex h-full items-start gap-3 rounded-2xl border border-border px-4 py-3 transition-colors duration-fast hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="flex h-full items-start gap-3 rounded-lg border border-border px-4 py-3 transition-colors duration-fast hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <Icone className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
               <span className="min-w-0">

@@ -142,12 +142,12 @@ export default function CidadaoLoginPage() {
           </p>
           {campoDocumento("cpf-esqueci", true)}
           {aviso && (
-            <p role="status" className="rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
+            <p role="status" className="rounded-lg border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
               {aviso} O link vale por 1 hora.
             </p>
           )}
           {err && (
-            <div role="alert" className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
+            <div role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
               {err}
             </div>
           )}
@@ -223,7 +223,7 @@ export default function CidadaoLoginPage() {
         {err && (
           <div
             role="alert"
-            className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
+            className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
           >
             {err}
             {naoConfirmado && (
@@ -239,7 +239,7 @@ export default function CidadaoLoginPage() {
           </div>
         )}
         {aviso && !err && (
-          <p role="status" className="rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
+          <p role="status" className="rounded-lg border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
             {aviso}
           </p>
         )}

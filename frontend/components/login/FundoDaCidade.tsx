@@ -157,8 +157,17 @@ export function FundoDaCidade({
 
 /**
  * O cartão de vidro no centro da moldura, com a assinatura do produto no pé.
- * A largura vem de quem usa (`className`): o login cabe em 30rem, o cadastro
- * em duas colunas precisa de mais. `voltar` põe um link discreto no canto.
+ *
+ * Desde 2026-12-12 (fora de card, pedido do Heitor: "mais parecido com o
+ * login da IAnalisys") são duas camadas: um aro de vidro fosco por fora
+ * (`.entrada-aro`) e o cartão leitoso por dentro (`.entrada-vidro`), com
+ * cantos concêntricos e a sombra na cor do município. O conteúdo entra em
+ * cascata, um bloco por vez. Os estilos moram em `globals.css`.
+ *
+ * A largura vem de quem usa (`className`, aplicado ao aro): o login cabe em
+ * 30rem, o cadastro em duas colunas precisa de mais. O respiro interno é do
+ * próprio cartão — não passe `px-*`/`py-*`. `voltar` põe um link discreto no
+ * canto.
  */
 export function CartaoDaCidade({
   children,
@@ -171,28 +180,23 @@ export function CartaoDaCidade({
 }) {
   const [anima] = useState(() => !MOLDURA_JA_ABERTA.valor);
   return (
-    <div
-      className={cn(
-        "relative w-full max-w-[30rem] rounded-3xl border border-white/20 bg-background/90 px-6 py-8 shadow-xl ring-1 ring-black/5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 sm:px-10 sm:py-8 dark:border-white/10 [@media(max-height:760px)]:sm:py-6",
-        anima && "motion-safe:animate-slide-up",
-        voltar && "pt-14 sm:pt-8",
-        className,
-      )}
-    >
-      {voltar ? (
-        <Link
-          href={voltar.href}
-          className="absolute left-4 top-4 inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-sm text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          {voltar.rotulo}
-        </Link>
-      ) : null}
-      {/* Da segunda tela de entrada em diante o cartão fica parado e só o
-          conteúdo troca: um esmaecer curto, só de opacidade, para a troca não
-          ser um corte seco (e não chamar atenção). */}
-      <div className={anima ? undefined : "motion-safe:animate-fade-in"}>{children}</div>
-      <AssinaturaAprimora className="mt-5 border-t border-border pt-4" />
+    <div className={cn("entrada-aro w-full max-w-[30rem]", anima && "entrada-cartao", className)}>
+      <div className="entrada-vidro" data-voltar={voltar ? "" : undefined}>
+        {voltar ? (
+          <Link
+            href={voltar.href}
+            className="absolute left-[calc(var(--respiro)/2)] top-[calc(var(--respiro)/2)] inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-sm text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {voltar.rotulo}
+          </Link>
+        ) : null}
+        {/* Da segunda tela de entrada em diante o cartão fica parado e só o
+            conteúdo troca: um esmaecer curto, só de opacidade, para a troca não
+            ser um corte seco (e não chamar atenção). */}
+        <div className={anima ? "entrada-cascata" : "motion-safe:animate-fade-in"}>{children}</div>
+        <AssinaturaAprimora className="mt-5 border-t border-border pt-4" />
+      </div>
     </div>
   );
 }

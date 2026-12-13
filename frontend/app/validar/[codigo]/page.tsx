@@ -128,7 +128,7 @@ function Resultado({ codigo, r }: { codigo: string; r: ValidacaoPublica }) {
     <div>
       <div
         className={cn(
-          "mt-4 flex items-start gap-3 rounded-2xl border p-4 text-left",
+          "mt-4 flex items-start gap-3 rounded-lg border p-4 text-left",
           integro ? "border-success/40 bg-success-soft" : "border-danger/40 bg-danger-soft",
         )}
       >

@@ -52,7 +52,7 @@ export function EsqueciSenha({
   if (enviado) {
     return (
       <div className="mt-5 space-y-4 motion-safe:animate-slide-up">
-        <div role="status" className="flex items-start gap-3 rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
+        <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-surface-1 px-4 py-3 text-sm text-foreground-muted">
           <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
           <p>{enviado} O link vale por 1 hora.</p>
         </div>
@@ -84,7 +84,7 @@ export function EsqueciSenha({
         />
       </div>
       {erro && (
-        <div role="alert" className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
+        <div role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground">
           {erro}
         </div>
       )}

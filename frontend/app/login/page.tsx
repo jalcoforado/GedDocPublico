@@ -168,7 +168,7 @@ export default function LoginPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 px-4 pt-1 text-sm">
+              <div className="flex items-center justify-between gap-3 px-1 pt-1 text-sm">
                 <label className="inline-flex cursor-pointer items-center gap-2 text-foreground-muted">
                   <input
                     type="checkbox"
@@ -200,7 +200,7 @@ export default function LoginPage() {
               {error && (
                 <div
                   role="alert"
-                  className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
+                  className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger-soft-foreground"
                 >
                   {error}
                 </div>
@@ -211,14 +211,14 @@ export default function LoginPage() {
                   type="submit"
                   disabled={loading}
                   aria-label="Entrar como servidor"
-                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 font-display text-base font-medium text-primary-foreground shadow-sm transition-all duration-fast hover:bg-primary/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Users className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
                   {loading ? "Entrando..." : "Entrar"}
                 </button>
                 <Link
                   href="/cidadao/login"
-                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-accent px-4 font-display text-base font-medium text-accent-dark transition-colors duration-fast hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   <User className="h-5 w-5 shrink-0 max-[400px]:hidden" aria-hidden="true" />
                   Sou cidadão

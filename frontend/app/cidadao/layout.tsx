@@ -186,7 +186,7 @@ function PainelPublico({ children, estreito = false }: { children: React.ReactNo
   const pathname = usePathname();
   // Carta → serviço: o painel fica, a largura desliza e o conteúdo esmaece.
   return (
-    <CartaoDaCidade className={cn("px-4 py-5 transition-[max-width] duration-slow ease-out motion-reduce:transition-none sm:px-9 sm:py-7", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
+    <CartaoDaCidade className={cn("transition-[max-width] duration-slow ease-out motion-reduce:transition-none", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
       <div className="flex items-center justify-between gap-3">
         <div className={cn("min-h-9 transition-opacity duration-slow sm:min-h-11", pronto ? "opacity-100" : "opacity-0")}>
           {pronto ? <MarcaDoMunicipio className="h-9 max-w-[45vw] sm:h-11" /> : null}
