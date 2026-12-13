@@ -129,7 +129,7 @@ describe("drill-down da aba Indicadores (SI-85)", { timeout: 20000 }, () => {
     await abrir();
     await userEvent.click(screen.getByRole("button", { name: /^Vencidas/ }));
     const dialogo = await screen.findByRole("dialog", { name: "Parcelas vencidas" });
-    expect(m.parcelas).toHaveBeenCalledWith("vencidas", undefined);
+    expect(m.parcelas).toHaveBeenCalledWith("vencidas", undefined, undefined);
     expect(await within(dialogo).findByTestId("drill-quantidade")).toHaveTextContent("1 parcela");
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o cartão");
     expect(within(dialogo).getByRole("link", { name: /Construtora Norte/ })).toHaveAttribute(
@@ -148,7 +148,7 @@ describe("drill-down da aba Indicadores (SI-85)", { timeout: 20000 }, () => {
     await abrir();
     await userEvent.click(screen.getByRole("button", { name: /^Aguardando aprovação/ }));
     const dialogo = await screen.findByRole("dialog", { name: "Aguardando aprovação" });
-    expect(m.despesas).toHaveBeenCalledWith("aguardando_aprovacao");
+    expect(m.despesas).toHaveBeenCalledWith("aguardando_aprovacao", undefined);
     expect(await within(dialogo).findByTestId("drill-quantidade")).toHaveTextContent("2 despesas");
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o cartão");
   });
@@ -205,7 +205,7 @@ describe("drill-down da aba Indicadores (SI-85)", { timeout: 20000 }, () => {
     await abrir();
     await userEvent.click(screen.getByRole("button", { name: /Comprometido: .* ver parcelas/ }));
     const dialogo = await screen.findByRole("dialog", { name: "Comprometido em Conta Movimento" });
-    expect(m.parcelas).toHaveBeenCalledWith("comprometido", 1);
+    expect(m.parcelas).toHaveBeenCalledWith("comprometido", 1, undefined);
     await waitFor(() =>
       expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o cartão"),
     );

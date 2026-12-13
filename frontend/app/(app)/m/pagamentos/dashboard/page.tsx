@@ -44,6 +44,12 @@ import {
 } from "@/lib/api";
 import { DisponibilidadeContas } from "@/components/pagamentos/DisponibilidadeContas";
 import { DrillDoPainel, type PedidoPainel } from "@/components/pagamentos/DrillDoPainel";
+import {
+  FiltroSecretaria,
+  rotuloSecretaria,
+  useSecretariaDaUrl,
+  useSecretarias,
+} from "@/components/pagamentos/FiltroSecretaria";
 import { DrillAtalhos, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
@@ -293,13 +299,19 @@ const NOME_DIMENSAO: Record<DimensaoDespesa, string> = {
 
 export default function PagamentosDashboardPage() {
   const [meses, setMeses] = useState(12);
+  // Recortes por clique nas barras — menos a secretaria, que mora na URL
+  // (SI-95): o seletor do cabeçalho e o clique na barra "Despesa por
+  // secretaria" são o MESMO recorte, e ele segue para a Visão geral.
   const [filtros, setFiltros] = useState<RotuloFiltro[]>([]);
+  const [unidade, setUnidade] = useSecretariaDaUrl();
+  const secretarias = useSecretarias();
   // SI-85: um modal só para todos os números da aba.
   const drill = useDrillDown<PedidoPainel>();
 
-  const filtrosQuery: FiltrosDespesa = Object.fromEntries(
-    filtros.map((f) => [f.dimensao, f.id]),
-  );
+  const filtrosQuery: FiltrosDespesa = {
+    ...Object.fromEntries(filtros.map((f) => [f.dimensao, f.id])),
+    ...(unidade !== undefined ? { unidade } : {}),
+  };
 
   const q = useQuery({
     queryKey: ["pag-dashboard", meses, filtrosQuery],
@@ -313,10 +325,17 @@ export default function PagamentosDashboardPage() {
    *  em vez de empilhar duas — duas secretarias ao mesmo tempo seria um
    *  "ou" que o backend não faz e que o leitor não esperaria. */
   const aplicarFiltro = (dimensao: DimensaoDespesa, id: number, rotulo: string) => {
+    if (dimensao === "unidade") return setUnidade(id);
     setFiltros((cur) => [...cur.filter((f) => f.dimensao !== dimensao), { dimensao, id, rotulo }]);
   };
-  const removerFiltro = (dimensao: DimensaoDespesa) =>
+  const removerFiltro = (dimensao: DimensaoDespesa) => {
+    if (dimensao === "unidade") return setUnidade(undefined);
     setFiltros((cur) => cur.filter((f) => f.dimensao !== dimensao));
+  };
+  const limparRecortes = () => {
+    setFiltros([]);
+    setUnidade(undefined);
+  };
 
   if (q.isLoading) {
     return (
@@ -364,6 +383,21 @@ export default function PagamentosDashboardPage() {
   const {
     kpis, fluxo_mensal, por_natureza, por_fonte, maiores_debitos, alertas,
   } = d;
+  // Os recortes ativos, com a secretaria primeiro. O rótulo dela vem da lista
+  // do filtro (ou da barra do gráfico, se a lista ainda não chegou).
+  const secretariaAtiva = secretarias.data?.find((s) => s.id === unidade);
+  const recortes: RotuloFiltro[] = [
+    ...(unidade !== undefined
+      ? [{
+          dimensao: "unidade" as const,
+          id: unidade,
+          rotulo: secretariaAtiva
+            ? rotuloSecretaria(secretariaAtiva)
+            : (d.por_secretaria ?? []).find((s) => s.id === unidade)?.descricao ?? `nº ${unidade}`,
+        }]
+      : []),
+    ...filtros,
+  ];
   // Campos do painel executivo: a resposta pode não trazê-los (backend antigo
   // ou período sem pagamento), e lista vazia é o estado correto nos dois casos.
   const por_secretaria = d.por_secretaria ?? [];
@@ -416,27 +450,30 @@ export default function PagamentosDashboardPage() {
             : "Visão consolidada de caixa, despesas e alertas do módulo de Despesa."
         }
         actions={
-          <Select
-            value={meses}
-            onChange={(e) => setMeses(Number(e.target.value))}
-            aria-label="Período do fluxo mensal"
-            className="w-auto"
-          >
-            {PERIODOS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </Select>
+          <>
+            <FiltroSecretaria valor={unidade} onChange={setUnidade} />
+            <Select
+              value={meses}
+              onChange={(e) => setMeses(Number(e.target.value))}
+              aria-label="Período do fluxo mensal"
+              className="w-auto"
+            >
+              {PERIODOS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+          </>
         }
       />
       <NavVisaoFinanceiro />
 
-      {filtros.length > 0 && (
+      {recortes.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-card border border-brand/30 bg-brand/5 px-3 py-2">
           <Filter className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
           <span className="text-xs font-medium text-foreground">Recorte ativo:</span>
-          {filtros.map((f) => (
+          {recortes.map((f) => (
             <button
               key={f.dimensao}
               type="button"
@@ -449,7 +486,7 @@ export default function PagamentosDashboardPage() {
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
           ))}
-          <Button variant="ghost" size="sm" onClick={() => setFiltros([])}>
+          <Button variant="ghost" size="sm" onClick={limparRecortes}>
             Ver tudo
           </Button>
           {d.total_filtrado != null && (
@@ -470,14 +507,22 @@ export default function PagamentosDashboardPage() {
         </div>
       )}
 
-      {/* Linha 1 — KPIs. NÃO são recortados: saldo é da conta bancária, não da
-          secretaria. Dizer isso é obrigatório — um filtro que silenciosamente
-          não se aplica a alguns números é pior que não ter filtro. */}
-      {filtros.length > 0 && (
+      {/* Linha 1 — KPIs. Os de saldo NÃO são recortados: saldo é da conta
+          bancária, não da secretaria. Os de despesa seguem a secretaria
+          (SI-95), e só ela. Dizer isso é obrigatório — um filtro que
+          silenciosamente não se aplica a alguns números é pior que não ter
+          filtro. */}
+      {recortes.length > 0 && (
         <p className="-mb-3 text-xs text-foreground-subtle">
-          Os indicadores de saldo abaixo seguem consolidados: saldo, disponível e comprometido são
-          da conta bancária e não se recortam por secretaria, fornecedor ou contrato. O recorte
-          vale para os gráficos de despesa paga.
+          {unidade !== undefined
+            ? "A secretaria recorta também os indicadores de despesa: a vencer, vencidas, pago no mês e aguardando aprovação ou autorização. "
+            : ""}
+          Saldo, disponível, comprometido, fluxo de caixa e disponibilidade por conta são da conta
+          bancária e seguem consolidados
+          {filtros.length > 0
+            ? "; fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa paga"
+            : ""}
+          . Alertas e maiores débitos seguem consolidados.
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -2661,6 +2661,13 @@ export interface ItemEtapaPanorama {
   autorizado_em?: string | null;
 }
 
+/** Uma opção do filtro por secretaria do painel de Despesa (SI-95). */
+export interface SecretariaFiltro {
+  id: number;
+  sigla: string | null;
+  nome: string;
+}
+
 export interface ItensEtapaPanorama {
   chave: string;
   rotulo: string;
@@ -5813,21 +5820,28 @@ export const api = {
       impacto: () =>
         request<ImpactoAutorizacoes>("/pagamentos/autorizacao/impacto"),
     },
-    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal. */
-    panorama: () => request<PanoramaVisaoGeral>("/pagamentos/panorama"),
+    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal.
+     *  `unidade` (SI-95) recorta tudo pela secretaria de origem da despesa,
+     *  e vale igual para os drills abaixo. */
+    panorama: (unidade?: number) =>
+      request<PanoramaVisaoGeral>(`/pagamentos/panorama${qs({ unidade })}`),
+    /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
+    secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
     /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o
      *  mesmo filtro da barra: a soma dos itens é o número dela. */
-    itensDaEtapa: (chave: string) =>
-      request<ItensEtapaPanorama>(`/pagamentos/panorama/etapas/${encodeURIComponent(chave)}`),
+    itensDaEtapa: (chave: string, unidade?: number) =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/etapas/${encodeURIComponent(chave)}${qs({ unidade })}`,
+      ),
     /** As despesas de uma faixa do envelhecimento (0 = "Até 3 dias"). */
-    itensDaFaixa: (indice: number) =>
-      request<ItensEtapaPanorama>(`/pagamentos/panorama/envelhecimento/${indice}`),
+    itensDaFaixa: (indice: number, unidade?: number) =>
+      request<ItensEtapaPanorama>(`/pagamentos/panorama/envelhecimento/${indice}${qs({ unidade })}`),
     /** Uma coluna do fluxo semanal: `semana` é a segunda-feira que o
      *  panorama devolve; `entraram` = despesas criadas, `autorizadas` = atos
      *  de autorização da semana. */
-    itensDaSemana: (semana: string, serie: "entraram" | "autorizadas") =>
+    itensDaSemana: (semana: string, serie: "entraram" | "autorizadas", unidade?: number) =>
       request<ItensEtapaPanorama>(
-        `/pagamentos/panorama/fluxo/${encodeURIComponent(semana)}/${serie}`,
+        `/pagamentos/panorama/fluxo/${encodeURIComponent(semana)}/${serie}${qs({ unidade })}`,
       ),
     /** Projeção de SAÍDA em 7/15/30/60/90 dias. Não inclui receita. */
     previsao: () => request<PrevisaoFinanceira>("/pagamentos/previsao"),
@@ -5911,7 +5925,8 @@ export const api = {
       comprovanteDownloadUrl: (id: number) =>
         `${BROWSER_API_URL}/pagamentos/lotes/${id}/comprovante/download`,
     },
-    minhaFila: () => request<MinhaFila>("/pagamentos/minha-fila"),
+    /** `unidade` (SI-95): só as despesas daquela secretaria. */
+    minhaFila: (unidade?: number) => request<MinhaFila>(`/pagamentos/minha-fila${qs({ unidade })}`),
     // Ordem cronológica (F3, Task 3) — grupos por (unidade, fonte, categoria,
     // exercício), cada um com seus itens ordenados por `marco_em`.
     filaCronologica: (filtros?: {
@@ -5926,14 +5941,19 @@ export const api = {
     dashboard: (meses = 12, filtros: FiltrosDespesa = {}) =>
       request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses, ...filtros })}`),
     /** Drill-down dos números da aba Indicadores (SI-85): cada rota usa o
-     *  mesmo filtro do número, então a lista soma o que o cartão mostra. */
+     *  mesmo filtro do número, então a lista soma o que o cartão mostra.
+     *  `unidade` (SI-95) = a secretaria, nos cartões que vêm de despesa (o
+     *  comprometido é da conta e a ignora). */
     dashboardDrill: {
-      parcelas: (tipo: "comprometido" | "a_vencer_30d" | "vencidas", conta?: number) =>
-        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/parcelas/${tipo}${qs({ conta })}`),
-      despesas: (tipo: "aguardando_aprovacao" | "aguardando_autorizacao") =>
-        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/despesas/${tipo}`),
+      parcelas: (tipo: "comprometido" | "a_vencer_30d" | "vencidas", conta?: number, unidade?: number) =>
+        request<ItensEtapaPanorama>(
+          `/pagamentos/dashboard/drill/parcelas/${tipo}${qs({ conta, unidade })}`,
+        ),
+      despesas: (tipo: "aguardando_aprovacao" | "aguardando_autorizacao", unidade?: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/despesas/${tipo}${qs({ unidade })}`),
       contas: () => request<{ itens: ItemConta[] }>("/pagamentos/dashboard/drill/contas"),
-      pagoNoMes: () => request<ItensMovimentacao>("/pagamentos/dashboard/drill/pago-no-mes"),
+      pagoNoMes: (unidade?: number) =>
+        request<ItensMovimentacao>(`/pagamentos/dashboard/drill/pago-no-mes${qs({ unidade })}`),
       pagoNoPeriodo: (meses = 12, filtros: FiltrosDespesa = {}) =>
         request<ItensMovimentacao>(
           `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,

@@ -65,15 +65,19 @@ async function etapasDaLista() {
 }
 
 describe("despesas por etapa do processo (SI-82)", { timeout: 20000 }, () => {
-  it("conta processos de pagamento, não itens, em cada etapa", async () => {
+  it("conta processos de pagamento, não itens, em cada etapa — com o valor em R$ (SI-95)", async () => {
     const itens = await etapasDaLista();
-    expect(itens.map((li) => li.textContent)).toEqual([
-      "Com o gestor3 processos de pagamento",
-      "Em validação3 processos de pagamento",
-      "A autorizar1 processo de pagamento",
-      "A liberar0 processos de pagamento",
-      "A pagar2 processos de pagamento",
-    ]);
+    // `\s`: o Intl separa "R$" e "mil" com espaço inseparável; o ",0" varia
+    // com a versão do ICU (Node × navegador).
+    const esperado = [
+      /^Com o gestorR\$\s3(,0)?\smil · 3 processos$/,
+      /^Em validaçãoR\$\s1,5\smil · 3 processos$/,
+      /^A autorizarR\$\s800 · 1 processo$/,
+      /^A liberarR\$\s0 · 0 processos$/,
+      /^A pagarR\$\s700 · 2 processos$/,
+    ];
+    expect(itens).toHaveLength(esperado.length);
+    itens.forEach((li, i) => expect(li.textContent).toMatch(esperado[i]));
     expect(screen.getByText(/em 9 processos de pagamento em andamento/)).toBeInTheDocument();
     expect(screen.queryByText(/\bitens?\b/)).toBeNull();
   });
@@ -112,7 +116,7 @@ describe("drill-down do Despesas por etapa (SI-85)", { timeout: 20000 }, () => {
     });
     await abrirEtapa(/^Com o gestor/);
     const dialogo = await screen.findByRole("dialog", { name: "Despesas com o gestor" });
-    expect(itensMock).toHaveBeenCalledWith("gestor");
+    expect(itensMock).toHaveBeenCalledWith("gestor", undefined);
     expect(await within(dialogo).findByTestId("drill-quantidade")).toHaveTextContent("3 despesas");
     expect(within(dialogo).getByTestId("drill-total").textContent?.replace(/\s/g, " ")).toBe("R$ 3.000,00");
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o gráfico");
@@ -176,7 +180,7 @@ describe("drill-down do envelhecimento e do fluxo semanal (SI-85)", { timeout: 2
     const atalhos = screen.getByRole("list", { name: "Abrir uma faixa de espera" });
     await userEvent.click(within(atalhos).getByRole("button", { name: "8 a 15 dias: 1 despesa" }));
     const dialogo = await screen.findByRole("dialog", { name: "Esperando há 8 a 15 dias" });
-    expect(faixaMock).toHaveBeenCalledWith(2);
+    expect(faixaMock).toHaveBeenCalledWith(2, undefined);
     expect(await within(dialogo).findByText("10 dias")).toBeInTheDocument();
     expect(within(dialogo).getByRole("columnheader", { name: "Parada há" })).toBeInTheDocument();
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o gráfico");
@@ -196,7 +200,7 @@ describe("drill-down do envelhecimento e do fluxo semanal (SI-85)", { timeout: 2
     const atalhos = screen.getByRole("list", { name: "Abrir uma coluna do fluxo semanal" });
     await userEvent.click(within(atalhos).getByRole("button", { name: "Semana de 07/12, autorizadas: 2" }));
     const dialogo = await screen.findByRole("dialog", { name: "Autorizadas na semana de 07/12" });
-    expect(semanaMock).toHaveBeenCalledWith("2026-12-07", "autorizadas");
+    expect(semanaMock).toHaveBeenCalledWith("2026-12-07", "autorizadas", undefined);
     expect(await within(dialogo).findByRole("columnheader", { name: "Autorizada em" })).toBeInTheDocument();
     expect(within(dialogo).getByText("08/12/2026")).toBeInTheDocument();
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o gráfico");
@@ -249,6 +253,6 @@ describe("frases que abrem drill-down (SI-85)", { timeout: 20000 }, () => {
     const leitura = screen.getByText(/A maior concentração está em/);
     await userEvent.click(within(leitura).getByRole("button", { name: "Com o gestor" }));
     await screen.findByRole("dialog", { name: "Despesas com o gestor" });
-    expect(itensMock).toHaveBeenLastCalledWith("gestor");
+    expect(itensMock).toHaveBeenLastCalledWith("gestor", undefined);
   });
 });
