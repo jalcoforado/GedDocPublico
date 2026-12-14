@@ -4,6 +4,7 @@ import { Inbox } from "lucide-react";
 import Link from "next/link";
 
 import { MarcadoresDaLinha } from "@/components/EtiquetaMarcador";
+import { SeloEmCopia } from "@/components/protocolo/SeloEmCopia";
 import { FavoritoStar } from "@/components/FavoritoStar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -176,6 +177,7 @@ export function TabelaCaixaProcessos({ itens, carregando, selecao, colunaOrdenav
                     olho percorre para achar o processo, e o assunto já ocupa
                     duas linhas (assunto e tipo). */}
                 <MarcadoresDaLinha marcadores={p.marcadores} />
+                <SeloEmCopia emCopia={p.em_copia} className="mt-1" />
               </TD>
               <TD>
                 <div className="line-clamp-1 text-sm">{p.assunto ?? "—"}</div>

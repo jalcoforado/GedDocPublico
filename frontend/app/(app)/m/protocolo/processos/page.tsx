@@ -10,6 +10,7 @@ import { ACOES_POR_CAIXA, AcoesEmLote } from "@/components/AcoesEmLote";
 import { MarcadoresDaLinha } from "@/components/EtiquetaMarcador";
 import { FavoritoStar } from "@/components/FavoritoStar";
 import { AbasCaixas } from "@/components/protocolo/AbasCaixas";
+import { SeloEmCopia } from "@/components/protocolo/SeloEmCopia";
 import { ESCOPOS, FiltrosProcessos } from "@/components/protocolo/FiltrosProcessos";
 import { TabelaCaixaProcessos } from "@/components/TabelaCaixaProcessos";
 import { Badge } from "@/components/ui/badge";
@@ -348,6 +349,7 @@ export default function ProcessosPage() {
                     </Link>
                   </div>
                   <MarcadoresDaLinha marcadores={p.marcadores} />
+                  <SeloEmCopia emCopia={p.em_copia} className="mt-1" />
                 </TD>
                 <TD className="text-xs tabular-nums">
                   {fmtDate(p.data_hora_abertura)}

@@ -24,6 +24,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
         cancelarComplementacao: vi.fn(),
       },
       jobs: { processoCompleto: vi.fn() },
+      // SI-96 — eventos de cópia da timeline.
+      corresponsaveis: { doProcesso: vi.fn().mockResolvedValue([]) },
     },
     processoCapaUrl: vi.fn((id: number, inline = true) =>
       `/api/v2/processos/${id}/capa.pdf?inline=${inline}`,

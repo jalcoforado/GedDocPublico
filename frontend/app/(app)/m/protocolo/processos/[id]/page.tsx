@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   FileDown,
+  Forward,
   FileText,
   Hourglass,
   Inbox,
@@ -46,6 +47,8 @@ import { AssistenteProcesso } from "@/components/AssistenteProcesso";
 import { PermanenciaNoBadge, PermanenciaResumo } from "@/components/Permanencia";
 import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
 import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
+import { SeloEmCopia } from "@/components/protocolo/SeloEmCopia";
+import { eventosDeCopia, intercalarPorData, type EventoCopia } from "@/lib/eventos-copia";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -117,6 +120,29 @@ interface ViewerState {
   title: string;
   src: string;
   downloadUrl: string;
+}
+
+/** SI-96 — "Cópia enviada/retirada" na timeline. Não é movimentação (não
+ *  conta permanência, por isso sem o selo de tempo): só o registro. */
+function EventoCopiaCard({ e }: { e: EventoCopia }) {
+  return (
+    <div className="border-l-2 border-dashed border-border-strong pl-4">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Badge intent={e.tipo === "enviada" ? "info" : "neutral"} icon={Forward}>
+          {e.tipo === "enviada" ? "Cópia enviada" : "Cópia retirada"}
+        </Badge>
+        <span className="text-xs text-muted-foreground tabular-nums">{fmtDateTime(e.em)}</span>
+      </div>
+      <div className="text-sm">
+        <span className="text-muted-foreground">{e.tipo === "enviada" ? "para" : "de"}</span>{" "}
+        <b className="text-foreground">{e.alvo}</b>
+        {e.tipoAlvo === "unidade" && <span className="text-muted-foreground"> (unidade)</span>}
+        {" · "}
+        <span className="text-muted-foreground">por</span>{" "}
+        <b className="text-foreground">{e.por ?? "—"}</b>
+      </div>
+    </div>
+  );
 }
 
 function MovimentacaoCard({
@@ -304,6 +330,13 @@ export default function ProcessoDetailPage() {
     queryFn: () => api.processos.checklistDocumentos(processoId),
     enabled: !!processoId,
   });
+  // SI-96 — eventos de cópia na timeline. Mesma chave do card "Quem
+  // acompanha": uma consulta só, e o card atualiza a timeline ao mudar.
+  const acompanhamQ = useQuery({
+    queryKey: ["corresponsaveis", processoId],
+    queryFn: () => api.corresponsaveis.doProcesso(processoId),
+    enabled: !!processoId,
+  });
   // PR 4d — Complementação documental (histórico + ações servidor).
   const qc = useQueryClient();
   const complementacoesQ = useQuery({
@@ -457,6 +490,8 @@ export default function ProcessoDetailPage() {
               )}
               {/* PR 5b — badge de prazo (null em sem_prazo). */}
               <PrazoBadge prazo={p.prazo} />
+              {/* SI-96 — em cópia para quem consulta: só acompanha. */}
+              <SeloEmCopia emCopia={p.em_copia} />
             </div>
             {/* F5 — favorito e marcadores. Favoritar é preferência de leitura
                 (visível a qualquer um com acesso à página); marcadores só
@@ -667,18 +702,19 @@ export default function ProcessoDetailPage() {
             </CardContent>
           </Card>
 
-          {/* SI-76 — corresponsáveis. Na Visão, logo abaixo dos dados: é
-              "quem acompanha", estado do processo como o responsável do
-              cabeçalho, e não um ato de tramitação. */}
+          {/* SI-76/SI-96 — quem acompanha (corresponsáveis e cópias). Na
+              Visão, logo abaixo dos dados: é estado do processo como o
+              responsável do cabeçalho, e não um ato de tramitação. */}
           <Card>
             <CardHeader>
-              <CardTitle>Corresponsáveis</CardTitle>
+              <CardTitle>Quem acompanha</CardTitle>
             </CardHeader>
             <CardContent>
               <CorresponsaveisProcesso
                 processoId={p.id}
                 podeEditar={can("processo", "atualizar")}
                 usuarioAtualId={user?.id ?? null}
+                minhasUnidades={(user?.lotacoes ?? []).map((l) => l.id)}
                 rascunho={p.situacao === "rascunho"}
               />
             </CardContent>
@@ -724,9 +760,18 @@ export default function ProcessoDetailPage() {
                 />
               ) : (
                 <div className="space-y-5">
-                  {p.movimentacoes.map((m) => (
-                    <MovimentacaoCard key={m.id} m={m} onOpenViewer={setViewer} />
-                  ))}
+                  {intercalarPorData(
+                    p.movimentacoes,
+                    (m) => m.data_hora_movimentacao,
+                    eventosDeCopia(acompanhamQ.data ?? []),
+                    (e) => e.em,
+                  ).map((x) =>
+                    x.tipo === "a" ? (
+                      <MovimentacaoCard key={x.item.id} m={x.item} onOpenViewer={setViewer} />
+                    ) : (
+                      <EventoCopiaCard key={x.item.chave} e={x.item} />
+                    ),
+                  )}
                 </div>
               )}
             </CardContent>
