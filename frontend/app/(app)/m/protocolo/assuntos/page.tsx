@@ -6,6 +6,11 @@ import { BookOpen } from "lucide-react";
 
 import { CrudPage } from "@/components/CrudPage";
 import { BadgeAtivo } from "@/components/protocolo/BadgeAtivo";
+import {
+  DocumentosExigidosCelula,
+  DocumentosExigidosDialog,
+  useRegrasDocumentos,
+} from "@/components/protocolo/DocumentosExigidos";
 import { api, NIVEL_SIGILO_LABEL, nivelMinimoDoAssunto, type Assunto } from "@/lib/api";
 import { OPCOES_SIGILO_MINIMO } from "@/lib/sigilo-minimo";
 import { useAssuntosAll } from "@/lib/assuntos";
@@ -22,8 +27,13 @@ export default function AssuntosPage() {
   // duplicamos a checagem de ciclo aqui.
   const assuntosQ = useAssuntosAll();
   const assuntoPorId = new Map((assuntosQ.data ?? []).map((a) => [a.id, a.assunto]));
+  // SI-65 — documentos exigidos: outra tabela, gravada item a item num
+  // diálogo próprio, aberto pela coluna "Documentos".
+  const regrasQ = useRegrasDocumentos();
+  const [documentosDe, setDocumentosDe] = useState<Assunto | null>(null);
 
   return (
+    <>
     <CrudPage<Assunto>
       title="Assuntos"
       icon={BookOpen}
@@ -68,6 +78,13 @@ export default function AssuntosPage() {
             return r.nivel_sigilo_minimo ? NIVEL_SIGILO_LABEL[vale] : `${NIVEL_SIGILO_LABEL[vale]} (do tipo)`;
           },
           className: "w-36",
+        },
+        {
+          header: "Documentos",
+          render: (r) => (
+            <DocumentosExigidosCelula assunto={r} regras={regrasQ.data} onAbrir={setDocumentosDe} />
+          ),
+          className: "w-40",
         },
         { header: "Situação", render: (r) => <BadgeAtivo ativo={r.ativo} />, className: "w-24" },
       ]}
@@ -115,5 +132,7 @@ export default function AssuntosPage() {
         { name: "ativo", label: "Ativo", type: "checkbox" },
       ]}
     />
+    <DocumentosExigidosDialog assunto={documentosDe} onClose={() => setDocumentosDe(null)} />
+    </>
   );
 }

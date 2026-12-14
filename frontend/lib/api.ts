@@ -269,6 +269,14 @@ export interface TipoAnexo {
   id: number;
   tipo_anexo: string;
 }
+/** SI-65 — documento exigido que o processo ainda não tem. */
+export interface DocumentoObrigatorioPendente {
+  id_tipo_anexo: number;
+  tipo_anexo: string | null;
+}
+/** Regra do cadastro: é do assunto OU do tipo de processo inteiro, nunca dos
+ *  dois (CHECK no banco). `opcional` é herança do legado e espelha
+ *  `!obrigatorio` quando gravada por esta tela. */
 export interface AssuntoTipoAnexo {
   id: number;
   id_assunto: number | null;
@@ -676,6 +684,9 @@ export interface ProcessoDetail extends ProcessoListItem {
   permanencia: PermanenciaProcesso;
   /** F6 — orçamento de anexação, sempre presente. */
   cota_anexacao: CotaAnexacaoOut;
+  /** SI-65 — tipos de anexo que o assunto (ou o tipo de processo) exige e o
+   *  processo ainda não tem. Aviso, não barreira: vazio = nada a cobrar. */
+  documentos_obrigatorios_pendentes: DocumentoObrigatorioPendente[];
 }
 
 /** F6 — mostrado ANTES de tentar anexar, não só quando o upload já falhou. */
@@ -5252,6 +5263,23 @@ export const api = {
       request<WorkflowEntidadeOut>(
         `/transporte-regulado/workflow/${entidadeTipo}/${entidadeId}`,
       ),
+  },
+  /** SI-65 — documentos exigidos por assunto/tipo de processo. A lista
+   *  devolve todas as regras da prefeitura (são poucas); quem consome filtra. */
+  assuntoTipoAnexo: {
+    list: () => request<AssuntoTipoAnexo[]>("/assunto-tipo-anexo"),
+    create: (data: Omit<AssuntoTipoAnexo, "id">) =>
+      request<AssuntoTipoAnexo>("/assunto-tipo-anexo", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: { obrigatorio?: boolean; opcional?: boolean }) =>
+      request<AssuntoTipoAnexo>(`/assunto-tipo-anexo/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number) =>
+      request<void>(`/assunto-tipo-anexo/${id}`, { method: "DELETE" }),
   },
   tiposAnexo: {
     list: () => request<TipoAnexo[]>("/tipos-anexo"),

@@ -194,6 +194,7 @@ function processo(overrides: Partial<ProcessoDetail> = {}): ProcessoDetail {
       em_curso: false,
     },
     // F6 — obrigatório como `permanencia`.
+    documentos_obrigatorios_pendentes: [],
     cota_anexacao: {
       usado_bytes: 0,
       limite_bytes: 200 * 1024 * 1024,
