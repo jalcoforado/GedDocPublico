@@ -21,6 +21,12 @@ from ..schemas.usuario import (
 )
 from ..services.audit import log as audit_log
 from ..services.conta_email import conta_por_email_ativa, enviar_convite
+from ..services.papeis import (
+    MSG_PROPRIOS_GRUPOS,
+    alvo_e_super_usuario,
+    exigir_super_usuario,
+    niveis_dos_grupos,
+)
 from ..services.permissoes import load_permissions
 from ..services.usuario_senha import resetar_senha_usuario
 
@@ -97,6 +103,25 @@ async def _get_usuario_or_404(
     return user
 
 
+def _foto_vinculos(links: list[UsuarioGrupo]) -> list[dict]:
+    return sorted(
+        (
+            {"id_grupo": l.id_grupo, "id_unidade_trabalho": l.id_unidade_trabalho}
+            for l in links
+        ),
+        key=lambda d: (d["id_grupo"], d["id_unidade_trabalho"] or 0),
+    )
+
+
+async def _proteger_conta_de_su(
+    db: AsyncSession, *, alvo_id: int, ator_id: int, tenant_id: int
+) -> None:
+    """SI-94 — conta de Super Usuário só é alterada por outro SU. Sem isto,
+    `usuario:atualizar` trocava a senha do SU e entrava na conta dele."""
+    if await alvo_e_super_usuario(db, alvo_id, tenant_id=tenant_id):
+        await exigir_super_usuario(db, ator_id, tenant_id=tenant_id)
+
+
 @router.get(
     "/{usuario_id}",
     dependencies=[Depends(require_permission("usuario"))],
@@ -121,7 +146,7 @@ async def get_usuario(
 async def create_usuario(
     payload: UsuarioCreate,
     request: Request,
-    _: Usuario = Depends(require_permission("usuario", "inserir")),
+    current: Usuario = Depends(require_permission("usuario", "inserir")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioDetail:
@@ -136,6 +161,12 @@ async def create_usuario(
     ).scalar_one_or_none()
     if dup:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="E-mail já cadastrado")
+
+    # SI-94 — grupo tem de ser deste tenant, e pôr alguém em grupo de nível 0
+    # (Super Usuário) é ato de SU. Antes aceitava qualquer `id_grupo`.
+    niveis = await niveis_dos_grupos(db, set(payload.grupos), tenant_id=tenant_id)
+    if 0 in niveis.values():
+        await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
 
     # SEC-1 (Commit 3): novo usuário nasce com must_change_password=true
     # (senha do payload é tratada como temporária — definida pelo admin) e
@@ -175,16 +206,29 @@ async def create_usuario(
     db.add(user)
     await db.flush()
 
-    for gid in payload.grupos:
-        db.add(
-            UsuarioGrupo(
-                id_usuario=user.id,
-                id_grupo=gid,
-                tenant_id=tenant_id,
-                ativo=True,
-                excluido=False,
-                app=get_settings().app_name,
-            )
+    novos = [
+        UsuarioGrupo(
+            id_usuario=user.id,
+            id_grupo=gid,
+            tenant_id=tenant_id,
+            ativo=True,
+            excluido=False,
+            app=get_settings().app_name,
+            id_usuario_auditoria=current.id,
+        )
+        for gid in sorted(set(payload.grupos))
+    ]
+    db.add_all(novos)
+    if novos:
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=current.id,
+            acao="usuario.grupos_alterados",
+            entidade="usuario",
+            id_entidade=user.id,
+            payload={"antes": [], "depois": _foto_vinculos(novos), "via": "post_usuario"},
+            request=request,
         )
     await db.commit()
     await db.refresh(user)
@@ -239,6 +283,17 @@ async def update_usuario(
     user = await _get_usuario_or_404(db, usuario_id, tenant_id)
 
     data = payload.model_dump(exclude_unset=True)
+    # SI-94 — senha, e-mail (reabre a conta pelo "esqueci a senha") e ativação
+    # de um SU só outro SU altera. Olha MUDANÇA: a tela reenvia o formulário
+    # inteiro, e salvar nome/cargo de um SU continua liberado.
+    if (
+        data.get("senha")
+        or ("email" in data and data["email"] != user.email)
+        or ("ativo" in data and data["ativo"] != user.ativo)
+    ):
+        await _proteger_conta_de_su(
+            db, alvo_id=user.id, ator_id=current.id, tenant_id=tenant_id
+        )
     # SEC-1 follow-up (PR1): alteração administrativa de senha via PUT segue a
     # mesma regra do reset (Commit 3) — zera MD5 legado, grava só bcrypt e
     # marca must_change_password=true. Vale inclusive quando o admin altera a
@@ -315,6 +370,11 @@ async def resetar_senha(
 ) -> ResetSenhaResponse:
     """Gera senha temporária para o usuário (do tenant). Retorna a senha **uma
     única vez**; persiste só o hash moderno; audita. Sem cross-tenant."""
+    # SI-94 — mesmo caminho de tomada de conta que o PUT com senha.
+    await _get_usuario_or_404(db, usuario_id, tenant_id)
+    await _proteger_conta_de_su(
+        db, alvo_id=usuario_id, ator_id=current.id, tenant_id=tenant_id
+    )
     user, senha_temp = await resetar_senha_usuario(
         db,
         usuario_id=usuario_id,
@@ -339,6 +399,9 @@ async def delete_usuario(
     if usuario_id == current.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Não pode excluir a si mesmo")
     user = await _get_usuario_or_404(db, usuario_id, tenant_id)
+    await _proteger_conta_de_su(
+        db, alvo_id=user.id, ator_id=current.id, tenant_id=tenant_id
+    )
     user.excluido = True
     user.ativo = False
     await db.commit()
@@ -348,20 +411,57 @@ async def delete_usuario(
 async def set_grupos(
     usuario_id: int,
     grupos: list[int],
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> UsuarioDetail:
+    """Define o CONJUNTO de grupos do usuário.
+
+    SI-94 — antes apagava fisicamente todos os vínculos e recriava sem
+    `id_unidade_trabalho`: um papel que valia só para um setor passava a valer
+    em todos, e não ficava rastro. Agora é diferença: vínculo de grupo que
+    continua fica intacto (com a lotação dele), o que saiu é marcado
+    `excluido`, o que entrou nasce global — e a mudança vai para a auditoria.
+    """
     user = await _get_usuario_or_404(db, usuario_id, tenant_id)
 
-    await db.execute(
-        delete(UsuarioGrupo).where(
-            UsuarioGrupo.id_usuario == usuario_id,
-            UsuarioGrupo.tenant_id == tenant_id,
-        )
+    pedidos = set(grupos)
+    niveis = await niveis_dos_grupos(db, pedidos, tenant_id=tenant_id)
+
+    atuais = list(
+        (
+            await db.execute(
+                select(UsuarioGrupo).where(
+                    UsuarioGrupo.id_usuario == usuario_id,
+                    UsuarioGrupo.tenant_id == tenant_id,
+                    UsuarioGrupo.excluido.is_(False),
+                )
+            )
+        ).scalars().all()
     )
-    for gid in grupos:
-        db.add(
+    ids_atuais = {l.id_grupo for l in atuais}
+    entram = pedidos - ids_atuais
+    saem = ids_atuais - pedidos
+
+    if entram or saem:
+        if usuario_id == current.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail=MSG_PROPRIOS_GRUPOS
+            )
+        saindo = await niveis_dos_grupos(db, saem, tenant_id=tenant_id, validar=False)
+        mexe_em_nivel_zero = any(niveis[g] == 0 for g in entram) or 0 in saindo.values()
+        if mexe_em_nivel_zero or await alvo_e_super_usuario(
+            db, usuario_id, tenant_id=tenant_id
+        ):
+            await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
+
+        antes = _foto_vinculos(atuais)
+        for link in atuais:
+            if link.id_grupo in saem:
+                link.excluido = True
+                link.id_usuario_auditoria = current.id
+        novos = [
             UsuarioGrupo(
                 id_usuario=usuario_id,
                 id_grupo=gid,
@@ -369,9 +469,26 @@ async def set_grupos(
                 ativo=True,
                 excluido=False,
                 app=get_settings().app_name,
+                id_usuario_auditoria=current.id,
             )
+            for gid in sorted(entram)
+        ]
+        db.add_all(novos)
+        depois = _foto_vinculos(
+            [l for l in atuais if l.id_grupo not in saem] + novos
         )
-    await db.commit()
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=current.id,
+            acao="usuario.grupos_alterados",
+            entidade="usuario",
+            id_entidade=usuario_id,
+            payload={"antes": antes, "depois": depois, "via": "put_grupos"},
+            request=request,
+        )
+        await db.commit()
+
     g, u = await _load_links(db, usuario_id, tenant_id)
     return UsuarioDetail(
         **UsuarioOut.model_validate(user).model_dump(),
