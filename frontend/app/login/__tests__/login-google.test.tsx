@@ -4,6 +4,11 @@
  * O botão só existe com o Google configurado no servidor (`branding.login_google`);
  * o clique é navegação de topo para o backend levando o `next` da URL; a volta
  * sem sessão (`?google=<motivo>`) vira mensagem — só para rótulos conhecidos.
+ *
+ * SI-98: o botão já sumiu uma vez do cartão de login novo (junção do #203 com
+ * o #167) sem teste nenhum perceber, porque este arquivo ainda não existia na
+ * sprint. Os dois últimos casos completam a regra: só com o branding carregado
+ * e só na etapa de senha.
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,13 +25,21 @@ vi.mock("@/lib/api", () => ({
   googleLoginUrl: (next: string) => `/api/v2/auth/google-login/inicio?next=${encodeURIComponent(next)}`,
 }));
 
-const branding: { nome: string; cor_primaria: null; logo_url: null; login_google?: boolean } = {
+const branding: {
+  nome: string;
+  cor_primaria: null;
+  logo_url: null;
+  login_google?: boolean;
+  conta_por_email?: boolean;
+} = {
   nome: "Aprimora Test",
   cor_primaria: null,
   logo_url: null,
 };
+// `false` simula o branding ainda não carregado (`useBranding()` → null).
+let brandingCarregado = true;
 vi.mock("@/lib/branding", () => ({
-  useBranding: () => branding,
+  useBranding: () => (brandingCarregado ? branding : null),
 }));
 
 const assign = vi.fn();
@@ -42,6 +55,8 @@ function irPara(search: string) {
 beforeEach(() => {
   assign.mockReset();
   branding.login_google = true;
+  branding.conta_por_email = false;
+  brandingCarregado = true;
   irPara("");
 });
 
@@ -84,5 +99,19 @@ describe("Entrar com o Google (SI-32)", () => {
     irPara("?google=%3Cscript%3E");
     render(<LoginPage />);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("enquanto o branding não carregou, o botão não aparece", () => {
+    brandingCarregado = false;
+    render(<LoginPage />);
+    expect(screen.queryByRole("button", { name: /google/i })).toBeNull();
+  });
+
+  it("só na etapa de senha: em \"Esqueci minha senha\" o botão some", async () => {
+    branding.conta_por_email = true;
+    render(<LoginPage />);
+    expect(screen.getByRole("button", { name: "Entrar com o Google" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /esqueci minha senha/i }));
+    expect(screen.queryByRole("button", { name: /google/i })).toBeNull();
   });
 });
