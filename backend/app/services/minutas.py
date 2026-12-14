@@ -87,7 +87,7 @@ async def _validar_nome_template_unico(
     excluir_id: int | None = None,
 ) -> None:
     """Nome único no escopo do modelo: entre os de todos, ou entre os do dono
-    (índices parciais da 0163). Um "só para mim" alheio com o mesmo nome não
+    (índices parciais da 0164). Um "só para mim" alheio com o mesmo nome não
     conflita — e a mensagem não o revelaria."""
     stmt = select(TemplateDocumento.id).where(
         TemplateDocumento.tenant_id == tenant_id,
@@ -167,7 +167,7 @@ def _validar_padrao_ativo(*, padrao: bool, ativo: bool) -> None:
 
 def _validar_padrao_de_todos(*, padrao: bool, so_para_mim: bool) -> None:
     """SI-87 — o padrão da prefeitura vale para todos: não pode ser um modelo
-    que só uma pessoa vê (CHECK da 0163)."""
+    que só uma pessoa vê (CHECK da 0164)."""
     if padrao and so_para_mim:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

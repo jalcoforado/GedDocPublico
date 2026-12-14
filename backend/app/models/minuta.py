@@ -33,7 +33,7 @@ class TemplateDocumento(Base):
     `corpo_html` é HTML autorado no editor rico (TipTap) com tokens
     `{{placeholder}}` resolvidos ao instanciar uma `Minuta`. `nome` único entre
     os não excluídos: por tenant nos de todos, por dono nos "só para mim"
-    (índices parciais na migration 0163).
+    (índices parciais na migration 0164).
     """
 
     __tablename__ = "template_documento"
@@ -66,7 +66,7 @@ class TemplateDocumento(Base):
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # SI-87 — "só para mim": só o dono (`id_usuario_criacao`) vê e usa. Falso =
     # de todos da prefeitura. Modelo pessoal nunca é o padrão da prefeitura
-    # (CHECKs na migration 0163).
+    # (CHECKs na migration 0164).
     so_para_mim: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     id_usuario_criacao: Mapped[int | None] = mapped_column(
         ForeignKey("utils.usuario.id"), nullable=True
@@ -182,7 +182,7 @@ class TemplateDocumentoPadraoUsuario(Base):
     """SI-87 — o "Usar como padrão" de cada pessoa.
 
     No máximo uma linha por (tenant, usuário) — índice único na migration
-    0163. Quem não tem linha fica com o padrão da prefeitura
+    0164. Quem não tem linha fica com o padrão da prefeitura
     (`TemplateDocumento.padrao`, SI-53). Preferência, não dado de negócio:
     voltar ao padrão da prefeitura apaga a linha.
     """
