@@ -244,7 +244,6 @@ export default function DashboardPage() {
               disabled={idServico !== null}
               data-testid="dashboard-toggle-legado"
               aria-label="Incluir processos legados (sem serviço)"
-              className="h-4 w-4"
             />
             <span>Incluir legado</span>
           </label>

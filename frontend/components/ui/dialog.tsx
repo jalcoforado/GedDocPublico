@@ -14,7 +14,7 @@ interface DialogProps {
   description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  size?: "sm" | "md" | "lg" | "xl" | "2xl" | "tela";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl" | "tela" | "painel";
   /** Sem o topo do diálogo (título e X): o conteúdo traz o próprio, como o
    * editor de documento. O título continua nomeando o diálogo (sr-only). */
   semCabecalho?: boolean;
@@ -31,6 +31,10 @@ const SIZES = {
   // SI-67 — o editor de documento ocupa a tela inteira, como o Google Docs:
   // o conteúdo é quem rola (a folha), não o diálogo.
   tela: "flex h-[100dvh] max-w-none flex-col",
+  // SI-92 — painel com navegação própria (Meu perfil): altura fixa, e quem
+  // rola é o conteúdo da aba, não o diálogo. No celular ocupa a tela toda.
+  painel:
+    "flex h-[100dvh] flex-col overflow-hidden sm:h-[min(42rem,calc(100dvh-2rem))] sm:max-w-5xl",
 };
 
 /**
@@ -239,7 +243,7 @@ export function Dialog({
         )}
         <div
           className={
-            size === "tela"
+            size === "tela" || size === "painel"
               ? "flex min-h-0 flex-1 flex-col overflow-hidden"
               : "max-h-[70vh] overflow-y-auto p-5"
           }

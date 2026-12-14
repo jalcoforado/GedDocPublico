@@ -105,14 +105,20 @@ export function LoadingBar() {
 
   // Termina quando a URL nova chega: o App Router publica a rota com
   // pushState/replaceState depois de montar a tela; voltar/avançar é popstate.
+  //
+  // O `terminar` vai numa microtarefa, não na hora: o Next chama o
+  // pushState de DENTRO de um `useInsertionEffect` (o `HistoryUpdater`), e
+  // mudar estado ali o React proíbe — em dev cada navegação abria o overlay
+  // "useInsertionEffect must not schedule updates". A microtarefa roda logo
+  // depois do commit, antes do próximo quadro: a barra fecha no mesmo ponto.
   useEffect(() => {
     const { pushState, replaceState } = window.history;
     window.history.pushState = function (...args) {
-      terminar();
+      queueMicrotask(terminar);
       return pushState.apply(this, args);
     };
     window.history.replaceState = function (...args) {
-      terminar();
+      queueMicrotask(terminar);
       return replaceState.apply(this, args);
     };
     window.addEventListener("popstate", terminar);

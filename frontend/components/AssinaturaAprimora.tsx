@@ -15,16 +15,16 @@ export function LogoAprimora({ className }: { className?: string }) {
       <img
         src="/brand/aprimora-logo.png"
         alt="Aprimora"
-        width={211}
-        height={30}
+        width={702}
+        height={96}
         className={cn("h-5 w-auto dark:hidden", className)}
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/brand/aprimora-logo-escuro.png"
         alt="Aprimora"
-        width={211}
-        height={30}
+        width={702}
+        height={96}
         className={cn("hidden h-5 w-auto dark:block", className)}
       />
     </>

@@ -35,6 +35,7 @@ import { useAuth } from "@/lib/auth";
 import { useRecarregarBranding } from "@/lib/branding";
 import { emailValido } from "@/lib/mascaras";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Deep-links do checklist para áreas já existentes (só as que têm página).
 // NAO e um `href` por linha: e um MAPA. Varredura por linha contendo "href"
@@ -636,13 +637,12 @@ function NupSection({ canEdit }: { canEdit: boolean }) {
               !canEdit && "opacity-60",
             )}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={flag}
               disabled={!canEdit || !podeAtivar}
               onChange={(e) => setFlag(e.target.checked)}
               aria-describedby="nup-flag-dica"
-              className="mt-0.5 h-4 w-4 accent-brand"
+              className="mt-0.5"
             />
             <div className="flex-1 text-sm">
               <div className="flex items-center gap-2 font-medium">

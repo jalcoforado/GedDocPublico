@@ -543,6 +543,7 @@ function SecaoFiltros({ d, onChange }: Edita) {
             ["complementacao_aberta", "com complementação aguardando o cidadão"],
             ["com_atraso", "com etapa atrasada na tramitação"],
             ["assinatura_pendente", "com assinatura pendente"],
+            ["tem_corresponsavel", "com corresponsável"],
           ] as const).map(([chave, rotulo]) => (
             <label key={chave} className="flex items-center gap-2 text-sm">
               <Checkbox checked={!!f[chave]} onChange={(e) => setF({ [chave]: e.target.checked })} />

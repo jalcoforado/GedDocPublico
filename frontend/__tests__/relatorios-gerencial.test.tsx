@@ -235,6 +235,22 @@ describe("Panorama do protocolo — o segundo andar do Painel de controle", () =
     expect(pdf).toContain("/relatorios/gerencial.pdf?");
     expect(pdf).toContain("id_unidade=3");
   });
+
+  it("SI-81: avaliações — fila de hoje, decisões do período e os avaliadores com mais pendentes", async () => {
+    await abrirPanorama();
+    const aval = quadro("Como andam as avaliações?");
+    expect(destino(within(aval).getByRole("link", { name: /Ver avaliações/ })).rota).toBe("/m/protocolo/avaliacoes");
+    expect(aval).toHaveTextContent(/Prazo vencido/);
+    expect(aval).toHaveTextContent("2 documento(s) devolvido(s) aguardando correção.");
+    expect(aval).toHaveTextContent(/Taxa de devolução: 15%/);
+    expect(aval).toHaveTextContent(/Tempo médio até a decisão: 2h 30min/);
+    expect(aval).toHaveTextContent(/17 pedido\(s\) concluído\(s\)/);
+
+    const fila = quadro("Quem tem avaliação na fila?");
+    const textos = fila.textContent ?? "";
+    expect(textos.indexOf("Ana Avaliadora")).toBeLessThan(textos.indexOf("Bruno Revisor"));
+    expect(fila).toHaveTextContent(/8 pendentes/);
+  });
 });
 
 describe("Relatórios — o índice", () => {

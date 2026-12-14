@@ -56,6 +56,16 @@ describe("login do cidadão — formulário", () => {
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/cidadao/processos"));
   });
 
+  it("com ?next= do portal do cidadão, volta para lá depois de entrar", async () => {
+    window.history.replaceState({}, "", "/cidadao/login?next=%2Fcidadao%2Fservicos%2Fpoda%2Fsolicitar");
+    login.mockResolvedValue({});
+    renderPage();
+    fireEvent.change(screen.getByLabelText(/CPF ou CNPJ/i), { target: { value: "12345678909" } });
+    fireEvent.change(screen.getByLabelText(/^Senha/i), { target: { value: "segredo123" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Entrar$/i }));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/cidadao/servicos/poda/solicitar"));
+  });
+
   it("sem erro ao abrir; enviar vazio diz o que falta embaixo de cada campo e não chama a API", async () => {
     renderPage();
     expect(document.querySelector('[aria-invalid="true"]')).toBeNull();

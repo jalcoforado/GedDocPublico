@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from ..services.foto_usuario import url_da_foto
 
 
 class UsuarioBase(BaseModel):
@@ -38,6 +40,13 @@ class UsuarioOut(UsuarioBase):
     nivel_acesso_sigilo: str = "interno"
     # NULL = convite enviado e ainda não aceito ("Convite pendente" na tela).
     email_verificado_em: datetime | None = None
+    # SI-93 — o nome do arquivo fica fora da resposta; sai só a URL.
+    foto_arquivo: str | None = Field(default=None, exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def foto_url(self) -> str | None:
+        return url_da_foto(self.id, self.foto_arquivo)
 
 
 class UsuarioDetail(UsuarioOut):

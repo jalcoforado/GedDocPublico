@@ -22,7 +22,7 @@ import LoginPage from "@/app/login/page";
 
 async function submeter() {
   render(<LoginPage />);
-  fireEvent.change(screen.getByLabelText(/e-?mail/i), { target: { value: "a@b.test" } });
+  fireEvent.change(screen.getByLabelText(/^e-?mail$/i), { target: { value: "a@b.test" } });
   // selector: "input" — "senha" solto tambem casa com o aria-label do botao
   // de mostrar/ocultar senha ("Mostrar senha"), que nao e o campo.
   fireEvent.change(screen.getByLabelText(/senha/i, { selector: "input" }), {

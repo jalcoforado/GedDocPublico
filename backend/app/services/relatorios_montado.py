@@ -18,15 +18,19 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, false, func, literal_column, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ..models import (
     Assunto,
+    AvaliacaoDocumento,
+    AvaliacaoPedido,
     ComplementacaoDocumental,
     Manifestante,
     Processo,
+    ProcessoCorresponsavel,
     Servico,
     SolicitacaoAssinatura,
     TipoProcesso,
@@ -70,6 +74,7 @@ from .sigilo import NIVEL_LABEL
 
 Compl = ComplementacaoDocumental
 Solic = SolicitacaoAssinatura
+PC = ProcessoCorresponsavel
 
 # chave → (rótulo, grupo, tipo). A ordem aqui é a da tela.
 CATALOGO: dict[str, tuple[str, str, str]] = {
@@ -83,6 +88,7 @@ CATALOGO: dict[str, tuple[str, str, str]] = {
     "unidade_dona": ("Unidade dona", "Processo", "texto"),
     "local_atual": ("Onde está", "Processo", "texto"),
     "responsavel": ("Responsável", "Processo", "texto"),
+    "corresponsaveis": ("Corresponsáveis", "Processo", "texto"),
     "manifestante": ("Manifestante", "Processo", "texto"),
     "sigilo": ("Sigilo", "Processo", "texto"),
     "origem": ("Origem", "Processo", "texto"),
@@ -94,6 +100,7 @@ CATALOGO: dict[str, tuple[str, str, str]] = {
     "doc_situacao": ("Documentos", "Documentação", "texto"),
     "doc_obrigatorios": ("Obrigatórios enviados", "Documentação", "texto"),
     "complementacao": ("Complementação", "Documentação", "texto"),
+    "aval_pendentes": ("Documentos aguardando avaliação", "Documentação", "numero"),
     "tram_envios": ("Envios", "Tramitação", "numero"),
     "tram_unidades": ("Unidades por onde passou", "Tramitação", "numero"),
     "tram_atrasos": ("Etapas atrasadas", "Tramitação", "numero"),
@@ -234,6 +241,17 @@ def _conta_solic(tenant_id: int, *cond):
     )
 
 
+def _corresponsavel_ativo(tenant_id: int):
+    """Condições "linha de corresponsável ATIVO deste processo" (SI-76: ativo
+    = `removido_em IS NULL`), correlacionadas com `Processo` — as mesmas de
+    `sigilo.corresponsavel_ativo_sql`, sem fixar a pessoa."""
+    return (
+        PC.id_processo == Processo.id,
+        PC.tenant_id == tenant_id,
+        PC.removido_em.is_(None),
+    )
+
+
 # As mesmas regras de `relatorios_assinaturas._status`.
 _CONCLUIDA = (Solic.cancelada.is_(False), Solic.realizada.is_(True), Solic.dt_fim.is_not(None))
 _PENDENTE = (Solic.cancelada.is_(False), or_(Solic.realizada.is_(False), Solic.dt_fim.is_(None)))
@@ -278,6 +296,8 @@ async def executar_montado(
         stmt = stmt.where(_tem_complementacao(tenant_id, Compl.status == "aberta"))
     if fm.assinatura_pendente:
         stmt = stmt.where(_conta_solic(tenant_id, *_PENDENTE) > 0)
+    if fm.tem_corresponsavel:
+        stmt = stmt.where(select(PC.id).where(*_corresponsavel_ativo(tenant_id)).exists())
     if fm.com_atraso:
         # Atraso sai das etapas, calculadas em Python — analisa o recorte
         # inteiro (até o teto) ANTES de cortar a lista, como a Tramitação.
@@ -330,6 +350,35 @@ async def executar_montado(
             .correlate(Processo)
             .scalar_subquery()
             .label("ass_ultima")
+        )
+
+    if "aval_pendentes" in cols:
+        # A mesma conta de `avaliacoes.pendencias_do_processo` (aguardando).
+        extras.append(
+            select(func.count())
+            .select_from(AvaliacaoDocumento)
+            .join(AvaliacaoPedido, AvaliacaoPedido.id == AvaliacaoDocumento.id_pedido)
+            .where(
+                AvaliacaoPedido.id_processo == Processo.id,
+                AvaliacaoPedido.tenant_id == tenant_id,
+                AvaliacaoPedido.excluido.is_(False),
+                AvaliacaoDocumento.tenant_id == tenant_id,
+                AvaliacaoDocumento.resultado.is_(None),
+            )
+            .correlate(Processo)
+            .scalar_subquery()
+            .label("aval_pendentes")
+        )
+    if "corresponsaveis" in cols:
+        Co = aliased(Usuario, name="co")
+        extras.append(
+            select(func.string_agg(Co.nome, aggregate_order_by(literal_column("', '"), Co.nome)))
+            .select_from(PC)
+            .join(Co, Co.id == PC.id_usuario)
+            .where(*_corresponsavel_ativo(tenant_id))
+            .correlate(Processo)
+            .scalar_subquery()
+            .label("corresp")
         )
 
     ordem_col = {
@@ -430,6 +479,8 @@ async def executar_montado(
         extras_desc.append("Só com complementação aguardando o cidadão")
     if fm.assinatura_pendente:
         extras_desc.append("Só com assinatura pendente")
+    if fm.tem_corresponsavel:
+        extras_desc.append("Só com corresponsável")
     descricao[-1:-1] = extras_desc
     return ResultadoMontado(
         definicao=d,
@@ -541,6 +592,8 @@ def _valor(chave: str, r, resumo, compl, agora: datetime) -> str | int | None:
         return r.local
     if chave == "responsavel":
         return r.resp
+    if chave == "corresponsaveis":
+        return r.corresp
     if chave == "manifestante":
         return r.manif
     if chave == "sigilo":
@@ -587,6 +640,8 @@ def _valor(chave: str, r, resumo, compl, agora: datetime) -> str | int | None:
         return int(r.ass_pendentes or 0)
     if chave == "ass_ultima_conclusao":
         return _iso(hora_local(r.ass_ultima))
+    if chave == "aval_pendentes":
+        return int(r.aval_pendentes or 0)
     raise KeyError(chave)  # catálogo e `_valor` andam juntos; o teste cobre todas
 
 

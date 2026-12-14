@@ -145,3 +145,10 @@ Regras de tela em `frontend/lib/avaliacoes.ts`; testes em
 - Desentranhar um documento em avaliação continua possível.
 - A permissão do avaliador é conferida, no pedido, pelos grupos globais dele
   (sem a lotação da sessão); grupo vinculado só a uma lotação não conta ali.
+
+## Indicadores (SI-81)
+
+O Panorama e o PDF gerencial mostram a fila de hoje, as decisões do período e
+os pedidos por avaliador; o relatório montado tem a coluna "Documentos
+aguardando avaliação". As definições estão em
+[relatorios-protocolo.md](relatorios-protocolo.md).

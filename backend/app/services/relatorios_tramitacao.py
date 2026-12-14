@@ -5,7 +5,8 @@ Algoritmo de "etapas":
   - Cada encaminhamento RECEBIDO encerra a etapa atual e inicia outra na unidade
     destino em `data_hora_recebimento`
   - Encaminhamentos não recebidos viram etapa "em trânsito" sem data de chegada
-  - Última etapa fica em aberto (saiu_em=None) se o processo está parado numa unidade
+  - Última etapa fica em aberto (saiu_em=None) se o processo está parado numa unidade;
+    se está arquivado, ela fecha no arquivamento (SI-81)
 
 Atraso (SI-34): o prazo do encaminhamento é o compromisso de quem RECEBE o
 processo e vale até o FIM do dia marcado, em hora local — a mesma definição de
@@ -246,6 +247,15 @@ async def resumir_tramitacao(
                 break
 
         if etapa_atual is not None:
+            if arquivado_em is not None and etapa_atual.saiu_em is None:
+                # SI-81: o processo segue arquivado — a estadia fecha no
+                # arquivamento, como no desarquivamento acima. Sem isso o
+                # tempo dela crescia para sempre e, com prazo, virava
+                # "atrasada" depois de arquivado.
+                etapa_atual.saiu_em = arquivado_em
+                etapa_atual.minutos_no_local = _delta_min(
+                    etapa_atual.chegou_em, etapa_atual.saiu_em
+                )
             etapas.append(etapa_atual)
 
         # Atraso: saiu (ou segue lá) depois do fim do dia do prazo.

@@ -9,14 +9,18 @@ Cabeçalho: número do processo + e_doc.
 Rodapé: página X/Y + data/hora atual.
 
 Cache: o carimbado é gravado em disco e reutilizado em chamadas subsequentes.
-Anexo é imutável após upload, então o cache é eterno (até soft-delete).
+O nome do arquivo junta tudo o que muda o carimbo (`nome_cache`):
 
-SI-72 (versões): versão 2+ leva "versão N" no cabeçalho, e a versão
-SUBSTITUÍDA leva uma faixa "DOCUMENTO SUBSTITUÍDO PELA VERSÃO N". Ser
-substituída é estado que muda depois do upload (chega uma versão nova; ou a
-nova é excluída e esta volta a valer), então o estado entra no NOME do cache
-(`{id}-subst-v{N}.pdf`): cada estado tem o seu arquivo e nenhum caminho
-precisa lembrar de invalidar nada.
+- o **processo** (SI-70): o carimbo traz o número do processo, e o mesmo
+  anexo pode estar em mais de um processo (RF-11);
+- o **estado de substituição** (SI-72): versão 2+ leva "versão N" no
+  cabeçalho, e a versão SUBSTITUÍDA leva uma faixa "DOCUMENTO SUBSTITUÍDO
+  PELA VERSÃO N". Ser substituída muda depois do upload (chega uma versão
+  nova; ou a nova é excluída e esta volta a valer), então cada estado tem o
+  seu arquivo e nenhum caminho precisa lembrar de invalidar nada.
+
+Anexo é imutável após upload, então o cache vale até o anexo sair daquele
+processo (`invalidate_cache`).
 """
 from __future__ import annotations
 
@@ -152,46 +156,74 @@ def carimbar_pdf_bytes(
     return out.getvalue()
 
 
-def nome_cache(anexo_id: int, substituido_pela_versao: int | None = None) -> str:
-    """Nome do arquivo carimbado. O estado "substituído" entra no nome (SI-72):
-    cada estado tem o seu cache, e voltar a ser vigente reaproveita o antigo."""
+def nome_cache(
+    anexo_id: int, processo_id: int, substituido_pela_versao: int | None = None
+) -> str:
+    """Nome do arquivo carimbado: anexo + processo + estado de substituição.
+
+    - processo (SI-70): com a chave só por anexo, o primeiro processo a
+      carimbar ficava gravado no cache e aparecia no carimbo dos outros;
+    - estado (SI-72): cada estado tem o seu cache, e voltar a ser vigente
+      reaproveita o antigo.
+    """
+    base = f"{anexo_id}-p{processo_id}"
     if substituido_pela_versao is None:
-        return f"{anexo_id}.pdf"
-    return f"{anexo_id}-subst-v{substituido_pela_versao}.pdf"
+        return f"{base}.pdf"
+    return f"{base}-subst-v{substituido_pela_versao}.pdf"
 
 
-def _cache_path(
+def cache_path(
     anexo_id: int,
-    tenant_slug: str | None = None,
+    processo_id: int,
+    tenant_slug: str,
     substituido_pela_versao: int | None = None,
 ) -> Path:
-    """Path do cache carimbado. Se tenant_slug, usa storage por tenant;
-    senão fallback ao path legacy global."""
-    nome = nome_cache(anexo_id, substituido_pela_versao)
-    if tenant_slug:
-        return tenant_carimbados_dir(tenant_slug) / nome
+    """Path do cache carimbado de um anexo **dentro de um processo**, no
+    estado de substituição dado."""
+    return tenant_carimbados_dir(tenant_slug) / nome_cache(
+        anexo_id, processo_id, substituido_pela_versao
+    )
+
+
+def _legacy_dir() -> Path:
     settings = get_settings()
     legacy = Path(settings.uploads_dir) / "carimbados"
     legacy.mkdir(parents=True, exist_ok=True)
-    return legacy / nome
+    return legacy
+
+
+def _caches_antigos(anexo_id: int, tenant_slug: str | None) -> list[Path]:
+    """Caches dos formatos sem o processo (`{id}.pdf` e `{id}-subst-v{N}.pdf`,
+    anteriores ao SI-70): não são mais lidos, só apagados quando o anexo sai
+    de um processo."""
+    dirs = [_legacy_dir()]
+    if tenant_slug:
+        dirs.insert(0, tenant_carimbados_dir(tenant_slug))
+    paths: list[Path] = []
+    for d in dirs:
+        paths.append(d / f"{anexo_id}.pdf")
+        paths.extend(d.glob(f"{anexo_id}-subst-v*.pdf"))
+    return paths
 
 
 async def carimbar_anexo_com_cache(
     *,
     anexo_id: int,
+    processo_id: int,
     numero_processo: str,
     e_doc: str,
     tenant_slug: str,
     versao: int = 1,
     substituido_pela_versao: int | None = None,
 ) -> Path:
-    """Retorna o path do PDF carimbado, gerando e cacheando se necessário.
+    """Retorna o path do PDF carimbado do anexo no processo dado, gerando e
+    cacheando se necessário.
 
     O original é lido pela abstração de storage (`services/storage.py`), não
     por caminho local. Levanta `FileNotFoundError` se o original não existir.
     **Não autoriza**: quem chama já tem de ter passado pelo guard de sigilo.
     O cache de carimbados continua no disco local."""
-    cache = _cache_path(anexo_id, tenant_slug, substituido_pela_versao)
+    cache = cache_path(anexo_id, processo_id, tenant_slug, substituido_pela_versao)
     if cache.exists():
         return cache
 
@@ -209,15 +241,12 @@ async def carimbar_anexo_com_cache(
     return cache
 
 
-def invalidate_cache(anexo_id: int, tenant_slug: str | None = None) -> None:
-    """Remove cache se existir (chamar no delete do anexo), inclusive os
-    carimbos de "substituído" (SI-72)."""
-    dirs = []
-    if tenant_slug:
-        dirs.append(_cache_path(anexo_id, tenant_slug).parent)
-    # Também tenta o legacy global
-    dirs.append(_cache_path(anexo_id, None).parent)
-    for d in dirs:
-        for f in (d / f"{anexo_id}.pdf", *d.glob(f"{anexo_id}-subst-v*.pdf")):
-            if f.exists():
-                f.unlink(missing_ok=True)
+def invalidate_cache(anexo_id: int, processo_id: int, tenant_slug: str) -> None:
+    """Remove os caches do anexo naquele processo, em todos os estados de
+    substituição (chamar quando o anexo sai do processo). O cache do mesmo
+    anexo em outros processos fica — o carimbo de lá continua valendo. Apaga
+    também os caches dos formatos antigos, sem o processo."""
+    vigente = cache_path(anexo_id, processo_id, tenant_slug)
+    substituidos = vigente.parent.glob(f"{anexo_id}-p{processo_id}-subst-v*.pdf")
+    for path in (vigente, *substituidos, *_caches_antigos(anexo_id, tenant_slug)):
+        path.unlink(missing_ok=True)

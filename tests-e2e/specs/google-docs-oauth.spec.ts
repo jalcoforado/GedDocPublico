@@ -82,13 +82,12 @@ test.describe("Google Docs OAuth Flow", () => {
     // Navigate to processo with documentos tab
     await page.goto(`/processos/${TEST_PROCESSO_ID}?tab=documentos`);
 
-    // Aguarda o botão "Redigir documento" estar visível
+    // SI-45: "Incluir documento" → "Redigir no editor"
     await expect(
-      page.getByRole("button", { name: /Redigir documento/i }),
+      page.getByRole("button", { name: /Incluir documento/i }),
     ).toBeVisible({ timeout: 10_000 });
-
-    // Click "Redigir documento" button
-    await page.click("button:has-text('Redigir documento')");
+    await page.getByRole("button", { name: /Incluir documento/i }).click();
+    await page.getByRole("menuitem", { name: /Redigir no editor/i }).click();
 
     // Aguarda diálogo abrir
     await expect(
@@ -113,13 +112,12 @@ test.describe("Google Docs OAuth Flow", () => {
     // Navigate to processo with documentos tab
     await page.goto(`/processos/${TEST_PROCESSO_ID}?tab=documentos`);
 
-    // Aguarda o botão "Redigir documento"
+    // SI-45: "Incluir documento" → "Redigir no editor"
     await expect(
-      page.getByRole("button", { name: /Redigir documento/i }),
+      page.getByRole("button", { name: /Incluir documento/i }),
     ).toBeVisible({ timeout: 10_000 });
-
-    // Click "Redigir documento" button
-    await page.click("button:has-text('Redigir documento')");
+    await page.getByRole("button", { name: /Incluir documento/i }).click();
+    await page.getByRole("menuitem", { name: /Redigir no editor/i }).click();
 
     // Aguarda diálogo abrir
     await expect(
@@ -141,13 +139,12 @@ test.describe("Google Docs OAuth Flow", () => {
     // Navigate to processo with documentos tab
     await page.goto(`/processos/${TEST_PROCESSO_ID}?tab=documentos`);
 
-    // Aguarda o botão "Redigir documento"
+    // SI-45: "Incluir documento" → "Redigir no editor"
     await expect(
-      page.getByRole("button", { name: /Redigir documento/i }),
+      page.getByRole("button", { name: /Incluir documento/i }),
     ).toBeVisible({ timeout: 10_000 });
-
-    // Click "Redigir documento" button
-    await page.click("button:has-text('Redigir documento')");
+    await page.getByRole("button", { name: /Incluir documento/i }).click();
+    await page.getByRole("menuitem", { name: /Redigir no editor/i }).click();
 
     // Aguarda diálogo abrir
     await expect(

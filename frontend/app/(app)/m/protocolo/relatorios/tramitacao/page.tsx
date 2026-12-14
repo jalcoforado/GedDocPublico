@@ -32,6 +32,7 @@ import {
   recorteComum,
   type FiltroDaUrl,
 } from "@/lib/relatorios";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /**
  * Tramitação (SI-34) — o "ver lista" da seção Gargalos da página de
@@ -118,9 +119,7 @@ export default function RelatorioTramitacaoPage() {
           </Select>
         </label>
         <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-border accent-brand"
+          <Checkbox
             checked={!!filtro.com_atraso}
             onChange={(e) => irPara({ ...filtro, com_atraso: e.target.checked || undefined })}
           />

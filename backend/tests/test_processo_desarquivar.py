@@ -304,6 +304,38 @@ async def test_tramitacao_reabre_a_etapa_sem_o_prazo_antigo(admin_engine, cen):
     assert anterior.atrasou is True
 
 
+@pytest.mark.asyncio
+async def test_tramitacao_fecha_a_estadia_do_processo_que_segue_arquivado(admin_engine, cen):
+    """SI-81. Processo arquivado ANTES de o prazo do envio vencer, e que segue
+    arquivado: a última estadia fecha no arquivamento. Antes ela ficava aberta
+    — o tempo crescia todo dia e, passado o prazo, virava "atrasada" com o
+    processo já encerrado."""
+    from app.services.relatorios_tramitacao import resumir_tramitacao
+
+    await _recebido_com_prazo_vencido(admin_engine, cen)  # prazo: há 10 dias
+    pid = cen["procs"]["arquivado"]
+    arquivado_em = datetime.now() - timedelta(days=15)
+    async with _sm(admin_engine)() as s:
+        await s.execute(text("""
+            UPDATE protocolos.movimentacao m SET data_hora_movimentacao = :quando
+              FROM protocolos.acao a
+             WHERE a.id = m.id_acao AND a.flag = 'ARQUIVAMENTO' AND m.id_processo = :p
+        """), {"quando": arquivado_em, "p": pid})
+        await s.commit()
+
+    async with _sm(admin_engine)() as s:
+        r = (await resumir_tramitacao(
+            s, [(pid, datetime.now() - timedelta(days=30), cen["b"], "B")],
+            tenant_id=cen["tenant"].id, agora=datetime.now(),
+        ))[pid]
+    ultima = r.etapas[-1]
+    assert ultima.id_unidade == cen["a"]
+    assert ultima.saiu_em == arquivado_em
+    assert ultima.minutos_no_local == 5 * 24 * 60  # recebido há 20, arquivado há 15
+    assert ultima.atrasou is False and r.teve_atraso is False
+    assert r.minutos_em_andamento == 0
+
+
 # --------------------------------------------------------------------------
 # O que é bloqueado, e com qual mensagem
 # --------------------------------------------------------------------------

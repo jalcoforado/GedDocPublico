@@ -105,6 +105,31 @@ class SecaoGargalos(BaseModel):
     cortado: bool
 
 
+class AvaliadorContagem(BaseModel):
+    id_usuario: int
+    nome: str | None
+    pendentes: int  # hoje
+    concluidos: int  # pedidos concluídos no período
+
+
+class SecaoAvaliacao(BaseModel):
+    """Avaliação de documentos (RF-04, SI-81). Cada número pela sua data
+    (decisão de 2026-12-02), como o resto da página: a fila é a de HOJE e
+    bate com a caixa "Para avaliar"; o que foi decidido conta pela decisão."""
+    # Hoje, sem período.
+    pendentes: int  # pedidos com documento aguardando decisão
+    prazo_vencido: int  # dos pendentes, prazo antes de hoje
+    devolvidos_sem_correcao: int  # documentos devolvidos ainda não reenviados
+    # No período.
+    concluidos: int  # pedidos concluídos (data de conclusão)
+    documentos_decididos: int  # pela data da decisão
+    documentos_devolvidos: int
+    taxa_devolucao: float | None  # % devolvidos ÷ decididos; None sem decisão
+    # Por DOCUMENTO decidido: da entrada no pedido (ou do reenvio) à decisão.
+    minutos_medio_decisao: float | None
+    por_avaliador: list[AvaliadorContagem]
+
+
 class GerencialResposta(BaseModel):
     descricao_filtros: list[str]
     entrada: SecaoEntrada
@@ -115,3 +140,4 @@ class GerencialResposta(BaseModel):
     gargalos: SecaoGargalos
     assinaturas: AssinaturasTotais
     documentacao: SecaoDocumentacao
+    avaliacao: SecaoAvaliacao

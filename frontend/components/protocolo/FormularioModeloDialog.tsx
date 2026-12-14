@@ -394,7 +394,7 @@ function Opcao({
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4"
+        className="mt-0.5"
       />
       <span className="text-sm">
         <span className="block font-medium text-foreground">{titulo}</span>

@@ -22,12 +22,11 @@ from sqlalchemy import select
 from ..config import (
     get_settings,
     resolve_anexo_path,
-    tenant_carimbados_dir,
     tenant_jobs_dir,
 )
 from ..models import Job, Processo
 from ..schemas.processo import AnexoNoProcesso
-from ..services.pdf_carimbo import carimbar_pdf_bytes, nome_cache
+from ..services.pdf_carimbo import cache_path, carimbar_pdf_bytes
 from ..services.processos import _load_anexos
 from ._task_db import task_session_scope
 from .celery_app import celery_app
@@ -143,7 +142,6 @@ def gerar_zip_carimbados(
     o mesmo conjunto do PDF completo, só que um arquivo por documento.
     """
     por_id = {a.id: a for a in anexos}
-    carimbados_dir = tenant_carimbados_dir(tenant_slug)
     carimbados = cacheados = sem_arquivo = nao_pdf = 0
     falhas: list[str] = []
     no_zip = 0
@@ -157,7 +155,9 @@ def gerar_zip_carimbados(
             if a.id_anexo_substituto is not None:
                 sucessora = por_id.get(a.id_anexo_substituto)
                 substituta = sucessora.versao if sucessora else (a.versao or 1) + 1
-            cache = carimbados_dir / nome_cache(a.id, substituta)
+            # SI-70 + SI-72: mesma chave do download avulso e do PDF completo
+            # (anexo + processo + estado de substituição).
+            cache = cache_path(a.id, processo_id, tenant_slug, substituta)
             if cache.exists():
                 cacheados += 1
             else:

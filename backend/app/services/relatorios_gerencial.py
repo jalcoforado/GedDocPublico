@@ -9,7 +9,8 @@ atraso. Por isso as seções reaproveitam os relatórios em vez de contar de nov
 - Saída    → `processos` pelo arquivamento;
 - Gargalos → `tramitação` pela chegada, etapas que CHEGARAM no período;
 - Assinaturas → `assinaturas` pelo pedido;
-- Documentação → `documentacao`, uma visão por número.
+- Documentação → `documentacao`, uma visão por número;
+- Avaliação (SI-81) → contada aqui, com as regras das caixas de avaliação.
 """
 from __future__ import annotations
 
@@ -19,11 +20,13 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Assunto, Processo
+from ..models import Assunto, AvaliacaoDocumento, AvaliacaoPedido, Processo, Usuario
 from ..schemas.relatorio import RelatorioFiltro
 from ..schemas.relatorio_assinaturas import AssinaturasFiltro
 from ..schemas.relatorio_gerencial import (
+    AvaliadorContagem,
     CanalContagem,
+    SecaoAvaliacao,
     GargaloUnidade,
     GerencialResposta,
     SecaoAndamento,
@@ -36,6 +39,7 @@ from ..schemas.relatorio_gerencial import (
     PontoTendencia,
 )
 from ..utils.relogio import agora_utc
+from .avaliacoes import devolvido_sem_reenvio, pedido_com_prazo_vencido
 from .relatorios_assinaturas import gerar_assinaturas
 from .processos import condicao_arquivado
 from .relatorios_comum import (
@@ -250,6 +254,8 @@ async def gerar_gerencial(
         ),
     )
 
+    avaliacao = await _avaliacao(db, f, _recorte, tenant_id)
+
     return GerencialResposta(
         descricao_filtros=await descrever_filtros(db, f, tenant_id=tenant_id, por_secao=True),
         entrada=entrada,
@@ -260,6 +266,111 @@ async def gerar_gerencial(
         gargalos=gargalos,
         assinaturas=ass.totais,
         documentacao=documentacao,
+        avaliacao=avaliacao,
+    )
+
+
+async def _avaliacao(db, f: RelatorioFiltro, _recorte, tenant_id: int) -> SecaoAvaliacao:
+    """Avaliação de documentos (RF-04, SI-81) sobre os processos do recorte —
+    o mesmo `_recorte` das outras seções, sigilo inclusive (restrito por
+    vínculo também, via `filtro_visivel`). As regras de "prazo vencido" e de
+    "devolvido sem correção" são as das caixas (`services/avaliacoes.py`)."""
+    P, D = AvaliacaoPedido, AvaliacaoDocumento
+    hoje = f.model_copy(update={"desde": None, "ate": None})
+    # Sem período, a coluna só exige existir: a abertura sempre existe.
+    abertura = Processo.data_hora_abertura
+
+    def pedidos(*cols, filtro: RelatorioFiltro, coluna):
+        stmt = select(*cols).select_from(P).join(Processo, Processo.id == P.id_processo)
+        return _recorte(stmt, filtro, coluna).where(P.tenant_id == tenant_id, P.excluido.is_(False))
+
+    def documentos(*cols, filtro: RelatorioFiltro, coluna):
+        stmt = (
+            select(*cols)
+            .select_from(D)
+            .join(P, P.id == D.id_pedido)
+            .join(Processo, Processo.id == P.id_processo)
+        )
+        return _recorte(stmt, filtro, coluna).where(
+            D.tenant_id == tenant_id, P.tenant_id == tenant_id, P.excluido.is_(False)
+        )
+
+    fila = (
+        await db.execute(
+            pedidos(
+                func.count().filter(P.situacao == "pendente"),
+                func.count().filter(pedido_com_prazo_vencido()),
+                filtro=hoje,
+                coluna=abertura,
+            )
+        )
+    ).one()
+    sem_correcao = (
+        await db.execute(
+            documentos(func.count(), filtro=hoje, coluna=abertura).where(devolvido_sem_reenvio())
+        )
+    ).scalar_one()
+    concluidos = (
+        await db.execute(
+            pedidos(func.count(), filtro=f, coluna=P.concluido_em).where(P.situacao == "concluida")
+        )
+    ).scalar_one()
+    decisoes = (
+        await db.execute(
+            documentos(
+                func.count(),
+                func.count().filter(D.resultado == "devolvido"),
+                func.avg(func.extract("epoch", D.decidido_em - D.criado_em) / 60.0),
+                filtro=f,
+                coluna=D.decidido_em,
+            ).where(D.resultado.is_not(None))
+        )
+    ).one()
+    decididos, devolvidos = int(decisoes[0]), int(decisoes[1])
+
+    # Por avaliador: a fila de hoje e os concluídos no período.
+    avaliador = P.id_usuario_avaliador
+    pend = dict(
+        (await db.execute(
+            pedidos(avaliador, func.count(), filtro=hoje, coluna=abertura)
+            .where(P.situacao == "pendente")
+            .group_by(avaliador)
+        )).all()
+    )
+    conc = dict(
+        (await db.execute(
+            pedidos(avaliador, func.count(), filtro=f, coluna=P.concluido_em)
+            .where(P.situacao == "concluida")
+            .group_by(avaliador)
+        )).all()
+    )
+    ids = set(pend) | set(conc)
+    nomes = dict(
+        (await db.execute(
+            select(Usuario.id, Usuario.nome).where(Usuario.id.in_(ids), Usuario.tenant_id == tenant_id)
+        )).all()
+    ) if ids else {}
+    por_avaliador = sorted(
+        (
+            AvaliadorContagem(
+                id_usuario=u, nome=nomes.get(u),
+                pendentes=int(pend.get(u, 0)), concluidos=int(conc.get(u, 0)),
+            )
+            for u in ids
+        ),
+        key=lambda a: (-a.pendentes, -a.concluidos, a.nome or ""),
+    )
+
+    return SecaoAvaliacao(
+        pendentes=int(fila[0]),
+        prazo_vencido=int(fila[1]),
+        devolvidos_sem_correcao=int(sem_correcao),
+        concluidos=int(concluidos),
+        documentos_decididos=decididos,
+        documentos_devolvidos=devolvidos,
+        taxa_devolucao=round(devolvidos / decididos * 100, 1) if decididos else None,
+        minutos_medio_decisao=round(float(decisoes[2]), 1) if decisoes[2] is not None else None,
+        por_avaliador=por_avaliador,
     )
 
 

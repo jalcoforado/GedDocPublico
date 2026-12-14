@@ -185,7 +185,6 @@ export function PedirAvaliacaoDialog({
                   <Checkbox
                     checked={idsAnexos.includes(a.id)}
                     onChange={() => alternar(a.id)}
-                    className="h-4 w-4"
                   />
                   <span className="text-foreground">
                     {a.descricao ?? `Anexo ${a.id}`}

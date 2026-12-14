@@ -503,8 +503,9 @@ def test_carimbo_marca_substituido_e_versao():
         assert "SUBSTITUÍDO PELA VERSÃO 2" in (pagina.extract_text() or "")
 
     # Cada estado tem o seu cache: voltar a ser vigente reaproveita o comum.
-    assert nome_cache(7) == "7.pdf"
-    assert nome_cache(7, 2) == "7-subst-v2.pdf"
+    # O processo também entra no nome (SI-70: anexo em mais de um processo).
+    assert nome_cache(7, 3) == "7-p3.pdf"
+    assert nome_cache(7, 3, 2) == "7-p3-subst-v2.pdf"
 
 
 @pytest.mark.asyncio

@@ -21,6 +21,7 @@ import {
   type CategoriaContrato,
   type FilaCronologicaGrupo,
 } from "@/lib/api";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const CATEGORIAS: CategoriaContrato[] = ["BENS", "LOCACOES", "SERVICOS", "OBRAS"];
 
@@ -136,11 +137,9 @@ export default function FilaCronologicaPage() {
         </FilterBar.Group>
         <FilterBar.Group className="flex h-[var(--density-row-h)] items-center">
           <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={incluirConcluidas}
               onChange={(e) => setIncluirConcluidas(e.target.checked)}
-              className="h-4 w-4 rounded border-input text-primary focus:ring-2 focus:ring-ring"
             />
             Incluir concluídas
           </label>

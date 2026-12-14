@@ -254,7 +254,6 @@ function CaixaDeAvaliacoes({ aba }: { aba: Aba }) {
             {solicitadas && (
               <label className="flex cursor-pointer items-center gap-2">
                 <Checkbox
-                  className="h-4 w-4"
                   checked={f.precisaCorrigir}
                   // Devolvido costuma estar em pedido CONCLUÍDO: marcar este
                   // filtro sobre "Pendentes" não mostraria nada.
@@ -272,7 +271,6 @@ function CaixaDeAvaliacoes({ aba }: { aba: Aba }) {
             )}
             <label className="flex cursor-pointer items-center gap-2">
               <Checkbox
-                className="h-4 w-4"
                 checked={f.prazoVencido}
                 onChange={(e) => mudar({ prazoVencido: e.target.checked })}
               />

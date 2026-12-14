@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Mail, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { Copy, ImageOff, KeyRound, Mail, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CampoCpf } from "@/components/admin/CampoCpf";
+import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
 import { AcoesDaLinha } from "@/components/ui/acoes-da-linha";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -162,6 +163,15 @@ export default function UsuariosPage() {
     onSuccess: (_r, u) => toast.success(`Convite reenviado para ${u.email}.`),
     onError: (e: Error) => toast.error(e.message),
   });
+  // SI-93 — foto imprópria: o administrador tira (não troca) a foto de alguém.
+  const fotoM = useMutation({
+    mutationFn: (id: number) => api.usuarios.removerFoto(id),
+    onSuccess: () => {
+      toast.success("Foto removida.");
+      qc.invalidateQueries({ queryKey: ["usuarios"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const resetM = useMutation({
     mutationFn: (id: number) => api.usuarios.resetarSenha(id),
     onSuccess: (res) => {
@@ -308,7 +318,12 @@ export default function UsuariosPage() {
           )}
           {usuariosQ.data?.items.map((u) => (
             <TR key={u.id}>
-              <TD className="font-medium">{u.nome}</TD>
+              <TD className="font-medium">
+                <span className="flex items-center gap-2.5">
+                  <AvatarUsuario nome={u.nome} fotoUrl={u.foto_url} tamanho="sm" />
+                  {u.nome}
+                </span>
+              </TD>
               <TD className="text-foreground-muted">{u.email}</TD>
               {/* Gravado só com dígitos; a máscara é só da tela. */}
               <TD className="whitespace-nowrap tabular-nums">
@@ -365,6 +380,21 @@ export default function UsuariosPage() {
                           setResetNome(u.nome);
                           resetM.mutate(u.id);
                         }
+                      },
+                    },
+                    {
+                      label: "Remover foto",
+                      icon: ImageOff,
+                      oculta: !(can("usuario", "atualizar") && u.foto_url),
+                      disabled: fotoM.isPending,
+                      onClick: async () => {
+                        const ok = await confirm({
+                          title: "Remover foto",
+                          message: `Remover a foto de perfil de ${u.nome}? O avatar volta às iniciais. A pessoa pode enviar outra foto depois.`,
+                          confirmLabel: "Remover foto",
+                          intent: "danger",
+                        });
+                        if (ok) fotoM.mutate(u.id);
                       },
                     },
                     {

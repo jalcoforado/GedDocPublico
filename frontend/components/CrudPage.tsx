@@ -27,6 +27,7 @@ import {
   type Mascara,
 } from "@/lib/mascaras";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export type FieldType = "text" | "email" | "number" | "date" | "select" | "checkbox" | "textarea";
 
@@ -572,12 +573,10 @@ export function CrudPage<T extends { id: number }>({
                 </Select>
               ) : f.type === "checkbox" ? (
                 <div className="flex h-[var(--density-row-h)] items-center gap-2">
-                  <input
+                  <Checkbox
                     id={f.name}
-                    type="checkbox"
                     checked={!!form[f.name]}
                     onChange={(e) => mudar(f.name, e.target.checked)}
-                    className="h-4 w-4 rounded border-border-strong accent-[hsl(var(--brand))]"
                   />
                   {f.textoAoLado && (
                     <label htmlFor={f.name} className="text-sm text-foreground">

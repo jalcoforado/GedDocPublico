@@ -54,6 +54,8 @@ class MeResponse(BaseModel):
     cargo: str | None = None
     id_unidade_trabalho: int | None = None
     must_change_password: bool = False
+    # SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais).
+    foto_url: str | None = None
     is_super_usuario: bool
     permissoes: list[PermissaoItem]
     # E1 — lotação ATIVA da sessão (claim do JWT) e o cardápio de lotações

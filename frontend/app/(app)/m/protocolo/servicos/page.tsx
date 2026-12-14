@@ -518,7 +518,7 @@ export default function ServicosPage() {
                 id="destaque"
                 checked={form.destaque ?? false}
                 onChange={(e) => set("destaque", e.target.checked)}
-                className="mt-0.5 h-4 w-4"
+                className="mt-0.5"
                 aria-describedby="destaque-dica"
               />
               <div className="text-sm">
@@ -586,7 +586,6 @@ export default function ServicosPage() {
                           <Checkbox
                             checked={d.obrigatorio}
                             onChange={(e) => updateDoc(i, { obrigatorio: e.target.checked })}
-                            className="h-4 w-4"
                           />
                           Obrigatório
                         </label>

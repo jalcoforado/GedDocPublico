@@ -145,3 +145,46 @@ describe("Tabs — keepMounted", () => {
     expect((screen.getByLabelText("campo") as HTMLInputElement).value).toBe("rascunho");
   });
 });
+
+/** SI-92 — variante lateral (lista vertical do modal Meu perfil). */
+function HarnessLateral({ variant }: { variant?: "lateral" | "sublinhado" }) {
+  const [tab, setTab] = React.useState("conta");
+  return (
+    <Tabs value={tab} onChange={setTab}>
+      <TabList
+        aria-label="Seções"
+        variant={variant}
+        focarAtiva
+        tabs={[
+          { value: "conta", label: "Conta" },
+          { value: "senha", label: "Senha" },
+        ]}
+      />
+      <TabPanel value="conta">Painel conta</TabPanel>
+      <TabPanel value="senha">Painel senha</TabPanel>
+    </Tabs>
+  );
+}
+
+describe("Tabs — variante lateral (SI-92)", () => {
+  it("é vertical: aria-orientation e setas para baixo/cima andam", async () => {
+    const user = userEvent.setup();
+    render(<HarnessLateral variant="lateral" />);
+    expect(screen.getByRole("tablist", { name: "Seções" })).toHaveAttribute("aria-orientation", "vertical");
+    // focarAtiva: a aba ativa nasce com o foco.
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Conta" }));
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("tab", { name: "Senha" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel").textContent).toBe("Painel senha");
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByRole("tab", { name: "Conta" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("a barra horizontal continua ignorando cima/baixo", async () => {
+    const user = userEvent.setup();
+    render(<HarnessLateral />);
+    expect(screen.getByRole("tablist", { name: "Seções" })).not.toHaveAttribute("aria-orientation");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("tab", { name: "Conta" })).toHaveAttribute("aria-selected", "true");
+  });
+});

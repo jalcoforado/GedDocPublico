@@ -166,6 +166,10 @@ function VariacaoPill({ atual, anterior, menorMelhor }: Variacao) {
  * O número, para onde ele vai e como chegou até aqui: rótulo, valor grande,
  * variação contra o período anterior e um desenho (sparkline, barra ou
  * faixa). O cartão inteiro é o link para a tela que prova o número.
+ *
+ * Sem `href` (SI-82: etapa do pagamento a que a pessoa não tem acesso) ele
+ * vira uma caixa estática, sem o "Ver detalhe" — prometer detalhe que leva a
+ * um 403 é pior que não oferecer.
  */
 export function CartaoTendencia({
   rotulo,
@@ -180,22 +184,14 @@ export function CartaoTendencia({
   rotulo: string;
   valor: React.ReactNode;
   icone: LucideIcon;
-  href: string;
+  href?: string;
   variacao?: Variacao;
   dica?: React.ReactNode;
   desenho?: React.ReactNode;
   carregando?: boolean;
 }) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "group flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card",
-        "transition-[box-shadow,border-color,transform] duration-fast ease-out",
-        "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
-        "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-      )}
-    >
+  const conteudo = (
+    <>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">{rotulo}</span>
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand/10 text-brand dark:bg-brand/20">
@@ -214,10 +210,28 @@ export function CartaoTendencia({
           {dica && <span className="text-xs text-foreground-muted">{dica}</span>}
         </>
       )}
-      <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-        Ver detalhe
-        <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
-      </span>
+      {href && (
+        <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
+          Ver detalhe
+          <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+      )}
+    </>
+  );
+  const caixa = "flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  if (!href) return <div className={caixa}>{conteudo}</div>;
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group",
+        caixa,
+        "transition-[box-shadow,border-color,transform] duration-fast ease-out",
+        "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
+        "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+      )}
+    >
+      {conteudo}
     </Link>
   );
 }

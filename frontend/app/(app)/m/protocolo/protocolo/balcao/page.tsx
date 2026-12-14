@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { useAssuntosAll } from "@/lib/assuntos";
 import { ativosOuEscolhido } from "@/lib/catalogo-ativo";
 import { useManifestantesBusca } from "@/lib/manifestantes";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type FormState = {
   id_especie_documental: number | "";
@@ -665,14 +666,13 @@ export default function ProtocoloBalcaoPage() {
                   restritoObrigatorio ? "cursor-not-allowed opacity-80" : "cursor-pointer hover:bg-surface-2",
                 )}
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={!form.publico || restritoObrigatorio}
                   disabled={restritoObrigatorio}
                   onChange={(e) =>
                     setForm({ ...form, publico: !e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 accent-brand"
+                  className="mt-0.5"
                 />
                 <span className="flex-1 text-sm">
                   <span className="flex items-center gap-2 font-medium text-foreground">

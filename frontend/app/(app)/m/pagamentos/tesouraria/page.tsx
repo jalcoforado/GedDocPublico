@@ -32,6 +32,7 @@ import {
   type SituacaoLote,
 } from "@/lib/api";
 import { BotoesExportar } from "@/components/pagamentos/BotoesExportar";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type TabId = "selecionar" | "lotes" | "ops";
 
@@ -195,12 +196,11 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
         <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface-1">
           {elegiveis.map((p: ParcelaElegivel) => (
             <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={selecionadasSet.has(p.id)}
                 onChange={() => toggle(p.id)}
                 aria-label={`Selecionar parcela ${p.numero} do débito #${p.id_debito}`}
-                className="h-5 w-5 shrink-0 cursor-pointer rounded border-input text-primary focus:ring-2 focus:ring-ring"
+                className="shrink-0"
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">

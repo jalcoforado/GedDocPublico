@@ -58,6 +58,25 @@ export function destinoSeguro(bruto: string | null | undefined): string {
   return bruto;
 }
 
+/** Para onde o cidadão vai depois de entrar, sem `next` utilizável. */
+export const DESTINO_CIDADAO = "/cidadao/processos";
+
+/**
+ * O `next` do login do cidadão. Quem estava na Carta de serviços sem sessão
+ * e apertou "Solicitar serviço" chega com `?next=` e volta ao pedido que
+ * escolheu, em vez de cair em "Meus processos". Além do `destinoSeguro`, só
+ * vale caminho do portal do cidadão — o cidadão não tem sessão no resto.
+ */
+export function destinoDoCidadao(search: string): string {
+  const bruto = new URLSearchParams(search).get("next");
+  if (!bruto) return DESTINO_CIDADAO;
+  const seguro = destinoSeguro(bruto);
+  const caminho = seguro.split("?")[0].split("#")[0];
+  const entrada = caminho === "/cidadao/login" || caminho === "/cidadao/cadastrar";
+  if (!caminho.startsWith("/cidadao/") || entrada) return DESTINO_CIDADAO;
+  return seguro;
+}
+
 /** Lê e sanitiza o `next` de uma query string (`location.search`). */
 export function destinoDaQuery(search: string): string {
   return destinoSeguro(new URLSearchParams(search).get("next"));

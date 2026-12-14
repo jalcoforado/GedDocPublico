@@ -5,6 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
+import {
+  CartaoDaCidade,
+  FundoDaCidade,
+  NaMolduraPublica,
+  useBrandingPronto,
+} from "@/components/login/FundoDaCidade";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { CidadaoAuthProvider, useCidadao } from "@/lib/cidadao-auth";
 import { Providers } from "@/lib/providers";
@@ -161,8 +167,69 @@ function BottomNav() {
   );
 }
 
+// Entrar e Criar conta usam a moldura das telas de entrada (`FundoDaCidade`):
+// foto do município e cartão no centro, com a marca dentro dele. A barra do
+// portal em cima e a assinatura embaixo repetiriam o que o cartão já mostra.
+const TELAS_DE_ENTRADA = ["/cidadao/login", "/cidadao/cadastrar"];
+
+const PILULA_TOPO =
+  "inline-flex h-9 items-center rounded-full px-4 font-display text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:px-5";
+
+/**
+ * A Carta de serviços para quem NÃO entrou (decisão do Heitor, 2026-12-03):
+ * a moldura das telas de entrada com um painel largo que rola, a marca do
+ * município no canto e Entrar/Criar conta à direita. Quem tem sessão chega
+ * pelo menu "Serviços" e continua no layout do portal, com o menu.
+ */
+function PainelPublico({ children, estreito = false }: { children: React.ReactNode; estreito?: boolean }) {
+  const pronto = useBrandingPronto();
+  const pathname = usePathname();
+  // Carta → serviço: o painel fica, a largura desliza e o conteúdo esmaece.
+  return (
+    <CartaoDaCidade className={cn("px-4 py-5 transition-[max-width] duration-slow ease-out motion-reduce:transition-none sm:px-9 sm:py-7", estreito ? "max-w-[48rem]" : "max-w-[65rem]")}>
+      <div className="flex items-center justify-between gap-3">
+        <div className={cn("min-h-9 transition-opacity duration-slow sm:min-h-11", pronto ? "opacity-100" : "opacity-0")}>
+          {pronto ? <MarcaDoMunicipio className="h-9 max-w-[45vw] sm:h-11" /> : null}
+        </div>
+        <nav className="flex shrink-0 items-center gap-2" aria-label="Entrar no portal">
+          <Link href="/cidadao/login" className={cn(PILULA_TOPO, "border border-accent text-accent-dark hover:bg-accent/10")}>
+            Entrar
+          </Link>
+          <Link
+            href="/cidadao/cadastrar"
+            className={cn(PILULA_TOPO, "bg-primary text-primary-foreground shadow-sm hover:opacity-90")}
+          >
+            Criar conta
+          </Link>
+        </nav>
+      </div>
+      <div key={pathname} className="mt-6 motion-safe:animate-fade-in">
+        {children}
+      </div>
+    </CartaoDaCidade>
+  );
+}
+
+// A Carta e a página de cada serviço são públicas; o formulário de pedido
+// (`/solicitar`) exige sessão e fica fora.
+const ehCartaPublica = (p: string) =>
+  p === "/cidadao/servicos" || (p.startsWith("/cidadao/servicos/") && !p.endsWith("/solicitar"));
+
 function Shell({ children }: { children: React.ReactNode }) {
-  const { cidadao } = useCidadao();
+  const pathname = usePathname();
+  const { cidadao, loading } = useCidadao();
+  if (TELAS_DE_ENTRADA.includes(pathname)) return <>{children}</>;
+  if (ehCartaPublica(pathname) && !cidadao) {
+    // Enquanto a sessão não responde, só o fundo: decidir cedo pela moldura
+    // ou pelo portal faria um dos dois piscar.
+    return (
+      <NaMolduraPublica.Provider value={true}>
+        <FundoDaCidade rolavel>
+          {loading ? null : <PainelPublico estreito={pathname !== "/cidadao/servicos"}>{children}</PainelPublico>}
+        </FundoDaCidade>
+      </NaMolduraPublica.Provider>
+    );
+  }
   // Altura da barra de baixo do celular (só existe com sessão). As barras
   // fixas das telas (botão "Solicitar", ações do formulário) sobem por ela
   // com `bottom-[var(--barra-inferior)]` — sem isso ficavam escondidas atrás.
@@ -173,7 +240,10 @@ function Shell({ children }: { children: React.ReactNode }) {
       className="min-h-dvh bg-background pb-[var(--barra-inferior)] sm:pb-0"
     >
       <CidadaoHeader />
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">{children}</main>
+      {/* Troca de tela no portal: o mesmo esmaecer curto das telas do servidor. */}
+      <main key={pathname} className="mx-auto max-w-5xl px-4 py-6 motion-safe:animate-page-in sm:px-6">
+        {children}
+      </main>
       <AssinaturaAprimora className="px-4 pb-6 pt-2" />
       <BottomNav />
     </div>

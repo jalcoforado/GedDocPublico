@@ -92,19 +92,28 @@ export interface TabDef {
  *   Detalhe do processo, jobs, edição de tenant.
  * - `pill` — botões arredondados, sem borda de barra. As telas de pagamentos
  *   (autorização, tesouraria) usam esta dentro do `PageHeader`.
+ * - `lateral` — lista VERTICAL à esquerda do conteúdo, com ícone (SI-92,
+ *   modal Meu perfil). Setas para cima/baixo; abaixo de sm a lista deita
+ *   numa faixa rolável, e esquerda/direita também andam.
  */
-export type TabVariant = "sublinhado" | "pill";
+export type TabVariant = "sublinhado" | "pill" | "lateral";
 
 interface TabListProps {
   tabs: TabDef[];
   "aria-label": string;
   className?: string;
   variant?: TabVariant;
+  /**
+   * Põe o `autoFocus` na aba ativa: o foco inicial de um diálogo cai nela, e
+   * não no primeiro botão do topo (o Fechar). Só para lista dentro de diálogo.
+   */
+  focarAtiva?: boolean;
 }
 
 const CLASSES_BARRA: Record<TabVariant, string> = {
   sublinhado: "relative flex gap-1 border-b border-border",
   pill: "flex gap-1 py-2",
+  lateral: "flex gap-1 overflow-x-auto p-2 sm:flex-col sm:overflow-visible",
 };
 
 const CLASSES_BOTAO: Record<TabVariant, { base: string; ativa: string; inativa: string }> = {
@@ -120,9 +129,21 @@ const CLASSES_BOTAO: Record<TabVariant, { base: string; ativa: string; inativa: 
     ativa: "bg-brand/12 text-brand dark:bg-brand/25 dark:text-brand-light",
     inativa: "text-muted-foreground hover:bg-muted hover:text-foreground",
   },
+  lateral: {
+    base: "inline-flex h-10 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 text-left text-sm",
+    ativa: "bg-surface-1 font-semibold text-foreground shadow-xs ring-1 ring-border",
+    inativa: "text-foreground-muted hover:bg-muted hover:text-foreground",
+  },
 };
 
-export function TabList({ tabs, className, variant = "sublinhado", ...aria }: TabListProps) {
+export function TabList({
+  tabs,
+  className,
+  variant = "sublinhado",
+  focarAtiva = false,
+  ...aria
+}: TabListProps) {
+  const vertical = variant === "lateral";
   const { value, onChange, idBase, montados } = useTabs("TabList");
   const refs = React.useRef(new Map<string, HTMLButtonElement>());
   const barra = React.useRef<HTMLDivElement>(null);
@@ -138,8 +159,10 @@ export function TabList({ tabs, className, variant = "sublinhado", ...aria }: Ta
     const atual = habilitadas.findIndex((t) => t.value === value);
     if (atual < 0) return;
     let proxima: number | null = null;
-    if (e.key === "ArrowRight") proxima = (atual + 1) % habilitadas.length;
-    else if (e.key === "ArrowLeft") proxima = (atual - 1 + habilitadas.length) % habilitadas.length;
+    const avanca = e.key === "ArrowRight" || (vertical && e.key === "ArrowDown");
+    const volta = e.key === "ArrowLeft" || (vertical && e.key === "ArrowUp");
+    if (avanca) proxima = (atual + 1) % habilitadas.length;
+    else if (volta) proxima = (atual - 1 + habilitadas.length) % habilitadas.length;
     else if (e.key === "Home") proxima = 0;
     else if (e.key === "End") proxima = habilitadas.length - 1;
     if (proxima === null) return;
@@ -151,6 +174,7 @@ export function TabList({ tabs, className, variant = "sublinhado", ...aria }: Ta
     <div
       ref={barra}
       role="tablist"
+      aria-orientation={vertical ? "vertical" : undefined}
       {...aria}
       onKeyDown={onKeyDown}
       className={cn(CLASSES_BARRA[variant], className)}
@@ -171,6 +195,7 @@ export function TabList({ tabs, className, variant = "sublinhado", ...aria }: Ta
             aria-label={t.nomeAcessivel}
             aria-controls={montados.has(t.value) ? `${idBase}-panel-${t.value}` : undefined}
             tabIndex={ativa ? 0 : -1}
+            autoFocus={focarAtiva && ativa}
             disabled={t.disabled}
             onClick={() => onChange(t.value)}
             className={cn(

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DESTINO_CIDADAO,
   DESTINO_PADRAO,
   destinoDaQuery,
+  destinoDoCidadao,
   destinoSeguro,
 } from "@/lib/destino-login";
 
@@ -84,5 +86,22 @@ describe("destinoDaQuery", () => {
     );
     expect(destinoDaQuery("")).toBe(DESTINO_PADRAO);
     expect(destinoDaQuery("?outro=1")).toBe(DESTINO_PADRAO);
+  });
+});
+
+describe("destinoDoCidadao", () => {
+  const q = (next: string) => `?next=${encodeURIComponent(next)}`;
+
+  it("volta ao pedido do serviço escolhido", () => {
+    expect(destinoDoCidadao(q("/cidadao/servicos/poda/solicitar"))).toBe("/cidadao/servicos/poda/solicitar");
+  });
+
+  it("sem next, ou fora do portal do cidadão, vai a Meus processos", () => {
+    expect(destinoDoCidadao("")).toBe(DESTINO_CIDADAO);
+    expect(destinoDoCidadao(q("/home"))).toBe(DESTINO_CIDADAO);
+    expect(destinoDoCidadao(q("https://evil.example/cidadao/"))).toBe(DESTINO_CIDADAO);
+    expect(destinoDoCidadao(q("//evil.example/cidadao/x"))).toBe(DESTINO_CIDADAO);
+    expect(destinoDoCidadao(q("/cidadao/login"))).toBe(DESTINO_CIDADAO);
+    expect(destinoDoCidadao(q("/cidadao/cadastrar"))).toBe(DESTINO_CIDADAO);
   });
 });

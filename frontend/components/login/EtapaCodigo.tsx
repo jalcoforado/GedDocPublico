@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { BOTAO_LOGIN, CAMPO_LOGIN } from "@/components/login/comum";
 import { type LoginResponse, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /** Espera entre dois pedidos de código — o backend recusa antes disso. */
 const ESPERA_REENVIO = 60;
@@ -100,11 +101,9 @@ export function EtapaCodigo({
       </div>
 
       <label className="flex cursor-pointer items-center gap-2 px-4 text-sm text-foreground-muted">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={lembrar}
           onChange={(e) => setLembrar(e.target.checked)}
-          className="h-4 w-4 rounded border-border-strong accent-brand"
         />
         Lembrar este computador por 30 dias
       </label>
