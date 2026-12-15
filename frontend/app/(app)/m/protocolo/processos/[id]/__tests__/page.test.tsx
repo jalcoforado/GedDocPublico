@@ -26,6 +26,12 @@ vi.mock("@/lib/api", async (importOriginal) => {
       jobs: { processoCompleto: vi.fn() },
       // SI-96 — eventos de cópia da timeline.
       corresponsaveis: { doProcesso: vi.fn().mockResolvedValue([]) },
+      circular: {
+        painel: vi.fn().mockResolvedValue({
+          destinos: [], total: 0, com_ciencia: 0, com_resposta: 0,
+          minhas_pendentes: [], minhas_unidades: [],
+        }),
+      },
     },
     processoCapaUrl: vi.fn((id: number, inline = true) =>
       `/api/v2/processos/${id}/capa.pdf?inline=${inline}`,
@@ -75,6 +81,9 @@ vi.mock("@/components/AnexosProcesso", () => ({
 }));
 vi.mock("@/components/CorresponsaveisProcesso", () => ({
   CorresponsaveisProcesso: () => <div data-testid="corresponsaveis" />,
+}));
+vi.mock("@/components/protocolo/OficioCircular", () => ({
+  OficioCircular: () => <div data-testid="oficio-circular" />,
 }));
 vi.mock("@/components/ProcessoTrail", () => ({
   ProcessoTrail: () => <div data-testid="processo-trail" />,

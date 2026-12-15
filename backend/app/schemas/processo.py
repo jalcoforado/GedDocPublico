@@ -32,6 +32,9 @@ class ProcessoCreate(BaseModel):
     # Emitido no primeiro encaminhar(). Exige os mesmos campos obrigatórios
     # de hoje (assunto/manifestante/unidade) — só o número falta.
     rascunho: bool = False
+    # SI-97 — abre em RESPOSTA a um ofício circular: id da linha da unidade
+    # na circular (`processo_corresponsavel`). O processo nasce nessa unidade.
+    id_circular_resposta: int | None = None
 
 
 class RascunhoUpdate(BaseModel):
@@ -273,6 +276,8 @@ class CaixaProcesso(str, Enum):
     enviado_para_assinatura = "enviado_para_assinatura"
     arquivados = "arquivados"
     recusados = "recusados"
+    # SI-97 — circulares para a unidade dar ciência (`services/circular.py`).
+    ciencia = "ciencia"
 
 
 class CaixasContagem(BaseModel):
@@ -286,6 +291,7 @@ class CaixasContagem(BaseModel):
     enviado_para_assinatura: int = 0
     arquivados: int = 0
     recusados: int = 0
+    ciencia: int = 0
 
 
 class PrazosDaUnidade(BaseModel):

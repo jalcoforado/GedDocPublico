@@ -51,6 +51,8 @@ class CorresponsavelOut(BaseModel):
     id_usuario_removeu: int | None = None
     nome_removeu: str | None = None
     removido_em: datetime | None = None
+    # SI-97 — unidade que recebeu como ofício circular (ciência em `/circular`).
+    circular: bool = False
 
 
 class CorresponsavelOpcao(BaseModel):

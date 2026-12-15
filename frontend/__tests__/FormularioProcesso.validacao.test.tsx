@@ -5,12 +5,16 @@
  * mostrava "#12", o id cru).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const createMock = vi.fn();
+const navegacao = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => navegacao.params,
+}));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({
     user: {
@@ -74,6 +78,7 @@ function montar() {
 beforeEach(() => {
   window.localStorage.clear();
   createMock.mockReset();
+  navegacao.params = new URLSearchParams();
 });
 afterEach(cleanup);
 
@@ -105,5 +110,43 @@ describe("FormularioProcesso — validação", () => {
     expect(screen.getByText(/Escolha o assunto/)).toBeInTheDocument();
     expect(document.activeElement?.id).toBe("manif");
     expect(createMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("FormularioProcesso — resposta a ofício circular (SI-97)", () => {
+  it("vem preenchido pela circular, avisa e manda a ligação ao abrir", async () => {
+    navegacao.params = new URLSearchParams(
+      "circular=7&unidade=12&assunto=5&manifestante=6&numero=10%2F2026",
+    );
+    window.localStorage.setItem(
+      "aprimora.novo-processo.draft.v1",
+      JSON.stringify({ observacao: "autosave de outro processo" }),
+    );
+    createMock.mockResolvedValue({ id: 99, numero_processo: "11/2026" });
+    montar();
+
+    expect(screen.getByText(/resposta da sua unidade ao ofício circular 10\/2026/)).toBeInTheDocument();
+    // Nada falta: assunto, manifestante e unidade vieram da circular.
+    expect(screen.getAllByText("Tudo pronto para abrir o processo.").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /Abrir processo/ }));
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id_circular_resposta: 7,
+        id_unidade_proprietaria: 12,
+        id_assunto: 5,
+        id_manifestante: 6,
+        observacao: "Resposta ao ofício circular 10/2026",
+        rascunho: false,
+      }),
+    ));
+    // O autosave de outro processo não entrou na resposta.
+    expect(window.localStorage.getItem("aprimora.novo-processo.draft.v1")).toContain("autosave");
+  });
+
+  it("sem os parâmetros, o processo não é resposta", () => {
+    createMock.mockResolvedValue({ id: 98, numero_processo: "12/2026" });
+    montar();
+    expect(screen.queryByText(/ofício circular/)).toBeNull();
   });
 });

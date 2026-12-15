@@ -260,6 +260,7 @@ async def listar(
                 id_usuario_removeu=pc.id_usuario_removeu,
                 nome_removeu=nome_rem,
                 removido_em=pc.removido_em,
+                circular=pc.circular,
             )
         )
     return saida
@@ -607,6 +608,12 @@ async def remover_linha(
     própria pessoa sai, ou quem é lotado na unidade a tira da cópia."""
     await _processo(db, processo_id, tenant_id)
     linha = await _linha_ativa(db, tenant_id=tenant_id, processo_id=processo_id, linha_id=linha_id)
+    if linha.circular and not pode_editar:
+        # SI-97 — a unidade não "sai" de um ofício circular: dá ciência. Só
+        # quem pode editar a lista tira a unidade da circular.
+        raise CorresponsavelProibido(
+            "A unidade não pode sair de um ofício circular. Dê ciência em nome dela."
+        )
     if not pode_editar and not await _pode_mexer_na_linha(
         db, linha, tenant_id=tenant_id, usuario_id=usuario_id
     ):

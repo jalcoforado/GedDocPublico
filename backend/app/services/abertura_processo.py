@@ -89,6 +89,20 @@ async def abrir_processo(
         id_unidade_proprietaria=payload.id_unidade_proprietaria,
     )
 
+    # SI-97 — resposta a um ofício circular: confere a linha ANTES de gastar
+    # número (erros saem como `CorresponsavelError`, mapeados no router).
+    linha_circular = None
+    if payload.id_circular_resposta is not None:
+        from .circular import preparar_resposta
+
+        linha_circular = await preparar_resposta(
+            db,
+            payload.id_circular_resposta,
+            tenant_id=tenant_id,
+            usuario_id=usuario_id,
+            id_unidade=payload.id_unidade_proprietaria,
+        )
+
     # 1. Gera número de processo via função PG (mesma lógica do PHP) — só
     # para processo não-rascunho. O CHECK ck_processo_situacao_numero exige
     # que já esteja resolvido antes do INSERT (avaliado por statement, não
@@ -218,6 +232,13 @@ async def abrir_processo(
                     id_entidade=processo.id,
                     payload={"erro": str(e)},
                 )
+
+    if linha_circular is not None:
+        from .circular import ligar_resposta
+
+        await ligar_resposta(
+            db, linha_circular, processo, tenant_id=tenant_id, usuario_id=usuario_id
+        )
 
     await db.commit()
     await db.refresh(processo)

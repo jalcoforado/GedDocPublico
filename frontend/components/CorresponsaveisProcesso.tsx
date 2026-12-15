@@ -196,10 +196,11 @@ export function CorresponsaveisProcesso({
                     </Select>
                   ) : (
                     <Badge intent={c.papel === "copia" ? "info" : "neutral"}>
-                      {ROTULO_PAPEL[c.papel]}
+                      {c.circular ? "Ofício circular" : ROTULO_PAPEL[c.papel]}
                     </Badge>
                   )}
-                  {(podeEditar || souEu || minhaUnidade) && (
+                  {/* SI-97 — a unidade não sai sozinha de uma circular: dá ciência. */}
+                  {(podeEditar || souEu || (minhaUnidade && !c.circular)) && (
                     <Button
                       size="sm"
                       variant="ghost"

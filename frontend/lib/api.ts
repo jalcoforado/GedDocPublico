@@ -548,6 +548,60 @@ export interface Corresponsavel {
   id_usuario_removeu: number | null;
   nome_removeu: string | null;
   removido_em: string | null;
+  /** SI-97 — unidade que recebeu como ofício circular. */
+  circular?: boolean;
+}
+
+/** SI-97 (RF-07) — uma unidade que recebeu o ofício circular. */
+export interface CircularDestino {
+  id: number; // linha de quem acompanha
+  id_unidade: number;
+  unidade: string | null;
+  ativo: boolean;
+  id_usuario_enviou: number;
+  nome_enviou: string | null;
+  enviado_em: string;
+  ciencia_em: string | null;
+  id_usuario_ciencia: number | null;
+  nome_ciencia: string | null;
+  id_processo_resposta: number | null;
+  numero_resposta: string | null;
+  respondido_em: string | null;
+  removido_em: string | null;
+  nome_removeu: string | null;
+}
+
+/** SI-97 — acompanhamento da circular no detalhe do processo. */
+export interface CircularPainel {
+  destinos: CircularDestino[];
+  total: number;
+  com_ciencia: number;
+  com_resposta: number;
+  /** Linhas em que quem consulta pode dar ciência (lotado, ainda sem ciência). */
+  minhas_pendentes: number[];
+  /** Linhas ativas das unidades de quem consulta (botão "Responder"). */
+  minhas_unidades: number[];
+}
+
+/** SI-97 — unidade do município para o seletor da circular (com pai e tipo,
+ *  para os atalhos do organograma). */
+export interface UnidadeDestinoOpcao {
+  id: number;
+  nome: string;
+  sigla: string | null;
+  id_unidade_pai: number | null;
+  id_tipo: number | null;
+  tipo: string | null;
+  /** Motivo de não poder receber agora (já recebeu / o processo está lá). */
+  indisponivel: string | null;
+}
+
+/** SI-97 — grupo de unidades salvo pelo próprio usuário. */
+export interface ListaUnidades {
+  id: number;
+  nome: string;
+  ids_unidade: number[];
+  atualizado_em: string;
 }
 
 /** SI-76/SI-96 — servidor ou unidade que pode passar a acompanhar. */
@@ -751,7 +805,8 @@ export type CaixaProcesso =
   | "aguardando_assinatura"
   | "enviado_para_assinatura"
   | "arquivados"
-  | "recusados";
+  | "recusados"
+  | "ciencia";
 
 /** Quantos processos em cada caixa — espelha `CaixasContagem` do backend. */
 export type CaixasContagem = Record<CaixaProcesso, number>;
@@ -840,6 +895,8 @@ export interface ProcessoCreateInput {
   /** E3 — nasce sem número (situacao='rascunho'). Ganha número em "Abrir
    *  processo" (SI-16) ou no 1º encaminhamento. */
   rascunho?: boolean;
+  /** SI-97 — abre em resposta a um ofício circular (id da linha da unidade). */
+  id_circular_resposta?: number | null;
 }
 
 /** SI-16 — edição do rascunho: o formulário de abertura inteiro, sem
@@ -4236,6 +4293,33 @@ export const api = {
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
         method: "DELETE",
       }),
+  },
+
+  /** SI-97 (RF-07) — ofício circular: envio a várias unidades, ciência por
+   *  unidade e listas de unidades salvas pelo usuário. A resposta é um
+   *  processo novo (`processos.create` com `id_circular_resposta`). */
+  circular: {
+    painel: (processoId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`),
+    unidades: (processoId: number) =>
+      request<UnidadeDestinoOpcao[]>(`/processos/${processoId}/circular/unidades`),
+    enviar: (processoId: number, idsUnidade: number[]) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`, {
+        method: "POST",
+        body: JSON.stringify({ ids_unidade: idsUnidade }),
+      }),
+    darCiencia: (processoId: number, linhaId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular/${linhaId}/ciencia`, {
+        method: "POST",
+      }),
+    listas: () => request<ListaUnidades[]>("/listas-unidades"),
+    criarLista: (nome: string, idsUnidade: number[]) =>
+      request<ListaUnidades>("/listas-unidades", {
+        method: "POST",
+        body: JSON.stringify({ nome, ids_unidade: idsUnidade }),
+      }),
+    excluirLista: (listaId: number) =>
+      request<void>(`/listas-unidades/${listaId}`, { method: "DELETE" }),
   },
 
   /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */

@@ -53,6 +53,7 @@ from ..schemas.processo import (
 from ..schemas.marcador import DefinirMarcadoresRequest
 from ..services.marcadores import MarcadorError, definir_marcadores, desfavoritar, favoritar
 from ..services.abertura_processo import AberturaError, abrir_processo
+from ..services.corresponsaveis import CorresponsavelError
 from ..services.acoes_processo import (
     AcaoError,
     _get_processo,
@@ -567,6 +568,11 @@ async def create_endpoint(
         processo = await abrir_processo(db, payload, tenant_id=tenant_id, usuario_id=current.id)
     except AberturaError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except CorresponsavelError as e:
+        # SI-97 — resposta a circular: 404/403/409/422 como no resto da circular.
+        from .corresponsaveis import _http as _http_circular
+
+        raise _http_circular(e)
     detail = await get_processo_detail(db, processo.id, tenant_id=tenant_id, usuario_id=current.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Processo criado mas não recuperado")
