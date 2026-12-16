@@ -79,6 +79,8 @@ class EncaminharRequest(BaseModel):
     # Strict workflow override: super-usuário pode quebrar o trilho do
     # workflow informando motivo. Será auditado.
     override_motivo: str | None = Field(default=None, max_length=500)
+    # SI-96 — "Com cópia para": unidades que passam a acompanhar (só leitura).
+    ids_unidades_copia: list[int] = Field(default_factory=list, max_length=20)
 
 
 class RecusarEncaminhamentoRequest(BaseModel):
@@ -198,6 +200,9 @@ class ProcessoListItem(BaseModel):
     # unidade/responsável. Default `False`/`[]` pelo mesmo motivo do bloco
     # acima: schema montado à mão (teste, fixture) sem favorito é o normal.
     favorito: bool = False
+    # SI-96 — o processo está em cópia para quem consulta (pessoa ou lotação):
+    # só acompanha; selo na lista e no detalhe.
+    em_copia: bool = False
     marcadores: list[MarcadorMini] = Field(default_factory=list)
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, Pencil, Send, Trash2 } from "lucide-react";
+import { FilePlus2, Pencil, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -483,12 +483,19 @@ function EncaminharDialog({
   }));
   const prioridades = prioridadesQ.data ?? [];
 
+  // SI-96 — "Com cópia para": qualquer unidade do município (a restrição do
+  // workflow vale para o destino, não para quem só acompanha), menos o
+  // destino, a unidade onde o processo está e as já escolhidas.
+  const nomeDaUnidade = (id: number) =>
+    (unidadesQ.data?.items ?? []).find((u) => u.id === id)?.unidade_trabalho ?? `#${id}`;
+
   const [form, setForm] = useState<EncaminharInput>({
     id_unidade_destino: 0,
     id_prioridade: 0,
     quantidade_folhas: 0,
     data_prazo: null,
     despacho: "",
+    ids_unidades_copia: [],
   });
   // Erro sob o campo só depois de tentar encaminhar.
   const [tentou, setTentou] = useState(false);
@@ -513,6 +520,7 @@ function EncaminharDialog({
       quantidade_folhas: 0,
       data_prazo: null,
       despacho: "",
+      ids_unidades_copia: [],
     });
     setTentou(false);
     setErr(null);
@@ -593,6 +601,59 @@ function EncaminharDialog({
             loading={unidadesQ.isLoading || destinosQ.isLoading}
           />
         </FormField>
+
+        <FormField
+          label="Com cópia para"
+          opcional
+          hint="Unidades que só acompanham: veem o processo e são avisadas, sem ser responsáveis pelo próximo passo."
+        >
+          <Combobox
+            id="copia"
+            options={(unidadesQ.data?.items ?? [])
+              .filter(
+                (u) =>
+                  u.id !== form.id_unidade_destino &&
+                  u.unidade_trabalho !== processo.local_atual &&
+                  !(form.ids_unidades_copia ?? []).includes(u.id),
+              )
+              .map((u) => ({ value: u.id, label: u.unidade_trabalho }))}
+            value={null}
+            onChange={(v) => {
+              if (typeof v === "number") {
+                setForm({ ...form, ids_unidades_copia: [...(form.ids_unidades_copia ?? []), v] });
+              }
+            }}
+            placeholder="Adicionar unidade em cópia…"
+            searchPlaceholder="Nome da unidade…"
+            emptyText="Nenhuma unidade com esse nome."
+            loading={unidadesQ.isLoading}
+          />
+        </FormField>
+        {(form.ids_unidades_copia ?? []).length > 0 && (
+          <ul className="-mt-2 flex flex-wrap gap-1.5" aria-label="Unidades em cópia">
+            {(form.ids_unidades_copia ?? []).map((id) => (
+              <li
+                key={id}
+                className="inline-flex items-center gap-1 rounded-badge bg-info-soft px-2 py-0.5 text-xs font-semibold text-info-soft-foreground"
+              >
+                {nomeDaUnidade(id)}
+                <button
+                  type="button"
+                  aria-label={`Tirar ${nomeDaUnidade(id)} da cópia`}
+                  className="rounded hover:bg-info-soft-foreground/10"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      ids_unidades_copia: (form.ids_unidades_copia ?? []).filter((x) => x !== id),
+                    })
+                  }
+                >
+                  <X aria-hidden className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {/* Poucas prioridades: todas à vista. Se o catálogo crescer, volta a
             ser lista. */}

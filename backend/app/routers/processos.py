@@ -931,7 +931,16 @@ async def encaminhar_endpoint(
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> ProcessoDetail:
+    from ..services import corresponsaveis as copias
+
     is_super = await _is_super(db, current, tenant_id)
+    # SI-96 — unidades em cópia conferidas ANTES de tramitar (mesmo município).
+    try:
+        await copias.validar_copias_do_encaminhamento(
+            db, payload.ids_unidades_copia, tenant_id=tenant_id
+        )
+    except copias.CorresponsavelError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
     try:
         await encaminhar(
             db,
@@ -946,6 +955,15 @@ async def encaminhar_endpoint(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except AcaoError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if payload.ids_unidades_copia:
+        await copias.copiar_no_encaminhamento(
+            db,
+            processo_id,
+            payload.ids_unidades_copia,
+            id_unidade_destino=payload.id_unidade_destino,
+            tenant_id=tenant_id,
+            usuario_id=current.id,
+        )
     detail = await get_processo_detail(db, processo_id, tenant_id=tenant_id, usuario_id=current.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processo não encontrado")

@@ -70,6 +70,7 @@ from .relatorios_tramitacao import (
     RecorteGrandeDemais,
     resumir_tramitacao,
 )
+from ..models.corresponsavel import PAPEL_CORRESPONSAVEL
 from .sigilo import NIVEL_LABEL
 
 Compl = ComplementacaoDocumental
@@ -248,6 +249,8 @@ def _corresponsavel_ativo(tenant_id: int):
     return (
         PC.id_processo == Processo.id,
         PC.tenant_id == tenant_id,
+        # SI-96 — cópia não é corresponsável (mesma tabela, outro papel).
+        PC.papel == PAPEL_CORRESPONSAVEL,
         PC.removido_em.is_(None),
     )
 

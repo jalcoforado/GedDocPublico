@@ -323,6 +323,9 @@ export interface ProcessoListItem {
   /** F5 — acompanhamento pessoal de quem consultou. Default false: schema
    * montado à mão (teste, fixture) sem favorito é o normal. */
   favorito: boolean;
+  /** SI-96 — em cópia para quem consulta (ele ou uma lotação dele): só
+   *  acompanha. Selo na lista e no detalhe. */
+  em_copia?: boolean;
   marcadores: MarcadorMini[];
 }
 
@@ -524,10 +527,18 @@ export interface AvaliadorOpcao {
   cargo: string | null;
 }
 
-/** SI-76 — uma linha do histórico de corresponsáveis (`ativo=false` = removido). */
+/** SI-76/SI-96 — papel de quem acompanha o processo (estilo "compartilhar"). */
+export type PapelAcompanhante = "corresponsavel" | "copia";
+
+/** SI-76/SI-96 — uma linha do histórico de quem acompanha (`ativo=false` =
+ *  removido). Alvo é uma pessoa OU uma unidade (`tipo_alvo`); `nome` é o de
+ *  quem for o alvo e `unidade` é a lotação da pessoa. */
 export interface Corresponsavel {
   id: number;
-  id_usuario: number;
+  papel: PapelAcompanhante;
+  tipo_alvo: "pessoa" | "unidade";
+  id_usuario: number | null;
+  id_unidade: number | null;
   nome: string | null;
   unidade: string | null;
   ativo: boolean;
@@ -539,8 +550,14 @@ export interface Corresponsavel {
   removido_em: string | null;
 }
 
-/** SI-76 — servidor que pode ser adicionado como corresponsável. */
-export type CorresponsavelOpcao = AvaliadorOpcao;
+/** SI-76/SI-96 — servidor ou unidade que pode passar a acompanhar. */
+export interface CorresponsavelOpcao {
+  id: number;
+  nome: string;
+  tipo: "pessoa" | "unidade";
+  unidade?: string | null;
+  cargo?: string | null;
+}
 
 export interface NovaVersaoInput {
   file: File;
@@ -835,6 +852,8 @@ export interface EncaminharInput {
   quantidade_folhas?: number;
   data_prazo?: string | null;
   despacho?: string | null;
+  /** SI-96 — "Com cópia para": unidades que passam a acompanhar. */
+  ids_unidades_copia?: number[];
 }
 
 /** F3 — `restrito=false` é o comportamento de hoje (todas as unidades). */
@@ -4254,18 +4273,31 @@ export const api = {
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
 
-  /** SI-76 (RF-09) — corresponsáveis pelo processo. POST/DELETE devolvem a lista atualizada. */
+  /** SI-76 (RF-09) + SI-96 (RF-08) — quem acompanha o processo
+   *  (corresponsáveis e cópias). Todas as escritas devolvem a lista atualizada. */
   corresponsaveis: {
     doProcesso: (processoId: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`),
-    candidatos: (processoId: number, q?: string) =>
+    candidatos: (processoId: number, q?: string, tipo: "pessoa" | "unidade" = "pessoa") =>
       request<CorresponsavelOpcao[]>(
-        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q })}`,
+        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q, tipo })}`,
       ),
-    adicionar: (processoId: number, idUsuario: number) =>
+    adicionar: (
+      processoId: number,
+      alvo: { id_usuario?: number; id_unidade?: number; papel?: PapelAcompanhante },
+    ) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`, {
         method: "POST",
-        body: JSON.stringify({ id_usuario: idUsuario }),
+        body: JSON.stringify(alvo),
+      }),
+    trocarPapel: (processoId: number, linhaId: number, papel: PapelAcompanhante) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ papel }),
+      }),
+    removerLinha: (processoId: number, linhaId: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "DELETE",
       }),
     remover: (processoId: number, idUsuario: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
