@@ -154,6 +154,48 @@ Formulário bom é o que a pessoa preenche sem precisar perguntar nada.
     própria para o resto. Título do diálogo diz o que se edita ("Editar
     cidade").
 
+## Drill-down (desde 2026-12-10, SI-84)
+
+Número consolidado de cartão ou gráfico que a pessoa pode querer abrir
+("R$ 206 mil para autorizar — 4 despesas") abre um **modal com os itens por
+trás dele**, e cada item leva à própria tela. Um padrão só para todos os
+módulos, em três camadas:
+
+| Camada | Onde | O que decide |
+|---|---|---|
+| Genérica | `components/ui/drill-down.tsx` | A linha de raciocínio, o visual, teclado, conferência |
+| Do módulo | `components/<modulo>/Drill<Coisa>.tsx` (ex.: `pagamentos/DrillDespesas.tsx`) | Colunas, indicadores, link do item |
+| Da tela | a página | Qual número foi clicado: título, itens, número do cartão |
+
+A **linha de raciocínio** é fixa, nesta ordem:
+
+1. **Título** = o que é a lista ("Despesas a autorizar"), e a descrição diz de onde vêm os itens.
+2. **Resumo** = o número clicado (`valorItem` somado) e a quantidade de itens.
+3. **Conferência** = o número do cartão × o que a lista soma (`conferencia`).
+   "Não confere" é defeito, não enfeite, e aparece em vermelho. O número do
+   cartão vem da MESMA conta que o cartão usa, nunca do tamanho da lista que
+   o modal recebeu (senão a lista confere com ela mesma).
+4. **Indicadores** (opcional) = 2 a 4 números de contexto que o módulo escolhe
+   (`indicadores`): urgentes, mais antigo, maior valor, acima do prazo.
+5. **Corpo** = a tabela padrão (1ª coluna é o link do item, valor à direita,
+   linha de Total) ou um corpo próprio (`corpo`): linha do tempo, mapa.
+6. **Rodapé** = o caminho para a tela completa (`verTudo`), ações extras
+   (`acoes`) e Fechar.
+
+Personalizar é usar os encaixes, não copiar o componente: `indicadores`,
+`antesDoCorpo` (filtro, abas), `corpo`, `acoes`, `aoAbrirItem` (o item abre um
+drill mais fundo em vez de navegar), `semTotal` (lista que não soma) e
+`formatarValor` (`FORMATOS_DRILL`: moeda, número, dias, km; o formato é o
+mesmo em que o cartão mostrou o número). Arranjo que o `DrillDown` não prevê
+monta-se com as peças exportadas (`DrillConferencia`, `DrillIndicadores`,
+`DrillTabela`) dentro de um `Dialog`, mantendo a ordem acima.
+
+O gatilho: `CartaoTendencia` com `aoAbrir`; num gráfico, o clique da barra ou
+da fatia. Um modal só atende vários números da tela com `useDrillDown<P>()`:
+cada número chama `drill.abrir(params)` e o modal lê `drill.pedido`. Itens que
+dependem do backend chegam por `useQuery` com o mesmo filtro do número, e o
+modal mostra o carregando, o vazio e o erro sozinho.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

@@ -19,11 +19,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
+import { DrillDespesas } from "@/components/pagamentos/DrillDespesas";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useDrillDown } from "@/components/ui/drill-down";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,6 +65,16 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
   { rotulo: "Pagar", legenda: "parcelas a pagar", icone: Banknote, filas: ["Tesouraria — a pagar"] },
 ];
 
+/** A fila que abre o drill-down de exemplo (SI-84). O SI-85 estende às demais. */
+const FILA_DRILL = "Aguardando autorização";
+
+/** O número do cartão da etapa. Um lugar só: o cartão e a conferência do
+ *  drill-down leem daqui, senão a conferência conferiria a lista com ela mesma. */
+function totalDaEtapa(e: (typeof ETAPAS)[number], filas: Fila[]) {
+  const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
+  return { minhas, total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0) };
+}
+
 /**
  * As etapas no mesmo cartão do Painel de controle do protocolo
  * (`CartaoTendencia`, SI-82). Antes as cinco dividiam um retângulo só,
@@ -70,24 +82,40 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
  * sistema — com o rótulo pequeno demais ("Liberar pagamento").
  */
 function Etapas({ filas }: { filas: Fila[] }) {
+  const drill = useDrillDown();
+  const aAutorizar = filas.find((f) => f.titulo === FILA_DRILL);
+  const etapaDrill = ETAPAS.find((e) => e.filas.includes(FILA_DRILL));
+  const noCartao = etapaDrill ? totalDaEtapa(etapaDrill, filas).total : 0;
   return (
     <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {ETAPAS.map((e) => {
-        const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
-        const total = minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0);
+        const { minhas, total } = totalDaEtapa(e, filas);
         // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
         const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
+        const comDrill = e === etapaDrill && aAutorizar?.tipo === "debito" && !!aAutorizar.itens;
         return (
           <CartaoTendencia
             key={e.rotulo}
             rotulo={e.rotulo}
             icone={e.icone}
             href={destino?.href}
+            aoAbrir={comDrill ? () => drill.abrir(true) : undefined}
             valor={destino ? total : "—"}
             dica={destino ? e.legenda : "sem acesso"}
           />
         );
       })}
+      {aAutorizar?.tipo === "debito" && aAutorizar.itens && (
+        <DrillDespesas
+          aberto={drill.aberto}
+          onFechar={drill.fechar}
+          titulo="Despesas a autorizar"
+          descricao="Despesas que já passaram pelo gestor e pela validação e esperam a sua autorização."
+          itens={aAutorizar.itens}
+          conferencia={{ valorNoCartao: noCartao, medida: "quantidade" }}
+          verTudo={{ href: aAutorizar.href, rotulo: "Abrir a fila de autorização" }}
+        />
+      )}
     </nav>
   );
 }
