@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.deps import get_current_user, require_tenant_id
@@ -14,6 +14,8 @@ from ..schemas.grupo import (
     GrupoTransacoesUpdate,
     GrupoUpdate,
 )
+from ..services.audit import log as audit_log
+from ..services.papeis import exigir_super_usuario, valor_do_nivel
 
 router = APIRouter(prefix="/grupos", tags=["grupos"])
 
@@ -63,15 +65,34 @@ async def get_grupo(
     return GrupoOut.model_validate(g)
 
 
+def _foto_grupo(g: Grupo) -> dict:
+    return {"grupo": g.grupo, "id_nivel": g.id_nivel, "id_sistema": g.id_sistema}
+
+
 @router.post("", response_model=GrupoOut, status_code=status.HTTP_201_CREATED)
 async def create_grupo(
     payload: GrupoCreate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> GrupoOut:
+    # SI-94 — grupo de nível 0 é Super Usuário: só SU cria.
+    if await valor_do_nivel(db, payload.id_nivel) == 0:
+        await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
     g = Grupo(**payload.model_dump(), tenant_id=tenant_id, excluido=False)
     db.add(g)
+    await db.flush()
+    await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=current.id,
+        acao="grupo.criado",
+        entidade="grupo",
+        id_entidade=g.id,
+        payload={"antes": None, "depois": _foto_grupo(g)},
+        request=request,
+    )
     await db.commit()
     await db.refresh(g)
     return GrupoOut.model_validate(g)
@@ -81,13 +102,37 @@ async def create_grupo(
 async def update_grupo(
     grupo_id: int,
     payload: GrupoUpdate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> GrupoOut:
     g = await _get_grupo_or_404(db, grupo_id, tenant_id)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    # SI-94 — editar grupo que JÁ é de nível 0, ou convertê-lo em nível 0, é
+    # ato de SU. Renomear o grupo dos administradores também: quem não é SU
+    # não mexe nele.
+    nivel_zero = await valor_do_nivel(db, g.id_nivel) == 0
+    if data.get("id_nivel") is not None and data["id_nivel"] != g.id_nivel:
+        nivel_zero = nivel_zero or await valor_do_nivel(db, data["id_nivel"]) == 0
+    if nivel_zero:
+        await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
+
+    antes = _foto_grupo(g)
+    for k, v in data.items():
         setattr(g, k, v)
+    depois = _foto_grupo(g)
+    if depois != antes:
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=current.id,
+            acao="grupo.alterado",
+            entidade="grupo",
+            id_entidade=g.id,
+            payload={"antes": antes, "depois": depois},
+            request=request,
+        )
     await db.commit()
     await db.refresh(g)
     return GrupoOut.model_validate(g)
@@ -115,33 +160,77 @@ async def list_grupo_transacoes(
     ]
 
 
+def _foto_transacoes(rows: list[GrupoTransacao]) -> list[dict]:
+    return sorted(
+        (
+            {
+                "id_transacao": gt.id_transacao,
+                "inserir": gt.inserir,
+                "atualizar": gt.atualizar,
+                "excluir": gt.excluir,
+            }
+            for gt in rows
+            if not gt.excluido
+        ),
+        key=lambda d: d["id_transacao"],
+    )
+
+
 @router.put("/{grupo_id}/transacoes", response_model=list[GrupoTransacaoOut])
 async def set_grupo_transacoes(
     grupo_id: int,
     payload: GrupoTransacoesUpdate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[GrupoTransacaoOut]:
     await _get_grupo_or_404(db, grupo_id, tenant_id)
 
-    await db.execute(
-        delete(GrupoTransacao).where(
-            GrupoTransacao.id_grupo == grupo_id,
-            GrupoTransacao.tenant_id == tenant_id,
-        )
-    )
-    for t in payload.transacoes:
-        db.add(
-            GrupoTransacao(
-                id_grupo=grupo_id,
-                id_transacao=t.id_transacao,
-                tenant_id=tenant_id,
-                inserir=t.inserir,
-                atualizar=t.atualizar,
-                excluir=t.excluir,
-                excluido=False,
+    # SI-94 — antes era DELETE físico + INSERT, sem trilha. Agora atualiza no
+    # lugar (a unique `uk_grupo_transacao` é por grupo+transação, então cada
+    # par tem uma linha só), marca `excluido` no que saiu e audita antes/depois.
+    existentes = {
+        gt.id_transacao: gt
+        for gt in (
+            await db.execute(
+                select(GrupoTransacao).where(
+                    GrupoTransacao.id_grupo == grupo_id,
+                    GrupoTransacao.tenant_id == tenant_id,
+                )
             )
+        ).scalars().all()
+    }
+    antes = _foto_transacoes(list(existentes.values()))
+
+    pedidas = {t.id_transacao: t for t in payload.transacoes}
+    for id_transacao, gt in existentes.items():
+        if id_transacao not in pedidas:
+            gt.excluido = True
+    for id_transacao, t in pedidas.items():
+        gt = existentes.get(id_transacao)
+        if gt is None:
+            gt = GrupoTransacao(
+                id_grupo=grupo_id, id_transacao=id_transacao, tenant_id=tenant_id
+            )
+            db.add(gt)
+            existentes[id_transacao] = gt
+        gt.inserir = t.inserir
+        gt.atualizar = t.atualizar
+        gt.excluir = t.excluir
+        gt.excluido = False
+
+    depois = _foto_transacoes(list(existentes.values()))
+    if depois != antes:
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=current.id,
+            acao="grupo.permissoes_alteradas",
+            entidade="grupo",
+            id_entidade=grupo_id,
+            payload={"antes": antes, "depois": depois},
+            request=request,
         )
     await db.commit()
 
