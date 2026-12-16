@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PageHeader } from "@/components/ui/page-header";
@@ -108,6 +108,34 @@ function nivelDeAbertura(nivel: string | undefined, publico?: boolean): NivelAbe
 
 const DRAFT_KEY = "aprimora.novo-processo.draft.v1";
 
+/** SI-97 — "Responder" de um ofício circular abre este formulário com
+ *  `?circular=<linha>&unidade=&assunto=&manifestante=&numero=`. O processo
+ *  nasce na unidade que recebeu a circular e fica ligado a ela. */
+type RespostaCircular = {
+  linha: number;
+  unidade: number;
+  assunto: number | "";
+  manifestante: number | "";
+  numero: string;
+};
+
+function respostaDaUrl(sp: URLSearchParams | null): RespostaCircular | null {
+  const n = (k: string) => {
+    const v = Number(sp?.get(k));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  };
+  const linha = n("circular");
+  const unidade = n("unidade");
+  if (linha === null || unidade === null) return null;
+  return {
+    linha,
+    unidade,
+    assunto: n("assunto") ?? "",
+    manifestante: n("manifestante") ?? "",
+    numero: sp?.get("numero") ?? "",
+  };
+}
+
 /** O rascunho, como o formulário o mostra. */
 function formDoRascunho(p: ProcessoDetail): FormState {
   return {
@@ -141,13 +169,18 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const editando = rascunhoId !== undefined;
+  const searchParams = useSearchParams();
+  // Lido uma vez: a URL não muda enquanto o formulário está aberto.
+  const [resposta] = useState(() => (editando ? null : respostaDaUrl(searchParams)));
 
   const [form, setForm] = useState<FormState>({
     id_tipo_processo: "",
-    id_assunto: "",
-    id_manifestante: "",
-    id_unidade_proprietaria: user?.id_unidade_trabalho ?? "",
-    observacao: "",
+    id_assunto: resposta?.assunto ?? "",
+    id_manifestante: resposta?.manifestante ?? "",
+    id_unidade_proprietaria: resposta?.unidade ?? user?.id_unidade_trabalho ?? "",
+    observacao: resposta
+      ? `Resposta ao ofício circular ${resposta.numero}`.trim()
+      : "",
     corpo: "",
     numero_origem: "",
     nivel_sigilo: "ostensivo",
@@ -172,9 +205,14 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
     setRascunhoCarregado(true);
   }, [editando, rascunhoCarregado, rascunhoQ.data]);
 
-  // Hydrate from localStorage draft once on mount
+  // Hydrate from localStorage draft once on mount. A resposta a uma circular
+  // não usa o autosave: misturaria o processo em preparo com a resposta.
   useEffect(() => {
     if (editando) return;
+    if (resposta) {
+      setDraftHydrated(true);
+      return;
+    }
     try {
       const raw = window.localStorage.getItem(DRAFT_KEY);
       if (raw) {
@@ -190,11 +228,11 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       // ignore corrupted drafts
     }
     setDraftHydrated(true);
-  }, [editando]);
+  }, [editando, resposta]);
 
   // Persist draft (debounced)
   useEffect(() => {
-    if (editando || !draftHydrated) return;
+    if (editando || resposta || !draftHydrated) return;
     const t = setTimeout(() => {
       try {
         window.localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
@@ -203,7 +241,7 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       }
     }, 400);
     return () => clearTimeout(t);
-  }, [form, draftHydrated, editando]);
+  }, [form, draftHydrated, editando, resposta]);
 
   const tiposProcessoQ = useQuery({
     queryKey: ["tipos-processo"],
@@ -344,10 +382,14 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
   const createM = useMutation({
     mutationFn: (data: ProcessoCreateInput) => api.processos.create(data),
     onSuccess: (p) => {
-      try {
-        window.localStorage.removeItem(DRAFT_KEY);
-      } catch {
-        // ignore
+      // A resposta a uma circular não usou o autosave: o que estiver lá é de
+      // outro processo em preparo, e não pode sumir.
+      if (!resposta) {
+        try {
+          window.localStorage.removeItem(DRAFT_KEY);
+        } catch {
+          // ignore
+        }
       }
       // As listas (inclusive "Rascunhos") têm de mostrar o processo novo ao voltar.
       qc.invalidateQueries({ queryKey: ["processos"] });
@@ -396,7 +438,12 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
   const salvando = createM.isPending || salvarRascunhoM.isPending;
 
   function montarEdicao(): RascunhoUpdateInput {
-    const { rascunho: _r, virtual: _v, ...edicao } = montarPayload(true);
+    const {
+      rascunho: _r,
+      virtual: _v,
+      id_circular_resposta: _c,
+      ...edicao
+    } = montarPayload(true);
     return edicao;
   }
 
@@ -453,6 +500,7 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       canal_entrada: form.canal_entrada,
       virtual: true,
       rascunho,
+      id_circular_resposta: resposta?.linha ?? null,
     };
   }
 
@@ -623,6 +671,19 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
 
       <form onSubmit={submit} noValidate>
         <LayoutFormulario roteiro={<RoteiroFormulario etapas={etapas} />}>
+          {resposta && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-info/30 bg-info-soft px-4 py-3 text-sm text-info-soft-foreground"
+            >
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Este processo é a resposta da sua unidade ao ofício circular
+                {resposta.numero ? ` ${resposta.numero}` : ""}. Ele nasce na unidade que
+                recebeu a circular, fica ligado a ela e conta como ciência.
+              </span>
+            </div>
+          )}
           {err && (
             <div
               role="alert"

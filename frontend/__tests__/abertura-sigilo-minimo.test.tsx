@@ -24,7 +24,10 @@ const ASSUNTOS = [
   { id: 21, assunto: "Férias", id_tipo_processo: 2, nivel_sigilo_minimo: null, ...base },
 ];
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({
     user: { id: 1, nome: "Ana", id_unidade_trabalho: 12, lotacoes: [] },

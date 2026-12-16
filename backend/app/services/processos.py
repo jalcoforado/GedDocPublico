@@ -356,6 +356,23 @@ def _predicado_caixa(
 
     if id_unidade is None:
         return false()
+    if caixa is CaixaProcesso.ciencia:
+        # SI-97 — ofício circular para a unidade, ainda sem ciência. Não olha
+        # o local nem o arquivamento: a circular é cópia, não tramitação.
+        from ..models import ProcessoCorresponsavel as PC
+
+        return (
+            select(PC.id)
+            .where(
+                PC.id_processo == Processo.id,
+                PC.tenant_id == tenant_id,
+                PC.id_unidade == id_unidade,
+                PC.circular.is_(True),
+                PC.removido_em.is_(None),
+                PC.ciencia_em.is_(None),
+            )
+            .exists()
+        )
     if caixa is CaixaProcesso.entrada:
         return (
             select(Encaminhamento.id)

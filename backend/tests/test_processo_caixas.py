@@ -400,7 +400,7 @@ async def test_contador_e_o_total_da_lista_caixa_por_caixa(admin_engine, cen):
     assert contagem.model_dump() == {
         "entrada": 1, "saida": 1, "analise": 5, "externos": 1,
         "aguardando_assinatura": 1, "enviado_para_assinatura": 1, "arquivados": 1,
-        "recusados": 0,
+        "recusados": 0, "ciencia": 0,
     }
 
 
@@ -489,7 +489,7 @@ async def test_http_usuario_comum_le_contadores_e_abre_a_caixa(admin_engine, cen
         assert r.json() == {
             "entrada": 1, "saida": 1, "analise": 5, "externos": 1,
             "aguardando_assinatura": 1, "enviado_para_assinatura": 1, "arquivados": 1,
-            "recusados": 0,
+            "recusados": 0, "ciencia": 0,
         }
 
         r2 = await client.get("/api/v2/processos", params={"caixa": "entrada"})

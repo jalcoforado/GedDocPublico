@@ -121,7 +121,7 @@ from .transporte_regulado import (
     VeiculoDocumento as VeiculoDocumentoRegulado,
     VeiculoAvaliacao,
 )
-from .corresponsavel import ProcessoCorresponsavel
+from .corresponsavel import ListaUnidades, ProcessoCorresponsavel
 from .marcador import Marcador, ProcessoFavorito, ProcessoMarcador
 from .relatorio_salvo import RelatorioSalvo
 from .unidade_trabalho import TipoUnidadeTrabalho, UnidadeTrabalho
@@ -173,6 +173,7 @@ __all__ = [
     "Processo",
     "ProcessoApensamento",
     "ProcessoCorresponsavel",
+    "ListaUnidades",
     "ProcessoFavorito",
     "RelatorioSalvo",
     "ProcessoMarcador",

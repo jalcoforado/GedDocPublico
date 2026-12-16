@@ -105,7 +105,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...real,
     api: new Proxy(
-      { processos: { get: () => Promise.resolve(PROCESSO), list: paginado } } as Record<
+      {
+        processos: { get: () => Promise.resolve(PROCESSO), list: paginado },
+        // SI-97 — o painel da circular é um objeto, não lista: o vazio
+        // genérico (array) derrubava o card "Ofício circular".
+        circular: {
+          painel: () =>
+            Promise.resolve({
+              destinos: [], total: 0, com_ciencia: 0, com_resposta: 0,
+              minhas_pendentes: [], minhas_unidades: [],
+            }),
+        },
+      } as Record<
         string,
         unknown
       >,

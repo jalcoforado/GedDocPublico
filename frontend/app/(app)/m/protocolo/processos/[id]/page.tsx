@@ -2,8 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CheckCircle2,
   Clock,
   Eye,
+  Reply,
   FileDown,
   Forward,
   FileText,
@@ -49,6 +51,8 @@ import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
 import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
 import { SeloEmCopia } from "@/components/protocolo/SeloEmCopia";
 import { eventosDeCopia, intercalarPorData, type EventoCopia } from "@/lib/eventos-copia";
+import { eventosDeCircular, type EventoCircular } from "@/lib/circular";
+import { OficioCircular } from "@/components/protocolo/OficioCircular";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -140,6 +144,45 @@ function EventoCopiaCard({ e }: { e: EventoCopia }) {
         {" · "}
         <span className="text-muted-foreground">por</span>{" "}
         <b className="text-foreground">{e.por ?? "—"}</b>
+      </div>
+    </div>
+  );
+}
+
+/** SI-97 — ciência e resposta de uma unidade ao ofício circular. Como a
+ *  cópia, não é movimentação: só o registro, sem selo de tempo. */
+function EventoCircularCard({ e }: { e: EventoCircular }) {
+  return (
+    <div className="border-l-2 border-dashed border-border-strong pl-4">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Badge
+          intent={e.tipo === "ciencia" ? "success" : "info"}
+          icon={e.tipo === "ciencia" ? CheckCircle2 : Reply}
+        >
+          {e.tipo === "ciencia" ? "Ciência da circular" : "Resposta à circular"}
+        </Badge>
+        <span className="text-xs text-muted-foreground tabular-nums">{fmtDateTime(e.em)}</span>
+      </div>
+      <div className="text-sm">
+        <b className="text-foreground">{e.unidade}</b>
+        {e.por && (
+          <>
+            {" · "}
+            <span className="text-muted-foreground">por</span>{" "}
+            <b className="text-foreground">{e.por}</b>
+          </>
+        )}
+        {e.idResposta && (
+          <>
+            {" · "}
+            <Link
+              className="text-primary underline-offset-2 hover:underline"
+              href={`/m/protocolo/processos/${e.idResposta}`}
+            >
+              processo {e.numeroResposta ?? `#${e.idResposta}`}
+            </Link>
+          </>
+        )}
       </div>
     </div>
   );
@@ -335,6 +378,13 @@ export default function ProcessoDetailPage() {
   const acompanhamQ = useQuery({
     queryKey: ["corresponsaveis", processoId],
     queryFn: () => api.corresponsaveis.doProcesso(processoId),
+    enabled: !!processoId,
+  });
+  // SI-97 — ciência e resposta da circular na timeline. Mesma chave do card
+  // "Ofício circular".
+  const circularQ = useQuery({
+    queryKey: ["circular", processoId],
+    queryFn: () => api.circular.painel(processoId),
     enabled: !!processoId,
   });
   // PR 4d — Complementação documental (histórico + ações servidor).
@@ -702,6 +752,27 @@ export default function ProcessoDetailPage() {
             </CardContent>
           </Card>
 
+          {/* SI-97 — ofício circular: some quando não há circular e quem
+              consulta não pode enviar. Antes de "Quem acompanha" porque a
+              ciência pendente pede ação de quem recebeu. */}
+          {(can("processo", "atualizar") || (circularQ.data?.total ?? 0) > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ofício circular</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <OficioCircular
+                  processoId={p.id}
+                  podeEnviar={can("processo", "atualizar")}
+                  rascunho={p.situacao === "rascunho"}
+                  numero={p.numero_processo}
+                  idAssunto={p.id_assunto ?? null}
+                  idManifestante={p.id_manifestante ?? null}
+                />
+              </CardContent>
+            </Card>
+          )}
+
           {/* SI-76/SI-96 — quem acompanha (corresponsáveis e cópias). Na
               Visão, logo abaixo dos dados: é estado do processo como o
               responsável do cabeçalho, e não um ato de tramitação. */}
@@ -763,13 +834,18 @@ export default function ProcessoDetailPage() {
                   {intercalarPorData(
                     p.movimentacoes,
                     (m) => m.data_hora_movimentacao,
-                    eventosDeCopia(acompanhamQ.data ?? []),
+                    [
+                      ...eventosDeCopia(acompanhamQ.data ?? []),
+                      ...eventosDeCircular(circularQ.data),
+                    ],
                     (e) => e.em,
                   ).map((x) =>
                     x.tipo === "a" ? (
                       <MovimentacaoCard key={x.item.id} m={x.item} onOpenViewer={setViewer} />
-                    ) : (
+                    ) : "alvo" in x.item ? (
                       <EventoCopiaCard key={x.item.chave} e={x.item} />
+                    ) : (
+                      <EventoCircularCard key={x.item.chave} e={x.item} />
                     ),
                   )}
                 </div>
