@@ -51,7 +51,7 @@ import {
   type ApiError,
   type DashboardKpis,
 } from "@/lib/api";
-import { EIXO, GRAFICO, SERIES } from "@/lib/chart-theme";
+import { BARRA_ATIVA, EIXO, GRAFICO, SERIES } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 import { fmtDataIntl } from "@/lib/datas";
 
@@ -631,8 +631,8 @@ export default function DashboardPage() {
                       width={120}
                       {...EIXO}
                     />
-                    <Tooltip {...DICA} />
-                    <Bar dataKey="count" fill={GRAFICO.principal} />
+                    <Tooltip {...DICA} cursor={false} />
+                    <Bar activeBar={BARRA_ATIVA} dataKey="count" fill={GRAFICO.principal} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -668,8 +668,8 @@ export default function DashboardPage() {
                     width={160}
                     {...EIXO}
                   />
-                  <Tooltip {...DICA} />
-                  <Bar dataKey="count" fill={GRAFICO.secundaria} />
+                  <Tooltip {...DICA} cursor={false} />
+                  <Bar activeBar={BARRA_ATIVA} dataKey="count" fill={GRAFICO.secundaria} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

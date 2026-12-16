@@ -54,7 +54,7 @@ import { DrillAtalhos, indiceDaBarra, useDrillDown } from "@/components/ui/drill
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PAGAMENTO_ROTULO, TRAMITACAO_ROTULO } from "@/components/pagamentos/situacoes";
-import { EIXO, GRAFICO } from "@/lib/chart-theme";
+import { BARRA_ATIVA, EIXO, GRAFICO } from "@/lib/chart-theme";
 import { fmtData as fmtDataApi, fmtDataIntl } from "@/lib/datas";
 import { cn } from "@/lib/utils";
 
@@ -236,8 +236,9 @@ function ComposicaoChart({
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip content={<TooltipBRL />} cursor={{ fill: GRAFICO.cursor }} />
+                <Tooltip content={<TooltipBRL />} cursor={false} />
                 <Bar
+                  activeBar={BARRA_ATIVA}
                   dataKey="valor"
                   fill={COR_BRAND}
                   radius={[0, 4, 4, 0]}
@@ -624,12 +625,13 @@ export default function PagamentosDashboardPage() {
                   {/* Eixo em BRL compacto: o valor cheio ("R$ 1.400.000,00") não cabia
                       na largura do eixo e saía cortado. O exato fica no tooltip. */}
                   <YAxis {...EIXO} tickFormatter={fmtBRLCompacto} width={72} />
-                  <Tooltip content={<TooltipBRL />} cursor={{ fill: GRAFICO.cursor }} />
+                  <Tooltip content={<TooltipBRL />} cursor={false} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {/* SI-85: a barra abre as movimentações do mês. O índice vem
                       do item clicado (`indiceDaBarra`): mês sem movimento não
                       é desenhado e deslocaria a posição. */}
                   <Bar
+                    activeBar={BARRA_ATIVA}
                     dataKey="entradas"
                     name="Entradas"
                     fill={COR_ENTRADAS}
@@ -639,6 +641,7 @@ export default function PagamentosDashboardPage() {
                     onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "ENTRADA")}
                   />
                   <Bar
+                    activeBar={BARRA_ATIVA}
                     dataKey="saidas"
                     name="Saídas"
                     fill={COR_SAIDAS}

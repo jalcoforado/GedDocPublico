@@ -19,7 +19,7 @@ import { QuadroGrafico } from "@/components/home/graficos";
 import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
 import { DrillAtalhos, DrillBotaoNaFrase, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
 import { api } from "@/lib/api";
-import { EIXO, GRAFICO } from "@/lib/chart-theme";
+import { BARRA_ATIVA, EIXO, GRAFICO } from "@/lib/chart-theme";
 
 /**
  * Os três gráficos da Visão geral.
@@ -384,10 +384,11 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
               <CartesianGrid strokeDasharray="3 3" stroke={GRAFICO.grade} vertical={false} />
               <XAxis dataKey="rotulo" {...EIXO} interval={0} />
               <YAxis {...EIXO} tickFormatter={fmtCompacto} width={70} />
-              <Tooltip content={<TooltipValor />} cursor={{ fill: GRAFICO.cursor }} />
+              <Tooltip content={<TooltipValor />} cursor={false} />
               {/* Clicar na barra abre o drill-down (SI-85). Pelo teclado, o
                   mesmo drill abre pelas contagens logo abaixo do gráfico. */}
               <Bar
+                activeBar={BARRA_ATIVA}
                 dataKey="valor"
                 radius={[6, 6, 0, 0]}
                 barSize={46}
@@ -498,8 +499,9 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip content={<TooltipValor />} cursor={{ fill: GRAFICO.cursor }} />
+                <Tooltip content={<TooltipValor />} cursor={false} />
                 <Bar
+                  activeBar={BARRA_ATIVA}
                   dataKey="qtd"
                   radius={[0, 5, 5, 0]}
                   barSize={20}
@@ -562,11 +564,12 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                 <CartesianGrid strokeDasharray="3 3" stroke={GRAFICO.grade} vertical={false} />
                 <XAxis dataKey="rotulo" {...EIXO} />
                 <YAxis {...EIXO} allowDecimals={false} width={32} />
-                <Tooltip content={<TooltipFluxo />} cursor={{ fill: GRAFICO.cursor }} />
+                <Tooltip content={<TooltipFluxo />} cursor={false} />
                 {/* itemSorter null: o recharts 3 ordena a legenda por nome
                     (alfabética), o que punha "Autorizadas" antes de "Entraram". */}
                 <Legend wrapperStyle={{ fontSize: 12 }} itemSorter={null} />
                 <Bar
+                  activeBar={BARRA_ATIVA}
                   dataKey="entraram"
                   name={SERIES_FLUXO.entraram.nome}
                   fill={SERIES_FLUXO.entraram.cor}
@@ -576,6 +579,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                   onClick={(b) => abrirSemana(indiceDaBarra(fluxo, b), "entraram")}
                 />
                 <Bar
+                  activeBar={BARRA_ATIVA}
                   dataKey="autorizadas"
                   name={SERIES_FLUXO.autorizadas.nome}
                   fill={SERIES_FLUXO.autorizadas.cor}
