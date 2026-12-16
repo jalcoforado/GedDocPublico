@@ -1,7 +1,7 @@
 """Modelos de documento: "só para mim" × para todos, e padrão individual (SI-87).
 
-Revision ID: 0164
-Revises: 0163
+Revision ID: 0166
+Revises: 0165
 Create Date: 2026-12-04
 
 Decisão da squad de 01/12 (reunião com o Ramom e o Jorge, 30/11):
@@ -32,8 +32,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0164"
-down_revision: str | Sequence[str] | None = "0163"
+revision: str = "0166"
+down_revision: str | Sequence[str] | None = "0165"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
