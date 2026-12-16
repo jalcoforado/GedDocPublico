@@ -48,7 +48,7 @@ import {
   fmtNum,
 } from "@/components/home/graficos";
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
-import { EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
+import { BARRA_ATIVA, EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 
 const PERIODOS = [
@@ -680,7 +680,7 @@ function FluxoDeCaixa({
                 <YAxis {...EIXO} width={64} tickFormatter={(v: number) => fmtBRLCurto(v)} />
                 <ReferenceLine y={0} stroke={GRAFICO.eixo} />
                 <Tooltip
-                  cursor={{ fill: GRAFICO.cursor, opacity: 0.6 }}
+                  cursor={false}
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const d = payload[0].payload as (typeof dados)[number];
@@ -697,10 +697,10 @@ function FluxoDeCaixa({
                   }}
                 />
                 {!ocultas.has("entradas") && (
-                  <Bar dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar activeBar={BARRA_ATIVA} dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saidas") && (
-                  <Bar dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar activeBar={BARRA_ATIVA} dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saldo") && (
                   <Line
