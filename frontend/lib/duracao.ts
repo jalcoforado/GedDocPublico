@@ -19,6 +19,8 @@
  * horas"), e aqui a duração é absoluta e composta.
  */
 
+import { instanteDaApi } from "@/lib/datas";
+
 const MINUTO = 60;
 const HORA = 60 * MINUTO;
 const DIA = 24 * HORA;
@@ -55,7 +57,9 @@ export function formatarDuracao(segundos: number): string {
  * backend porque o relógio do navegador é do usuário e pode estar adiantado.
  */
 export function decorridoDesde(iso: string, agora: Date = new Date()): string {
-  const inicio = new Date(iso).getTime();
-  if (Number.isNaN(inicio)) return "—";
-  return formatarDuracao(Math.max(0, (agora.getTime() - inicio) / 1000));
+  // Instante da API vem em UTC sem fuso: `new Date(iso)` o leria como hora
+  // local e somaria 3 h ao tempo decorrido (SI-41).
+  const inicio = instanteDaApi(iso);
+  if (!inicio) return "—";
+  return formatarDuracao(Math.max(0, (agora.getTime() - inicio.getTime()) / 1000));
 }

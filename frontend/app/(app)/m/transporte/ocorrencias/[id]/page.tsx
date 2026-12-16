@@ -29,6 +29,7 @@ import {
   type OcorrenciaSituacao,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { instanteDaApi } from "@/lib/datas";
 
 interface PageParams {
   params: Promise<{ id: string }>;
@@ -216,7 +217,7 @@ export default function OcorrenciaDetalhePage({ params }: PageParams) {
   const ocorrencia = q.data;
   const andamentos = [...(ocorrencia?.andamentos ?? [])].sort(
     (a, b) =>
-      new Date(a.criado_em).getTime() - new Date(b.criado_em).getTime() ||
+      (instanteDaApi(a.criado_em)?.getTime() ?? 0) - (instanteDaApi(b.criado_em)?.getTime() ?? 0) ||
       a.id - b.id,
   );
 

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth.deps import require_tenant_id
 from ..auth.perms import require_permission
 from ..database import get_db
+from ..utils.relogio import utc_ingenuo
 from ..models import AuditLog, Usuario
 from ..schemas.audit import AuditLogOut, AuditLogPage
 
@@ -54,9 +55,9 @@ async def trilha_de_auditoria(
     if id_usuario is not None:
         filtros.append(AuditLog.id_usuario == id_usuario)
     if desde:
-        filtros.append(AuditLog.criado_em >= desde)
+        filtros.append(AuditLog.criado_em >= utc_ingenuo(desde))
     if ate:
-        filtros.append(AuditLog.criado_em <= ate)
+        filtros.append(AuditLog.criado_em <= utc_ingenuo(ate))
     cond = and_(*filtros)
 
     total = (await db.execute(select(func.count(AuditLog.id)).where(cond))).scalar_one()

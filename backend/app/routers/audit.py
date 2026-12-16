@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth.deps import get_current_user, require_tenant_id
 from ..auth.perms import require_permission
 from ..database import get_db
+from ..utils.relogio import utc_ingenuo
 from ..models import AuditLog, Usuario
 from ..schemas.audit import AuditLogOut, AuditLogPage
 
@@ -46,9 +47,9 @@ async def list_audit(
     if id_usuario is not None:
         filters.append(AuditLog.id_usuario == id_usuario)
     if desde:
-        filters.append(AuditLog.criado_em >= desde)
+        filters.append(AuditLog.criado_em >= utc_ingenuo(desde))
     if ate:
-        filters.append(AuditLog.criado_em <= ate)
+        filters.append(AuditLog.criado_em <= utc_ingenuo(ate))
 
     cond = and_(*filters)
 

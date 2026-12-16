@@ -11,10 +11,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRow } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR, TRLink } from "@/components/ui/table";
 import { workflowApi } from "@/lib/api";
+import { fmtData } from "@/lib/datas";
 
 function fmtDate(s: string | null) {
-  if (!s) return "—";
-  return new Date(s).toLocaleDateString("pt-BR");
+  return fmtData(s);
 }
 
 export default function WorkflowListPage() {

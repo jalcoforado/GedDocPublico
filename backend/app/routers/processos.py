@@ -15,6 +15,7 @@ from ..auth.deps import (
 from ..auth.modulos import require_modulo
 from ..auth.perms import require_permission
 from ..database import get_db
+from ..utils.relogio import utc_ingenuo
 from ..models import Encaminhamento as _Encaminhamento
 from ..models import Prioridade as _Prio
 from ..models import UnidadeTrabalho as _UT
@@ -294,8 +295,9 @@ async def list_endpoint(
         id_manifestante=id_manifestante,
         id_unidade=id_unidade,
         apenas_ativos=apenas_ativos,
-        desde=desde,
-        ate=ate,
+        # SI-41: com fuso (`-03:00`) vira UTC; sem fuso segue como veio.
+        desde=utc_ingenuo(desde),
+        ate=utc_ingenuo(ate),
         niveis_permitidos=niveis,
         escopo=escopo,
         favoritos=favoritos,

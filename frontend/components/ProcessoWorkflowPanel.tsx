@@ -11,15 +11,10 @@ import { usePrompt } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { WorkflowDiagram } from "@/components/workflow/WorkflowDiagram";
 import { workflowApi } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 
 function fmtDateTime(s: string | null) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 interface Props {

@@ -119,10 +119,15 @@ def hora_local(dt: datetime | None) -> datetime | None:
 
     Relatório exportado (CSV/PDF) é lido fora do navegador, que não converte
     nada: tem de sair já na hora de quem vai ler.
+
+    Datetime COM fuso (coluna `timestamptz`, ISO com offset) é convertido pelo
+    fuso que traz, em vez de ter o offset trocado por UTC (SI-41).
     """
     if dt is None:
         return None
-    return dt.replace(tzinfo=UTC).astimezone(FUSO_RELATORIO).replace(tzinfo=None)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(FUSO_RELATORIO).replace(tzinfo=None)
 
 
 def data_arquivamento(tenant_id: int):

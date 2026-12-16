@@ -31,6 +31,7 @@ import { useAssuntosAll } from "@/lib/assuntos";
 import { useAuth } from "@/lib/auth";
 import { decorridoDesde } from "@/lib/duracao";
 import { estadoDaColuna, proximaOrdenacao, type Ordenacao } from "@/lib/ordenacao";
+import { fmtDataHora, paraApi } from "@/lib/datas";
 
 const PAGE_SIZE = 20;
 
@@ -117,12 +118,7 @@ const SITUACOES: { valor: ProcessoListFilters["situacao"]; rotulo: string }[] = 
 ];
 
 function fmtDate(s: string) {
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 export default function ProcessosPage() {
@@ -154,6 +150,10 @@ export default function ProcessosPage() {
     queryFn: () =>
       api.processos.list({
         ...filters,
+        // O período é dia de Brasília; a coluna guarda UTC (SI-41). Sem a
+        // conversão, quem abriu às 22h ficava fora do "até" do próprio dia.
+        desde: filters.desde ? (paraApi(filters.desde) ?? undefined) : undefined,
+        ate: filters.ate ? (paraApi(filters.ate) ?? undefined) : undefined,
         // Caixa de trabalho abre pelo que espera há mais tempo; a lista geral
         // mantém a ordem de sempre (abertura, do mais novo).
         ordem: filters.caixa ? "parados" : undefined,

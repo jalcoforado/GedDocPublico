@@ -43,7 +43,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime, time
+from datetime import date, datetime, timedelta
 from typing import AsyncIterator
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -238,6 +238,11 @@ async def buscar(
     (`None` = exclui rascunho), igual à tela sem filtro.
     """
     niveis = await niveis_acesso_usuario(db, usuario, tenant_id=tenant_id)
+    # Dias de Brasília → limites em UTC, o relógio da coluna (SI-41). O `ate`
+    # de `list_processos` é inclusivo: fica 1µs antes da meia-noite seguinte.
+    from ..relatorios_comum import intervalo_utc  # lazy: evita ciclo de import
+
+    inicio, fim = intervalo_utc(parametros.desde, parametros.ate)
     itens, total = await list_processos(
         db,
         tenant_id=tenant_id,
@@ -245,10 +250,8 @@ async def buscar(
         page_size=MAX_RESULTADOS,
         q=parametros.busca,
         apenas_ativos=parametros.apenas_ativos,
-        desde=(
-            datetime.combine(parametros.desde, time.min) if parametros.desde else None
-        ),
-        ate=datetime.combine(parametros.ate, time.max) if parametros.ate else None,
+        desde=inicio,
+        ate=fim - timedelta(microseconds=1) if fim is not None else None,
         niveis_permitidos=niveis,
         escopo=parametros.escopo,
         favoritos=parametros.favoritos,
@@ -256,6 +259,13 @@ async def buscar(
         id_unidade_contexto=usuario.id_unidade_trabalho,
     )
     return ResultadoBusca(parametros=parametros, total=total, processos=itens)
+
+
+def _dia_local(dt: datetime) -> str:
+    """Dia da abertura em Brasília (SI-41), não o do UTC gravado."""
+    from ..relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt).strftime("%d/%m/%Y")
 
 
 def _linha(valor) -> str:
@@ -293,7 +303,7 @@ def montar_contexto_busca(resultado: ResultadoBusca) -> str:
     for p in resultado.processos:
         linhas.append(
             f"- Processo {_linha(p.numero_processo)}"
-            f" | aberto em {p.data_hora_abertura.strftime('%d/%m/%Y')}"
+            f" | aberto em {_dia_local(p.data_hora_abertura)}"
             f" | assunto: {_linha(p.assunto)}"
             f" | tipo: {_linha(p.tipo_processo)}"
             f" | manifestante: {_linha(p.manifestante)}"

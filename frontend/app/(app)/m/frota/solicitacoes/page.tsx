@@ -47,6 +47,7 @@ import {
   type SolicitacaoVeiculo,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { paraApi, paraInput } from "@/lib/datas";
 
 const STATUS_LABEL: Record<SolicitacaoStatus, string> = {
   solicitada: "Solicitada",
@@ -377,8 +378,9 @@ export default function SolicitacoesPage() {
       id_unidade_solicitante: s.id_unidade_solicitante,
       finalidade: s.finalidade,
       destino: s.destino,
-      data_saida_prevista: s.data_saida_prevista?.slice(0, 16) ?? "",
-      data_retorno_prevista: s.data_retorno_prevista?.slice(0, 16) ?? "",
+      // Instante da API (UTC) → hora de Brasília no campo (SI-41).
+      data_saida_prevista: paraInput(s.data_saida_prevista),
+      data_retorno_prevista: paraInput(s.data_retorno_prevista),
       quantidade_passageiros: s.quantidade_passageiros,
       necessita_motorista: s.necessita_motorista,
       observacoes: s.observacoes ?? "",
@@ -401,8 +403,9 @@ export default function SolicitacoesPage() {
       id_unidade_solicitante: form.id_unidade_solicitante ?? null,
       finalidade: form.finalidade.trim(),
       destino: form.destino.trim(),
-      data_saida_prevista: form.data_saida_prevista,
-      data_retorno_prevista: form.data_retorno_prevista,
+      // O digitado é hora de Brasília; a API guarda o instante em UTC (SI-41).
+      data_saida_prevista: paraApi(form.data_saida_prevista) ?? form.data_saida_prevista,
+      data_retorno_prevista: paraApi(form.data_retorno_prevista) ?? form.data_retorno_prevista,
       quantidade_passageiros: form.quantidade_passageiros,
       necessita_motorista: form.necessita_motorista,
       observacoes: nullify(form.observacoes),

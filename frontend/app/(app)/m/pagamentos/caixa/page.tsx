@@ -29,6 +29,7 @@ import {
   type OrigemMovimentacao,
   type TipoMovimentacao,
 } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 /** Origem do lançamento por rótulo — o extrato mostrava o código ("APORTE"). */
 const ORIGEM_LABEL: Record<OrigemMovimentacao, string> = {
@@ -40,10 +41,9 @@ const ORIGEM_LABEL: Record<OrigemMovimentacao, string> = {
 };
 
 function hojeISO(): string {
-  // Data LOCAL: o toISOString() é UTC, e depois das 21h (horário de Brasília)
-  // o lançamento nascia com a data de amanhã.
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // Dia de Brasília: o toISOString() é UTC, e depois das 21h o lançamento
+  // nascia com a data de amanhã (`lib/datas.ts`).
+  return hojeEmBrasilia();
 }
 
 interface FormState {

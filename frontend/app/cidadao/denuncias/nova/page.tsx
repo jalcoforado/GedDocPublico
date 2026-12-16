@@ -22,19 +22,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { api, type DenunciaCidadaoCreate } from "@/lib/api";
 import { useRequireCidadao } from "@/lib/cidadao-auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 const MIN_CHARS = 10;
 
-/** Data de hoje no fuso LOCAL, formatada YYYY-MM-DD para o `max` do input.
+/** Data de hoje em Brasília (`YYYY-MM-DD`), para o `max` do input.
  * `new Date().toISOString()` converte para UTC antes de fatiar — em
  * UTC-3, à noite, isso já é "amanhã" em UTC e o input aceitava uma data
- * que ainda não chegou no relógio do cidadão. */
+ * que ainda não chegou. O dia é o do município (SI-41), não o do relógio
+ * da máquina de quem abre. */
 function hojeLocalISO(): string {
-  const d = new Date();
-  const ano = d.getFullYear();
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${ano}-${mes}-${dia}`;
+  return hojeEmBrasilia();
 }
 
 type Campo = "tipo" | "data_fato" | "descricao";

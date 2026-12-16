@@ -14,20 +14,22 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { temporalidadeApi, type Temporalidade } from "@/lib/api";
+import { fmtData, hojeEmBrasilia } from "@/lib/datas";
 
+/** Fim de fase é data civil (`YYYY-MM-DD`): sai como está. */
 function fmtDate(s: string | null) {
-  if (!s) return "—";
-  try {
-    return new Date(s + "T00:00:00").toLocaleDateString("pt-BR");
-  } catch {
-    return s;
-  }
+  return fmtData(s);
 }
 
+/** Dias corridos de hoje (em Brasília) até o fim da fase, ambos datas civis. */
 function diasAteFim(fim: string | null): number | null {
   if (!fim) return null;
-  const d = new Date(fim + "T00:00:00").getTime();
-  return Math.round((d - Date.now()) / (1000 * 60 * 60 * 24));
+  const emDias = (dia: string) => {
+    const [a, m, d] = dia.slice(0, 10).split("-").map(Number);
+    return Date.UTC(a, m - 1, d) / (1000 * 60 * 60 * 24);
+  };
+  const n = emDias(fim) - emDias(hojeEmBrasilia());
+  return Number.isNaN(n) ? null : n;
 }
 
 export default function VencendoPrazoPage() {

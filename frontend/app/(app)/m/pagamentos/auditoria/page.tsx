@@ -16,6 +16,7 @@ import { SkeletonRow } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { fmtDataHora, fmtMoeda } from "@/components/pagamentos/format";
 import { api, type AuditLogItem as AuditLogOut } from "@/lib/api";
+import { paraApi } from "@/lib/datas";
 
 /** Atos que o módulo grava na trilha, na ordem em que acontecem no rito. */
 const ATOS_AUDITADOS: { acao: string; rotulo: string }[] = [
@@ -93,8 +94,9 @@ export default function AuditoriaPagamentosPage() {
       api.pagamentos.auditoria({
         acao: f.acao || undefined,
         // `<input type="date">` devolve só o dia; o período inclui os dois extremos.
-        desde: f.desde ? `${f.desde}T00:00:00` : undefined,
-        ate: f.ate ? `${f.ate}T23:59:59` : undefined,
+        // Dia de Brasília → instante UTC, o que a coluna guarda (SI-41).
+        desde: f.desde ? (paraApi(`${f.desde}T00:00:00`) ?? undefined) : undefined,
+        ate: f.ate ? (paraApi(`${f.ate}T23:59:59`) ?? undefined) : undefined,
         id_usuario: f.id_usuario ?? undefined,
         page: f.page,
         page_size: POR_PAGINA,

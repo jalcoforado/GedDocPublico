@@ -140,8 +140,9 @@ describe("solicitações de veículo — ações da linha", () => {
   it("datas sem segundos", async () => {
     await abrir();
     const l = await linha("Pedido novo");
-    expect(l.getByText("11/11/2026 14:55")).toBeInTheDocument();
-    expect(l.queryByText(/14:55:43/)).toBeNull();
+    // A API manda UTC sem fuso: 14:55 UTC é 11:55 em Brasília (SI-41).
+    expect(l.getByText("11/11/2026 11:55")).toBeInTheDocument();
+    expect(l.queryByText(/11:55:43/)).toBeNull();
   });
 });
 

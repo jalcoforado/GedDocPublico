@@ -28,13 +28,12 @@ import {
   rotaDoPedido,
 } from "@/lib/avaliacoes";
 import { cn } from "@/lib/utils";
+import { fmtDataHora } from "@/lib/datas";
 
 type Escolha = "aprovado" | "devolvido";
 
 function dataHora(s: string | null): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return `${d.toLocaleDateString("pt-BR")} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  return fmtDataHora(s);
 }
 
 /**

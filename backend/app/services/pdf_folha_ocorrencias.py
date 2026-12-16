@@ -29,7 +29,17 @@ LIGHT = HexColor("#f3f4f6")
 
 
 def _fmt_dt(d: datetime) -> str:
-    return d.strftime("%d/%m/%Y %H:%M")
+    """UTC do banco → hora de Brasília (SI-41): o PDF é lido fora do navegador."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(d).strftime("%d/%m/%Y %H:%M")
+
+
+def _agora_brasilia() -> datetime:
+    from ..utils.relogio import agora_utc
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(agora_utc())
 
 
 def gerar_folha_ocorrencias_pdf(processo: ProcessoDetail) -> bytes:
@@ -67,7 +77,10 @@ def gerar_folha_ocorrencias_pdf(processo: ProcessoDetail) -> bytes:
     ]
     story.append(Paragraph(" · ".join(cabecalho), normal))
     story.append(
-        Paragraph(f"Emitido em {datetime.now().strftime('%d/%m/%Y %H:%M')}", small)
+        Paragraph(
+            f"Emitido em {_agora_brasilia().strftime('%d/%m/%Y %H:%M')} (hora de Brasília)",
+            small,
+        )
     )
     story.append(Spacer(1, 0.5 * cm))
 

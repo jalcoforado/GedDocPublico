@@ -27,9 +27,10 @@ Conceito (D-SNAPSHOT, D-NOME, D-CONCLUSAO, D-VENCENDO do PR 5b):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from math import ceil
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 StatusPrazo = Literal[
     "sem_prazo",
@@ -74,6 +75,29 @@ class PrazoDaCaixa:
     origem: Literal["encaminhamento", "servico"] | None
 
 
+# O prazo do encaminhamento é um DIA (data civil de Brasília), e `now` e as
+# colunas são UTC sem fuso (SI-41). Antes, `combine(prazo, 23:59:59)` era lido
+# como UTC: o processo virava "atrasado" às 21h de Brasília do próprio dia, e a
+# tela mostrava o vencimento às 20:59. O fuso é o mesmo de
+# `relatorios_comum.FUSO_RELATORIO`; importá-lo de lá faria ciclo (aquele
+# módulo importa `processos`, que importa este).
+_FUSO = ZoneInfo("America/Fortaleza")
+
+
+def _fim_do_dia_em_utc(dia: date) -> datetime:
+    """23:59:59 de `dia` em Brasília, como UTC sem fuso (o formato da coluna)."""
+    return (
+        datetime.combine(dia, time(23, 59, 59), tzinfo=_FUSO)
+        .astimezone(UTC)
+        .replace(tzinfo=None)
+    )
+
+
+def _hoje_em_brasilia(now: datetime) -> date:
+    """O dia de Brasília no instante `now` (UTC sem fuso)."""
+    return now.replace(tzinfo=UTC).astimezone(_FUSO).date()
+
+
 def prazo_da_caixa(
     *,
     data_abertura: datetime,
@@ -97,10 +121,10 @@ def prazo_da_caixa(
         return PrazoDaCaixa("sem_prazo", None, None)
 
     if prazo_encaminhamento is not None:
-        vence = datetime.combine(prazo_encaminhamento, time(23, 59, 59))
+        vence = _fim_do_dia_em_utc(prazo_encaminhamento)
         if now > vence:
             status: StatusPrazoCaixa = "atrasado"
-        elif (prazo_encaminhamento - now.date()).days <= AVISO_ENCAMINHAMENTO_DIAS:
+        elif (prazo_encaminhamento - _hoje_em_brasilia(now)).days <= AVISO_ENCAMINHAMENTO_DIAS:
             status = "vencendo"
         else:
             status = "dentro_do_prazo"

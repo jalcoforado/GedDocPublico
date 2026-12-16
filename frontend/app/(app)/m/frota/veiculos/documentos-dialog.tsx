@@ -28,6 +28,7 @@ import {
   type VeiculoDocumento,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 const TIPOS: { value: TipoDocumento; label: string }[] = [
   { value: "crlv", label: "CRLV" },
@@ -74,10 +75,15 @@ function nullify(v: string): string | null {
   return t === "" ? null : t;
 }
 
+/** Meia-noite (local) do dia de hoje em Brasília — a mesma base em que o
+ *  vencimento (data civil) é lido abaixo (`lib/datas.ts`, SI-41). */
+function hojeMeiaNoite(): Date {
+  return new Date(`${hojeEmBrasilia()}T00:00:00`);
+}
+
 /** Badge de vencimento calculado a partir de data_vencimento (cliente). */
 function badgeVencimento(venc: string): { intent: "danger" | "warning" | "success"; label: string } {
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
+  const hoje = hojeMeiaNoite();
   const d = new Date(`${venc}T00:00:00`);
   const em30 = new Date(hoje);
   em30.setDate(em30.getDate() + 30);
@@ -88,8 +94,7 @@ function badgeVencimento(venc: string): { intent: "danger" | "warning" | "succes
 
 /** Dica sob o vencimento: o que a data escolhida significa hoje. */
 function dicaVencimento(venc: string): { texto: string; className: string } {
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
+  const hoje = hojeMeiaNoite();
   const dias = Math.round((new Date(`${venc}T00:00:00`).getTime() - hoje.getTime()) / 86_400_000);
   if (Number.isNaN(dias)) return { texto: "", className: "" };
   if (dias < 0) return { texto: "Esta data já passou: o documento está vencido.", className: "font-medium text-danger-soft-foreground" };

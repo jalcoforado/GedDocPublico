@@ -13,6 +13,7 @@ import { Table, TBody, TD, TH, THead, TR, TRLink } from "@/components/ui/table";
 import type { ColunaProcesso, PrazoCaixaStatus, ProcessoListItem } from "@/lib/api";
 import { decorridoDesde } from "@/lib/duracao";
 import { cn } from "@/lib/utils";
+import { diaEmBrasilia, hojeEmBrasilia } from "@/lib/datas";
 
 export type NivelDeEspera = "normal" | "atencao" | "critico";
 
@@ -34,9 +35,13 @@ export function nivelDeEspera(status: PrazoCaixaStatus | null | undefined): Nive
 
 const DIA_MS = 86_400_000;
 
-/** Meia-noite local do dia de `d`, para contar dias de calendário. */
-function diaDe(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+/** Dias de calendário entre dois dias `YYYY-MM-DD` (já em Brasília). */
+function diasEntre(de: string, ate: string): number {
+  const ms = (dia: string) => {
+    const [a, m, d] = dia.split("-").map(Number);
+    return Date.UTC(a, m - 1, d);
+  };
+  return Math.round((ms(ate) - ms(de)) / DIA_MS);
 }
 
 /**
@@ -50,9 +55,10 @@ export function textoDoPrazo(
   agora: Date = new Date(),
 ): string | null {
   if (!status || status === "sem_prazo" || !venceEm) return null;
-  const vence = new Date(venceEm);
-  if (Number.isNaN(vence.getTime())) return null;
-  const dias = Math.round((diaDe(vence) - diaDe(agora)) / DIA_MS);
+  // `venceEm` é instante em UTC (SI-41): o dia conta no relógio de Brasília.
+  const diaVence = diaEmBrasilia(venceEm);
+  if (!diaVence) return null;
+  const dias = diasEntre(hojeEmBrasilia(agora), diaVence);
   if (status === "atrasado") {
     if (dias >= 0) return "prazo vencido hoje";
     return dias === -1 ? "prazo vencido ontem" : `prazo vencido há ${-dias} dias`;
