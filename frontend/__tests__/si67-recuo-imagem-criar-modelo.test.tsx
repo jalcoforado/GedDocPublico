@@ -4,9 +4,10 @@
  * - Régua: os recuos que se arrastam ficam dentro da largura do texto.
  * - Bloco Imagem no montador de modelos: vira `<img width>` alinhado e volta
  *   a ser o mesmo bloco ao reabrir o modelo.
- * - "Criar novo modelo" dentro de "Modelos de documentos": só para quem pode
- *   criar modelo; abre o formulário de Cadastros ali mesmo e, salvo, o modelo
- *   novo segue para o documento.
+ * - "Criar novo modelo" dentro de "Modelos de documentos": abre o formulário
+ *   de Cadastros ali mesmo e, salvo, o modelo novo segue para o documento.
+ *   Desde o SI-87 todo mundo que redige vê o botão; sem a permissão de
+ *   administrar modelos, o modelo nasce "só para mim".
  * - Dialog `semCabecalho`: o título continua nomeando o diálogo.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -106,11 +107,36 @@ function abrirLista(onEscolher = vi.fn()) {
 }
 
 describe("Criar novo modelo, de dentro do editor", () => {
-  it("quem não pode criar modelo não vê o botão", async () => {
+  it("SI-87: sem a permissão de administrar modelos, cria, mas só para si", async () => {
     podeCriar = false;
     abrirLista();
-    await screen.findByRole("button", { name: /Comunicação interna/ });
-    expect(screen.queryByRole("button", { name: "Criar novo modelo" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Criar novo modelo" }));
+    const form = await screen.findByRole("dialog", { name: "Novo modelo de documento" });
+
+    const soParaMim = within(form).getByRole("checkbox", { name: /Só para mim/ });
+    expect(soParaMim).toBeChecked();
+    expect(soParaMim).toBeDisabled();
+    // O padrão da prefeitura é de quem administra os modelos.
+    expect(within(form).queryByRole("checkbox", { name: /Padrão da prefeitura/ })).toBeNull();
+
+    fireEvent.change(within(form).getByLabelText(/Nome/), { target: { value: "Meu ofício" } });
+    fireEvent.change(within(form).getByLabelText("Conteúdo do template"), {
+      target: { value: "<p>Texto</p>" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Criar modelo" }));
+
+    await waitFor(() => expect(createMock).toHaveBeenCalled());
+    expect(createMock.mock.calls[0][0]).toMatchObject({ nome: "Meu ofício", so_para_mim: true });
+    expect(createMock.mock.calls[0][0]).not.toHaveProperty("padrao");
+  });
+
+  it("SI-87: com a permissão, o modelo nasce para todos", async () => {
+    abrirLista();
+    fireEvent.click(await screen.findByRole("button", { name: "Criar novo modelo" }));
+    const form = await screen.findByRole("dialog", { name: "Novo modelo de documento" });
+    const soParaMim = within(form).getByRole("checkbox", { name: /Só para mim/ });
+    expect(soParaMim).not.toBeChecked();
+    expect(soParaMim).toBeEnabled();
   });
 
   it("abre o formulário de Cadastros ali mesmo e, salvo, o modelo segue para o documento", async () => {

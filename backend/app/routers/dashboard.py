@@ -4,7 +4,6 @@ PR 5a — D-PERMISSAO: os três endpoints passam a exigir a transação
 `dashboard` (semeada pela migration 0028). Super-usuário continua
 bypassando (via `services/permissoes.py::load_permissions`).
 """
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -18,6 +17,8 @@ from ..models import Tenant, Usuario
 from ..schemas.dashboard import DashboardKpis
 from ..services.dashboard import kpis as compute_kpis
 from ..services.dashboard_export import to_csv, to_pdf
+from ..services.relatorios_comum import hora_local
+from ..utils.relogio import agora_utc
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -74,7 +75,7 @@ async def export_csv(
     nome = await _nome_tenant(db, tenant_id)
     csv_str = to_csv(data, nome_tenant=nome)
     body = ("﻿" + csv_str).encode("utf-8")
-    fname = f"dashboard-{datetime.now().strftime('%Y%m%d-%H%M')}.csv"
+    fname = f"dashboard-{hora_local(agora_utc()).strftime('%Y%m%d-%H%M')}.csv"
     return Response(
         content=body,
         media_type="text/csv; charset=utf-8",
@@ -103,7 +104,7 @@ async def export_pdf(
     )
     nome = await _nome_tenant(db, tenant_id)
     pdf_bytes = to_pdf(data, nome_tenant=nome)
-    fname = f"dashboard-{datetime.now().strftime('%Y%m%d-%H%M')}.pdf"
+    fname = f"dashboard-{hora_local(agora_utc()).strftime('%Y%m%d-%H%M')}.pdf"
     disposition = "inline" if inline else "attachment"
     return Response(
         content=pdf_bytes,

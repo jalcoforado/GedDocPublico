@@ -23,6 +23,7 @@ import {
   type VisaoProcessos,
 } from "@/lib/relatorios";
 import { cn } from "@/lib/utils";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 /**
  * Panorama do protocolo — o segundo andar do Painel de controle (decisão de
@@ -60,16 +61,13 @@ const COR = {
   neutro: "hsl(var(--grafico-6))",
 };
 
-function iso(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${dia}`;
-}
-
-/** Os últimos `dias` dias, hoje incluído, em dia local. */
+/** Os últimos `dias` dias, hoje incluído, no dia de Brasília (SI-41): o
+ *  filtro é de data civil, e o relógio da máquina de quem abre não decide. */
 export function periodoDosUltimos(dias: number, hoje = new Date()): { desde: string; ate: string } {
-  const inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - (dias - 1));
-  return { desde: iso(inicio), ate: iso(hoje) };
+  const ate = hojeEmBrasilia(hoje);
+  const [a, m, d] = ate.split("-").map(Number);
+  const inicio = new Date(Date.UTC(a, m - 1, d - (dias - 1)));
+  return { desde: inicio.toISOString().slice(0, 10), ate };
 }
 
 type Escopo = "minha" | "todas";

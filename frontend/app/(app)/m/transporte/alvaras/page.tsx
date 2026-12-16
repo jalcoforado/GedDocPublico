@@ -64,6 +64,7 @@ import {
   type Usuario,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 const TIPOS: { value: TipoServico; label: string }[] = [
   { value: "taxi", label: "Táxi" },
@@ -136,8 +137,8 @@ function formatarData(iso: string | null | undefined): string {
 
 function isExpired(dataValidade: string | null | undefined): boolean {
   if (!dataValidade) return false;
-  const today = new Date().toISOString().split("T")[0];
-  return dataValidade <= today;
+  // Hoje no dia de Brasília: `toISOString()` virava o dia às 21h (SI-41).
+  return dataValidade <= hojeEmBrasilia();
 }
 
 export default function AlvarasPage() {

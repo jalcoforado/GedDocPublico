@@ -30,10 +30,23 @@ ACCENT = HexColor("#1e3a5f")  # mesmo brand do resto do sistema
 TipoTermo = Literal["APENSAMENTO", "DESAPENSAMENTO", "DESENTRANHAMENTO"]
 
 
+def _brasilia(dt: datetime) -> datetime:
+    """UTC do banco → hora de Brasília (SI-41): o termo é lido fora do navegador."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt)
+
+
+def _agora_brasilia() -> datetime:
+    from ..utils.relogio import agora_utc
+
+    return _brasilia(agora_utc())
+
+
 def _fmt_dt(dt: datetime | None) -> str:
     if dt is None:
         return "—"
-    return dt.strftime("%d/%m/%Y às %H:%M")
+    return _brasilia(dt).strftime("%d/%m/%Y às %H:%M")
 
 
 def _header(c: canvas.Canvas, *, titulo: str, subtitulo: str, page_w: float, page_h: float) -> None:
@@ -59,13 +72,13 @@ def _header(c: canvas.Canvas, *, titulo: str, subtitulo: str, page_w: float, pag
     c.drawRightString(
         page_w - 2 * cm,
         page_h - 2.05 * cm,
-        datetime.now().strftime("Emitido em %d/%m/%Y às %H:%M"),
+        _agora_brasilia().strftime("Emitido em %d/%m/%Y às %H:%M (hora de Brasília)"),
     )
 
 
 def _serial(tipo: TipoTermo, processo_id: int) -> str:
     """Serial number do termo — não é unique no banco, é só identificador visível."""
-    return f"{tipo[:3]}-{processo_id:06d}-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    return f"{tipo[:3]}-{processo_id:06d}-{_agora_brasilia().strftime('%Y%m%d%H%M%S')}"
 
 
 def _campo_label(c: canvas.Canvas, x: float, y: float, label: str) -> None:
@@ -226,7 +239,7 @@ def gerar_termo_apensamento(
 
     # Corpo do termo
     texto = (
-        f"Em {data_apensamento.strftime('%d de %B de %Y às %H:%M').lower()}, "
+        f"Em {_brasilia(data_apensamento).strftime('%d de %B de %Y às %H:%M').lower()}, "
         f"procedeu-se à anexação do processo "
         f"{nup_apensado or numero_processo_apensado} ao processo "
         f"{nup_principal or numero_processo_principal}, "

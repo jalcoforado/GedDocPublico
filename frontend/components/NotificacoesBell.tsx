@@ -9,9 +9,11 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { notificacoesApi, type Notificacao } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { instanteDaApi } from "@/lib/datas";
 
 function fmtRel(s: string) {
-  const d = new Date(s);
+  const d = instanteDaApi(s);
+  if (!d) return "—";
   const diff = (Date.now() - d.getTime()) / 1000;
   if (diff < 60) return "agora";
   if (diff < 3600) return `${Math.floor(diff / 60)}m`;

@@ -4,6 +4,7 @@ import {
   ArrowUpFromLine,
   FileSearch,
   FolderInput,
+  Megaphone,
   type LucideIcon,
   PenLine,
   Send,
@@ -35,6 +36,8 @@ export const CAIXAS: {
   // O que enviei e o destino recusou: fica logo depois da saída, de onde veio.
   { caixa: "recusados", rotulo: "Recusados", rotuloCurto: "Recusados", icone: Undo2 },
   { caixa: "analise", rotulo: "Análise", rotuloCurto: "Análise", icone: FileSearch },
+  // SI-97 — ofício circular que a minha unidade ainda não deu ciência.
+  { caixa: "ciencia", rotulo: "Ciência pendente", rotuloCurto: "Ciência", icone: Megaphone },
   { caixa: "externos", rotulo: "Externos", rotuloCurto: "Externos", icone: FolderInput },
   // Documento esperando a MINHA assinatura — a mesma regra da tela "Para
   // assinar" (`assinaturas.listar_minhas_pendentes`), daí o nome curto igual.

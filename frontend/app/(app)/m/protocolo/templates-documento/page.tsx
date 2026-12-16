@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, FileText, Pause, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Copy, FileText, Lock, Pause, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { BotaoMeuPadrao } from "@/components/protocolo/BotaoMeuPadrao";
 import { FormularioModeloDialog } from "@/components/protocolo/FormularioModeloDialog";
 import { AcoesDaLinha } from "@/components/ui/acoes-da-linha";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +15,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { useToast } from "@/components/ui/toast";
 import { api, protocoloApi, type TemplateDocumento } from "@/lib/api";
+import { usePermissao } from "@/lib/auth";
 
 export default function TemplatesDocumentoPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
+  // SI-87 — a lista traz os modelos da prefeitura e os "só para mim" de quem
+  // está logado. Os de todos só se editam/excluem com a permissão; o seu, sempre.
+  const podeEditarDeTodos = usePermissao("minuta_template", "atualizar");
+  const podeExcluirDeTodos = usePermissao("minuta_template", "excluir");
 
   // Modelo aberto no formulário: `null` = novo; ausente = fechado.
   const [aberto, setAberto] = useState<{ id: number | null } | null>(null);
@@ -125,7 +131,17 @@ export default function TemplatesDocumentoPage() {
                   {t.nome}
                   {t.padrao && (
                     <Badge intent="brand" icon={Star} className="ml-2">
-                      Padrão
+                      Padrão da prefeitura
+                    </Badge>
+                  )}
+                  {t.meu_padrao && (
+                    <Badge intent="info" icon={Star} className="ml-2">
+                      Meu padrão
+                    </Badge>
+                  )}
+                  {t.so_para_mim && (
+                    <Badge intent="neutral" icon={Lock} className="ml-2">
+                      Só para mim
                     </Badge>
                   )}
                   {!t.ativo && (
@@ -145,24 +161,32 @@ export default function TemplatesDocumentoPage() {
                     : ""}
                 </div>
               </div>
-              <AcoesDaLinha
-                acoes={[
-                  { label: "Editar", icon: Pencil, onClick: () => abrirEdicao(t.id) },
-                  {
-                    label: "Clonar",
-                    icon: Copy,
-                    onClick: () => clonarM.mutate(t.id),
-                    disabled: clonarM.isPending,
-                  },
-                  {
-                    label: "Excluir",
-                    icon: Trash2,
-                    perigo: true,
-                    onClick: () => excluir(t.id),
-                    disabled: removeM.isPending,
-                  },
-                ]}
-              />
+              <div className="flex items-center gap-1">
+                <BotaoMeuPadrao modelo={t} />
+                <AcoesDaLinha
+                  acoes={[
+                    {
+                      label: "Editar",
+                      icon: Pencil,
+                      onClick: () => abrirEdicao(t.id),
+                      disabled: !t.so_para_mim && !podeEditarDeTodos,
+                    },
+                    {
+                      label: "Clonar",
+                      icon: Copy,
+                      onClick: () => clonarM.mutate(t.id),
+                      disabled: clonarM.isPending,
+                    },
+                    {
+                      label: "Excluir",
+                      icon: Trash2,
+                      perigo: true,
+                      onClick: () => excluir(t.id),
+                      disabled: removeM.isPending || (!t.so_para_mim && !podeExcluirDeTodos),
+                    },
+                  ]}
+                />
+              </div>
             </li>
           ))}
         </ul>

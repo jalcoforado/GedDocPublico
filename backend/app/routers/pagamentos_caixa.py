@@ -10,7 +10,7 @@ from ..database import get_db
 from ..models import Usuario
 from ..schemas.pagamentos import (
     BloqueioSaldoCreate, BloqueioSaldoOut, BloqueioSaldoUpdate,
-    ContaSaldoPainel, MovimentacaoCreate, MovimentacaoOut, SaldoConta,
+    ContaSaldoPainel, ItensEtapaPanoramaOut, MovimentacaoCreate, MovimentacaoOut, SaldoConta,
 )
 from fastapi import Response
 
@@ -33,6 +33,14 @@ async def lancar(payload: MovimentacaoCreate,
 async def extrato(conta_id: int, _: Usuario = Depends(require_permission("pagamento_cadastro")),
                   tenant_id: int = Depends(require_tenant_id), db: AsyncSession = Depends(get_db)):
     return [MovimentacaoOut.model_validate(m) for m in await svc.listar_extrato(db, tenant_id=tenant_id, conta_id=conta_id)]
+
+
+@caixa_router.get("/contas/{conta_id}/comprometido", response_model=ItensEtapaPanoramaOut)
+async def comprometido(conta_id: int, _: Usuario = Depends(require_permission("pagamento_cadastro")),
+                       tenant_id: int = Depends(require_tenant_id), db: AsyncSession = Depends(get_db)):
+    """As parcelas por trás do "Comprometido" da conta no painel de caixa
+    (SI-85): mesmo filtro e mesma permissão do painel."""
+    return await svc.parcelas_comprometidas(db, tenant_id=tenant_id, conta_id=conta_id)
 
 
 @caixa_router.get("/contas/{conta_id}/saldo", response_model=SaldoConta)

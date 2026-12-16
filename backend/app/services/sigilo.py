@@ -22,7 +22,8 @@ Super-usuário ignora a checagem.
 
 **Restrito é a exceção à escada (SI-64, decisão de 2026-11-29).** Além de quem
 tem credencial `restrito` ou acima, o processo restrito é visto por quem tem
-VÍNCULO com ele: quem o abriu, o responsável, os corresponsáveis (SI-76), e as lotações (principal e
+VÍNCULO com ele: quem o abriu, o responsável, os corresponsáveis (SI-76), quem está em
+cópia (pessoa, ou lotado na unidade em cópia — SI-96), e as lotações (principal e
 secundárias) do usuário que forem a unidade dona, a unidade onde ele está ou
 uma unidade para onde ele foi enviado (recebido, ou ainda a receber — senão o
 destino não conseguiria recebê-lo). É o "restrito" do SEI: segue as unidades
@@ -43,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import tenant_filter
 from ..models import Encaminhamento, Processo
+from ..models.corresponsavel import PAPEL_COPIA, PAPEL_CORRESPONSAVEL
 
 # Ordem == rank (índice). NÃO reordenar — o rank é a base da comparação de
 # acesso. (Inserir no meio é seguro só se o novo nível for, de fato, mais
@@ -221,8 +223,39 @@ def corresponsavel_ativo_sql(id_usuario: int):
         PC.id_processo == Processo.id,
         PC.tenant_id == Processo.tenant_id,
         PC.id_usuario == id_usuario,
+        PC.papel == PAPEL_CORRESPONSAVEL,
         PC.removido_em.is_(None),
     )
+
+
+def _acompanha_sql(*, id_usuario: int | None, ids_unidade: list[int], papel: str | None):
+    """Predicado "o usuário acompanha o processo" (SI-96): uma linha ATIVA de
+    quem acompanha para ele ou para uma das suas lotações. `papel=None` =
+    qualquer papel. Correlacionado com `Processo`."""
+    from ..models import ProcessoCorresponsavel as PC
+
+    alvos = []
+    if id_usuario is not None:
+        alvos.append(PC.id_usuario == id_usuario)
+    if ids_unidade:
+        alvos.append(PC.id_unidade.in_(ids_unidade))
+    if not alvos:
+        return false()
+    conds = [
+        PC.id_processo == Processo.id,
+        PC.tenant_id == Processo.tenant_id,
+        PC.removido_em.is_(None),
+        or_(*alvos),
+    ]
+    if papel is not None:
+        conds.append(PC.papel == papel)
+    return exists().where(*conds)
+
+
+def em_copia_sql(*, id_usuario: int | None, ids_unidade: list[int]):
+    """Predicado "o processo está EM CÓPIA para o usuário" (SI-96): para ele ou
+    para uma das suas lotações. Alimenta o selo "Em cópia" da lista."""
+    return _acompanha_sql(id_usuario=id_usuario, ids_unidade=ids_unidade, papel=PAPEL_COPIA)
 
 
 def vinculo_sql(*, id_usuario: int | None, ids_unidade: list[int]):
@@ -232,7 +265,9 @@ def vinculo_sql(*, id_usuario: int | None, ids_unidade: list[int]):
     if id_usuario is not None:
         partes.append(Processo.id_usuario == id_usuario)
         partes.append(Processo.id_usuario_responsavel == id_usuario)
-        partes.append(corresponsavel_ativo_sql(id_usuario))
+    # SI-76/SI-96 — corresponsável ou em cópia (pessoa ou lotação) é vínculo.
+    if id_usuario is not None or ids_unidade:
+        partes.append(_acompanha_sql(id_usuario=id_usuario, ids_unidade=ids_unidade, papel=None))
     if ids_unidade:
         partes.append(Processo.id_unidade_proprietaria.in_(ids_unidade))
         partes.append(Processo.id_local_atual.in_(ids_unidade))

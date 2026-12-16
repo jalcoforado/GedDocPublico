@@ -15,10 +15,11 @@ from ..models import (
     SaldoHistorico,
 )
 from ..schemas.pagamentos import (
-    ContaSaldoPainel, FichaFonteContaItem, FichaFonteOut, MovimentacaoCreate, SaldoConta,
-    SimulacaoAutorizacaoOut,
+    ContaSaldoPainel, FichaFonteContaItem, FichaFonteOut, ItensEtapaPanoramaOut,
+    MovimentacaoCreate, SaldoConta, SimulacaoAutorizacaoOut,
 )
 from . import pagamentos_estados as est
+from . import pagamentos_panorama as panorama
 
 _ORIGENS_MANUAIS = {"APORTE", "RECEITA", "AJUSTE"}
 
@@ -56,15 +57,31 @@ async def listar_extrato(db, *, tenant_id, conta_id) -> list[MovimentacaoConta]:
         MovimentacaoConta.id.desc()))).scalars().all())
 
 
+def _filtro_comprometido(tenant_id: int, conta_id: int):
+    """O que o "comprometido" da conta soma. Um lugar só: o número do painel e
+    o drill-down das parcelas por trás dele (SI-85) leem daqui."""
+    return and_(Parcela.tenant_id == tenant_id, Parcela.status.in_(("A_PAGAR", "LIBERADA")),
+                Parcela.excluido.is_(False), Debito.id_conta_pagadora == conta_id,
+                Debito.excluido.is_(False), _TEM_RESERVA)
+
+
 async def comprometido_conta(db, *, tenant_id, conta_id) -> Decimal:
     """Σ parcelas A_PAGAR/LIBERADA (não excluídas) de débitos com reserva ativa
     (AUTORIZADO ou em tesouraria) cuja conta PAGADORA é esta conta (v2.0)."""
     stmt = (select(func.coalesce(func.sum(Parcela.valor), 0))
             .join(Debito, Debito.id == Parcela.id_debito)
-            .where(Parcela.tenant_id == tenant_id, Parcela.status.in_(("A_PAGAR", "LIBERADA")),
-                   Parcela.excluido.is_(False), Debito.id_conta_pagadora == conta_id,
-                   Debito.excluido.is_(False), _TEM_RESERVA))
+            .where(_filtro_comprometido(tenant_id, conta_id)))
     return (await db.execute(stmt)).scalar_one()
+
+
+async def parcelas_comprometidas(db, *, tenant_id, conta_id) -> ItensEtapaPanoramaOut:
+    """As parcelas por trás do "Comprometido" de uma conta (SI-85). 404 se a
+    conta não é do tenant."""
+    conta = await _obter_conta(db, tenant_id=tenant_id, conta_id=conta_id)
+    itens = await panorama.itens_de_parcela(
+        db, tenant_id=tenant_id, filtro=_filtro_comprometido(tenant_id, conta_id))
+    return ItensEtapaPanoramaOut(chave=f"conta-{conta.id}", rotulo=conta.nome,
+                                 tipo="parcela", itens=itens)
 
 
 async def bloqueado_conta(db, *, tenant_id, conta_id, ref: date | None = None) -> Decimal:

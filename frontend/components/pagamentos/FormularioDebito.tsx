@@ -35,6 +35,7 @@ import {
   type NaturezaDespesa,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 import { aplicarMascara } from "@/lib/mascaras";
 
 /** Categorias da fila cronológica — espelha `CategoriaLit` (backend). */
@@ -82,15 +83,14 @@ interface FormState {
 
 type Campo = keyof FormState;
 
-/** "aaaa-mm" do mês corrente — a competência mais comum de uma despesa nova. */
+/** "aaaa-mm" do mês corrente em Brasília — a competência mais comum de uma despesa nova. */
 function mesAtual(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return hojeEmBrasilia().slice(0, 7);
 }
 
+/** "aaaa-mm-dd" de hoje em Brasília (`lib/datas.ts`). */
 function hojeIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return hojeEmBrasilia();
 }
 
 function formVazio(): FormState {

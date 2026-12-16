@@ -87,6 +87,10 @@ class UsuarioGrupo(Base):
     id_unidade_trabalho: Mapped[int | None] = mapped_column(
         ForeignKey("utils.unidade_trabalho.id"), nullable=True
     )
+    # Coluna LEGADA (está em ci/legacy-schema.sql), mapeada no SI-94: quem
+    # criou ou desfez o vínculo. A trilha completa (antes/depois) fica no
+    # `audit_log` (`usuario.grupos_alterados`); esta é a marca na própria linha.
+    id_usuario_auditoria: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class UsuarioUnidadeTrabalho(Base):

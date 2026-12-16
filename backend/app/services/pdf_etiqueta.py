@@ -75,7 +75,10 @@ def _draw_etiqueta(c: canvas.Canvas, x: float, y: float, processo: ProcessoDetai
     if processo.data_hora_abertura:
         c.setFillColor(GRAY)
         c.setFont("Helvetica", 6.5)
-        data_str = processo.data_hora_abertura.strftime("%d/%m/%Y")
+        # Dia em Brasília (SI-41): aberto às 22h não pode sair com o dia seguinte.
+        from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+        data_str = hora_local(processo.data_hora_abertura).strftime("%d/%m/%Y")
         c.drawRightString(x + ETIQUETA_W - 3 * mm, y + 3.5 * mm, f"Aberto: {data_str}")
 
 

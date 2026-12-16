@@ -154,6 +154,116 @@ Formulário bom é o que a pessoa preenche sem precisar perguntar nada.
     própria para o resto. Título do diálogo diz o que se edita ("Editar
     cidade").
 
+## Drill-down (desde 2026-12-10, SI-84)
+
+Número consolidado de cartão ou gráfico que a pessoa pode querer abrir
+("R$ 206 mil para autorizar — 4 despesas") abre um **modal com os itens por
+trás dele**, e cada item leva à própria tela. Um padrão só para todos os
+módulos, em três camadas:
+
+| Camada | Onde | O que decide |
+|---|---|---|
+| Genérica | `components/ui/drill-down.tsx` | A linha de raciocínio, o visual, teclado, conferência |
+| Do módulo | `components/<modulo>/Drill<Coisa>.tsx` (ex.: `pagamentos/DrillDespesas.tsx`) | Colunas, indicadores, link do item |
+| Da tela | a página | Qual número foi clicado: título, itens, número do cartão |
+
+A **linha de raciocínio** é fixa, nesta ordem:
+
+1. **Título** = o que é a lista ("Despesas a autorizar"), e a descrição diz de onde vêm os itens.
+2. **Resumo** = o número clicado (`valorItem` somado) e a quantidade de itens.
+3. **Conferência** = o número do cartão × o que a lista soma (`conferencia`).
+   "Não confere" é defeito, não enfeite, e aparece em vermelho. O número do
+   cartão vem da MESMA conta que o cartão usa, nunca do tamanho da lista que
+   o modal recebeu (senão a lista confere com ela mesma).
+4. **Indicadores** (opcional) = 2 a 4 números de contexto que o módulo escolhe
+   (`indicadores`): urgentes, mais antigo, maior valor, acima do prazo.
+5. **Corpo** = a tabela padrão (1ª coluna é o link do item, valor à direita,
+   linha de Total) ou um corpo próprio (`corpo`): linha do tempo, mapa.
+6. **Rodapé** = o caminho para a tela completa (`verTudo`), ações extras
+   (`acoes`) e Fechar.
+
+Personalizar é usar os encaixes, não copiar o componente: `indicadores`,
+`antesDoCorpo` (filtro, abas), `corpo`, `acoes`, `aoAbrirItem` (o item abre um
+drill mais fundo em vez de navegar), `semTotal` (lista que não soma) e
+`formatarValor` (`FORMATOS_DRILL`: moeda, número, dias, km; o formato é o
+mesmo em que o cartão mostrou o número). Arranjo que o `DrillDown` não prevê
+monta-se com as peças exportadas (`DrillConferencia`, `DrillIndicadores`,
+`DrillTabela`) dentro de um `Dialog`, mantendo a ordem acima.
+
+O gatilho: `CartaoTendencia` com `aoAbrir`; num gráfico, o clique da barra ou
+da fatia. Um modal só atende vários números da tela com `useDrillDown<P>()`:
+cada número chama `drill.abrir(params)` e o modal lê `drill.pedido`. Itens que
+dependem do backend chegam por `useQuery` com o mesmo filtro do número, e o
+modal mostra o carregando, o vazio e o erro sozinho.
+
+**Gráfico precisa de um gatilho de teclado.** A barra do recharts não recebe
+foco: ponha os números do gráfico também numa lista de botões
+(`aria-haspopup="dialog"`) que abre o mesmo drill — visível quando a lista já
+informa algo (as contagens do "Despesas por etapa"), ou escondida até receber
+foco (`sr-only focus-within:not-sr-only`) quando só repetiria o gráfico em
+texto (envelhecimento, fluxo semanal). Na conferência, `origem: "o gráfico"`
+troca a frase "Confere com o cartão".
+
+Na Visão geral de Despesa todo número abre drill (SI-85): as três barras de
+gráfico (`GET /pagamentos/panorama/etapas/{chave}`,
+`/envelhecimento/{faixa}`, `/fluxo/{semana}/{entraram|autorizadas}`) e os
+cinco cartões de etapa (itens que já vêm com a fila, sem fetch). Na coluna
+"Autorizadas" a linha é o ATO de autorização, porque é ele que a coluna conta.
+
+Na aba Indicadores também (`GET /pagamentos/dashboard/drill/*`, filtros em
+`services/pagamentos_dashboard.py`, `filtro_*`): `KpiCard` com `aoAbrir` em todos os
+cartões (Saldo total e Disponível abrem as contas ativas, `DrillContas`); barras do fluxo mensal; o
+comprometido de cada conta. **Onde o clique já tem outro papel, o drill não o
+toma**: nos gráficos de despesa paga o clique na barra recorta o painel, e o
+drill entra pelo "Ver pagamentos" do cabeçalho e pelo "Pago no recorte". A
+terceira visão do módulo é `DrillMovimentacoes` (uma linha por movimentação
+de caixa; aporte não tem despesa, e `hrefItem` devolve `null` para ele).
+
+**"Mesmo filtro" quer dizer o mesmo código, não um filtro parecido.** No
+"Despesas por etapa" (SI-85) a contagem da barra e a rota dos itens
+(`GET /pagamentos/panorama/etapas/{chave}`) leem o mesmo helper
+(`_filtro_etapa_*` em `services/pagamentos_panorama.py`), e por isso o total
+bate por construção. Reaproveitar uma rota de listagem com filtro "equivalente"
+é como a conferência passa a dizer "Não confere".
+
+**A linha é a coisa que o número conta.** Em Despesa há duas visões:
+`DrillDespesas` (uma linha por despesa, até a autorização) e `DrillParcelas`
+(uma linha por parcela, em liberar e pagar, porque é a parcela que o número
+soma). As duas recebem um tipo mínimo de linha (`DespesaLinha`,
+`ParcelaLinha`), não um tipo da API, para servirem à fila do usuário e ao
+panorama do tenant sem conversão de campo.
+
+### Filtro por secretaria no painel de Despesa (SI-95)
+
+A Visão geral e os Indicadores de Despesa têm um seletor de secretaria
+(`components/pagamentos/FiltroSecretaria.tsx`). "Secretaria" é a unidade de
+origem da despesa (`Debito.id_unidade`), a mesma régua do gráfico "Despesa
+por secretaria": por isso as duas abas batem. As opções vêm de
+`GET /pagamentos/panorama/secretarias` (só unidades com despesa).
+
+- **A secretaria mora na URL (`?unidade=ID`), não no estado da tela.** Assim
+  ela segue na troca de aba (`NavVisaoFinanceiro` leva o parâmetro), sobrevive
+  ao recarregar e o link filtrado pode ser compartilhado. Para trocar, use
+  `window.history.replaceState` (o Next 15 o integra ao `useSearchParams`),
+  não `router.replace`, que exige o app router montado.
+- **O filtro entra no MESMO helper do número** (`da_unidade` em
+  `services/pagamentos_panorama.py`, usado pelos `_filtro_*` do panorama e
+  pelos `filtro_*` do dashboard), e `?unidade=` vai para o número e para o
+  drill dele. Assim o total do modal continua batendo com o cartão filtrado.
+- **O que é da conta bancária não se recorta**: Caixa, Saldo, Disponível,
+  Comprometido, Fluxo de caixa e Disponibilidade por conta. Alertas e maiores
+  débitos também seguem consolidados. A tela **diz isso** quando o filtro está
+  ativo. Um filtro que não se aplica a um número sem avisar é pior que não ter
+  filtro.
+- Nos Indicadores, o seletor e o clique na barra "Despesa por secretaria" são
+  o mesmo recorte (`unidade`). Só ele recorta também os cartões de despesa;
+  fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa
+  paga.
+
+Os cartões de etapa da Visão geral mostram o volume em R$ ao lado da
+quantidade ("R$ 206 mil · 4 processos"). A soma vem dos mesmos itens da fila
+que a quantidade conta.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

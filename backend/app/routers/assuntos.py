@@ -310,6 +310,39 @@ async def create_assunto_tipo_anexo(
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ):
+    # SI-65 — a regra passou a ter tela e a valer (aviso no processo). As FKs
+    # são "soft" quanto ao tenant: o Postgres aceitaria assunto ou tipo de
+    # anexo de outra prefeitura, então a conferência é aqui, com 404 igual ao
+    # de recurso inexistente. A regra é do assunto OU do tipo de processo
+    # (`CHECK chk_ou_exclusivo`); as duas ou nenhuma é 400, não 500.
+    if (payload.id_assunto is None) == (payload.id_tipo_processo is None):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Informe o assunto ou o tipo de processo — um dos dois.",
+        )
+    if payload.id_assunto is not None:
+        await get_or_404(db, Assunto, payload.id_assunto, tenant_id=tenant_id, label="Assunto")
+        alvo = AssuntoTipoProcessoTipoAnexo.id_assunto == payload.id_assunto
+    else:
+        await get_or_404(
+            db, TipoProcesso, payload.id_tipo_processo, tenant_id=tenant_id, label="Tipo de processo"
+        )
+        alvo = AssuntoTipoProcessoTipoAnexo.id_tipo_processo == payload.id_tipo_processo
+    await get_or_404(db, TipoAnexo, payload.id_tipo_anexo, tenant_id=tenant_id, label="Tipo de anexo")
+    ja_existe = (
+        await db.execute(
+            select(AssuntoTipoProcessoTipoAnexo.id).where(
+                AssuntoTipoProcessoTipoAnexo.tenant_id == tenant_id,
+                alvo,
+                AssuntoTipoProcessoTipoAnexo.id_tipo_anexo == payload.id_tipo_anexo,
+                AssuntoTipoProcessoTipoAnexo.excluido.is_not(True),
+            )
+        )
+    ).first()
+    if ja_existe:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Este tipo de anexo já está vinculado aqui."
+        )
     r = AssuntoTipoProcessoTipoAnexo(**payload.model_dump(), tenant_id=tenant_id, excluido=False)
     db.add(r)
     await db.commit()

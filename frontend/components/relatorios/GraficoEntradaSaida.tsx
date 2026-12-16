@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import type { GerencialResposta } from "@/lib/api";
+import { BARRA_ATIVA } from "@/lib/chart-theme";
 import { fmtData } from "@/lib/relatorios";
 
 /**
@@ -37,10 +38,10 @@ export function GraficoEntradaSaida({ tendencia }: { tendencia: GerencialRespost
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
             <XAxis dataKey="rotulo" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
             <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-            <Tooltip />
+            <Tooltip cursor={false} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="abertos" name="Abertos" fill="hsl(var(--brand))" radius={[3, 3, 0, 0]} />
-            <Bar dataKey="arquivados" name="Arquivados" fill="hsl(var(--info))" radius={[3, 3, 0, 0]} />
+            <Bar activeBar={BARRA_ATIVA} dataKey="abertos" name="Abertos" fill="hsl(var(--brand))" radius={[3, 3, 0, 0]} />
+            <Bar activeBar={BARRA_ATIVA} dataKey="arquivados" name="Arquivados" fill="hsl(var(--info))" radius={[3, 3, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

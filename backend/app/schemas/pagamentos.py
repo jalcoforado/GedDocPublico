@@ -792,6 +792,14 @@ class MarcarChecklistIn(BaseModel):
 
 
 # ---------- panorama da Visão geral ----------
+class SecretariaFiltroItem(BaseModel):
+    """Uma opção do filtro por secretaria do painel de Despesa (SI-95): uma
+    unidade que é origem de pelo menos uma despesa."""
+    id: int
+    sigla: str | None = None
+    nome: str
+
+
 class EtapaValorItem(BaseModel):
     """Uma etapa do rito com QUANTIDADE e VALOR.
 
@@ -799,6 +807,59 @@ class EtapaValorItem(BaseModel):
     R$ 2 milhões dão o mesmo número e pedem urgências opostas.
     """
     chave: str; rotulo: str; qtd: int; valor: Decimal
+
+
+class ItemEtapaPanorama(BaseModel):
+    """Uma linha do drill-down do "Despesas por etapa" (SI-85).
+
+    Nas etapas de débito `id` é o débito; nas de parcela, a parcela (e `valor`
+    é o da parcela, que é o que a barra soma). `id_debito` é sempre para onde
+    a linha leva.
+    """
+    id: int; id_debito: int
+    nome_fornecedor: str; descricao: str
+    valor: Decimal; urgente: bool
+    criado_em: datetime
+    parado_desde: datetime | None = None
+    parcela_numero: int | None = None
+    qtd_parcelas: int | None = None
+    vencimento: date | None = None
+    vencida: bool = False
+    #: Só nas autorizações do gráfico de fluxo: quando o ato aconteceu.
+    autorizado_em: datetime | None = None
+
+
+class ItensEtapaPanoramaOut(BaseModel):
+    chave: str; rotulo: str
+    tipo: Literal["debito", "parcela"]
+    itens: list[ItemEtapaPanorama] = []
+
+
+class ItemConta(BaseModel):
+    """Uma conta ativa no drill-down de "Saldo total"/"Disponível" (SI-85)."""
+    id_conta: int; nome: str; banco: str
+    saldo_atual: Decimal; comprometido: Decimal; bloqueado: Decimal; disponivel: Decimal
+
+
+class ItensContasOut(BaseModel):
+    itens: list[ItemConta] = []
+
+
+class ItemMovimentacao(BaseModel):
+    """Uma linha do drill-down de pagamentos e movimentações do painel (SI-85).
+    Pagamento traz a despesa (`id_debito`, credor e objeto); aporte, receita
+    e ajuste, não."""
+    id: int; data: date; tipo: str; origem: str; valor: Decimal
+    descricao: str | None = None
+    id_conta: int; nome_conta: str
+    id_debito: int | None = None
+    nome_fornecedor: str | None = None
+    descricao_debito: str | None = None
+
+
+class ItensMovimentacaoOut(BaseModel):
+    chave: str; rotulo: str
+    itens: list[ItemMovimentacao] = []
 
 
 class EnvelhecimentoItem(BaseModel):

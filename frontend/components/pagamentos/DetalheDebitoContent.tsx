@@ -75,6 +75,7 @@ import {
   type TipoAjuste,
   type TipoRetencao,
 } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 import { useAuth } from "@/lib/auth";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -154,10 +155,9 @@ const ACAO_DIALOGO: Record<string, { titulo: string; descricao?: string; verbo: 
   },
 };
 
-/** "aaaa-mm-dd" de hoje no horário local (o toISOString() é UTC). */
+/** "aaaa-mm-dd" de hoje em Brasília (o toISOString() é UTC) — `lib/datas.ts`. */
 function hojeLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return hojeEmBrasilia();
 }
 
 /**

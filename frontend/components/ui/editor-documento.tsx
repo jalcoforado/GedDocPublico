@@ -41,6 +41,7 @@ import {
   type Recuos,
 } from "@/components/ui/extensao-recuo";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl } from "@/lib/datas";
 
 /**
  * Editor de documento com cara de Google Docs (SI-67) — a moldura do
@@ -165,7 +166,8 @@ function aplicarEstilo(editor: Editor, estilo: Estilo) {
 }
 
 function hojePorExtenso(): string {
-  return new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+  // Dia de Brasília (SI-41), não o do relógio da máquina de quem escreve.
+  return fmtDataIntl(new Date(), { day: "numeric", month: "long", year: "numeric" });
 }
 
 /** "1,25 cm" */

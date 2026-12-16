@@ -13,11 +13,11 @@ import { useToast } from "@/components/ui/toast";
 import { fmtMoeda } from "@/components/pagamentos/format";
 import { useValidacaoCampos } from "@/components/pagamentos/useValidacaoCampos";
 import { api, type FormaPagamentoLote, type Parcela, type Retencao } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 
-/** "aaaa-mm-dd" de hoje no horário local (o toISOString() é UTC). */
+/** "aaaa-mm-dd" de hoje em Brasília (o toISOString() é UTC) — `lib/datas.ts`. */
 function hojeLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return hojeEmBrasilia();
 }
 
 export type AcaoParcela = "estornar" | "revogar";

@@ -47,7 +47,7 @@ from .grupo import (
 from .google_credencial import GoogleCredencial
 from .localizacao import Bairro, Cidade, Endereco, Estado
 from .manifestante import Manifestante, TipoManifestante
-from .minuta import Minuta, MinutaHistorico, TemplateDocumento
+from .minuta import Minuta, MinutaHistorico, TemplateDocumento, TemplateDocumentoPadraoUsuario
 from .modulo import (
     Modulo,
     ModuloTransacao,
@@ -121,7 +121,7 @@ from .transporte_regulado import (
     VeiculoDocumento as VeiculoDocumentoRegulado,
     VeiculoAvaliacao,
 )
-from .corresponsavel import ProcessoCorresponsavel
+from .corresponsavel import ListaUnidades, ProcessoCorresponsavel
 from .marcador import Marcador, ProcessoFavorito, ProcessoMarcador
 from .relatorio_salvo import RelatorioSalvo
 from .unidade_trabalho import TipoUnidadeTrabalho, UnidadeTrabalho
@@ -173,6 +173,7 @@ __all__ = [
     "Processo",
     "ProcessoApensamento",
     "ProcessoCorresponsavel",
+    "ListaUnidades",
     "ProcessoFavorito",
     "RelatorioSalvo",
     "ProcessoMarcador",
@@ -239,6 +240,7 @@ __all__ = [
     "SistemaTransacao",
     "SolicitacaoVeiculo",
     "TemplateDocumento",
+    "TemplateDocumentoPadraoUsuario",
     "Tenant",
     "TenantModulo",
     "TipoAnexo",

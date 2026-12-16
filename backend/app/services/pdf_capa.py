@@ -18,11 +18,19 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 
 from ..schemas.processo import ProcessoDetail
+from ..utils.relogio import agora_utc
 from .sigilo import NIVEL_LABEL, exige_tci
 
 
 APRIMORA = HexColor("#1e3a5f")
 GRAY = HexColor("#6b7280")
+
+
+def _brasilia(dt: datetime) -> datetime:
+    """UTC do banco → hora de Brasília (SI-41): o PDF é lido fora do navegador."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt)
 
 
 def _draw_label(c: canvas.Canvas, x: float, y: float, label: str, value: str, w: float):
@@ -56,7 +64,7 @@ def gerar_capa_pdf(processo: ProcessoDetail) -> bytes:
     c.setFont("Helvetica", 10)
     c.drawString(margin, height - 2.6 * cm, "Capa de Processo Administrativo")
     c.setFont("Helvetica", 9)
-    c.drawRightString(width - margin, height - 2.0 * cm, datetime.now().strftime("Emitida em %d/%m/%Y %H:%M"))
+    c.drawRightString(width - margin, height - 2.0 * cm, _brasilia(agora_utc()).strftime("Emitida em %d/%m/%Y %H:%M (hora de Brasília)"))
 
     # Caixa com número do processo
     box_y = height - 6.5 * cm
@@ -77,7 +85,7 @@ def gerar_capa_pdf(processo: ProcessoDetail) -> bytes:
 
     line_h = 1.4 * cm
 
-    _draw_label(c, col1_x, y, "Aberto em", processo.data_hora_abertura.strftime("%d/%m/%Y %H:%M") if processo.data_hora_abertura else "—", col_w)
+    _draw_label(c, col1_x, y, "Aberto em", _brasilia(processo.data_hora_abertura).strftime("%d/%m/%Y %H:%M") if processo.data_hora_abertura else "—", col_w)
     _draw_label(c, col2_x, y, "Tipo de processo", processo.tipo_processo or "—", col_w)
     y -= line_h
 

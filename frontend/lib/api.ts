@@ -269,6 +269,14 @@ export interface TipoAnexo {
   id: number;
   tipo_anexo: string;
 }
+/** SI-65 — documento exigido que o processo ainda não tem. */
+export interface DocumentoObrigatorioPendente {
+  id_tipo_anexo: number;
+  tipo_anexo: string | null;
+}
+/** Regra do cadastro: é do assunto OU do tipo de processo inteiro, nunca dos
+ *  dois (CHECK no banco). `opcional` é herança do legado e espelha
+ *  `!obrigatorio` quando gravada por esta tela. */
 export interface AssuntoTipoAnexo {
   id: number;
   id_assunto: number | null;
@@ -323,6 +331,9 @@ export interface ProcessoListItem {
   /** F5 — acompanhamento pessoal de quem consultou. Default false: schema
    * montado à mão (teste, fixture) sem favorito é o normal. */
   favorito: boolean;
+  /** SI-96 — em cópia para quem consulta (ele ou uma lotação dele): só
+   *  acompanha. Selo na lista e no detalhe. */
+  em_copia?: boolean;
   marcadores: MarcadorMini[];
 }
 
@@ -524,10 +535,18 @@ export interface AvaliadorOpcao {
   cargo: string | null;
 }
 
-/** SI-76 — uma linha do histórico de corresponsáveis (`ativo=false` = removido). */
+/** SI-76/SI-96 — papel de quem acompanha o processo (estilo "compartilhar"). */
+export type PapelAcompanhante = "corresponsavel" | "copia";
+
+/** SI-76/SI-96 — uma linha do histórico de quem acompanha (`ativo=false` =
+ *  removido). Alvo é uma pessoa OU uma unidade (`tipo_alvo`); `nome` é o de
+ *  quem for o alvo e `unidade` é a lotação da pessoa. */
 export interface Corresponsavel {
   id: number;
-  id_usuario: number;
+  papel: PapelAcompanhante;
+  tipo_alvo: "pessoa" | "unidade";
+  id_usuario: number | null;
+  id_unidade: number | null;
   nome: string | null;
   unidade: string | null;
   ativo: boolean;
@@ -537,10 +556,70 @@ export interface Corresponsavel {
   id_usuario_removeu: number | null;
   nome_removeu: string | null;
   removido_em: string | null;
+  /** SI-97 — unidade que recebeu como ofício circular. */
+  circular?: boolean;
 }
 
-/** SI-76 — servidor que pode ser adicionado como corresponsável. */
-export type CorresponsavelOpcao = AvaliadorOpcao;
+/** SI-97 (RF-07) — uma unidade que recebeu o ofício circular. */
+export interface CircularDestino {
+  id: number; // linha de quem acompanha
+  id_unidade: number;
+  unidade: string | null;
+  ativo: boolean;
+  id_usuario_enviou: number;
+  nome_enviou: string | null;
+  enviado_em: string;
+  ciencia_em: string | null;
+  id_usuario_ciencia: number | null;
+  nome_ciencia: string | null;
+  id_processo_resposta: number | null;
+  numero_resposta: string | null;
+  respondido_em: string | null;
+  removido_em: string | null;
+  nome_removeu: string | null;
+}
+
+/** SI-97 — acompanhamento da circular no detalhe do processo. */
+export interface CircularPainel {
+  destinos: CircularDestino[];
+  total: number;
+  com_ciencia: number;
+  com_resposta: number;
+  /** Linhas em que quem consulta pode dar ciência (lotado, ainda sem ciência). */
+  minhas_pendentes: number[];
+  /** Linhas ativas das unidades de quem consulta (botão "Responder"). */
+  minhas_unidades: number[];
+}
+
+/** SI-97 — unidade do município para o seletor da circular (com pai e tipo,
+ *  para os atalhos do organograma). */
+export interface UnidadeDestinoOpcao {
+  id: number;
+  nome: string;
+  sigla: string | null;
+  id_unidade_pai: number | null;
+  id_tipo: number | null;
+  tipo: string | null;
+  /** Motivo de não poder receber agora (já recebeu / o processo está lá). */
+  indisponivel: string | null;
+}
+
+/** SI-97 — grupo de unidades salvo pelo próprio usuário. */
+export interface ListaUnidades {
+  id: number;
+  nome: string;
+  ids_unidade: number[];
+  atualizado_em: string;
+}
+
+/** SI-76/SI-96 — servidor ou unidade que pode passar a acompanhar. */
+export interface CorresponsavelOpcao {
+  id: number;
+  nome: string;
+  tipo: "pessoa" | "unidade";
+  unidade?: string | null;
+  cargo?: string | null;
+}
 
 export interface NovaVersaoInput {
   file: File;
@@ -676,6 +755,9 @@ export interface ProcessoDetail extends ProcessoListItem {
   permanencia: PermanenciaProcesso;
   /** F6 — orçamento de anexação, sempre presente. */
   cota_anexacao: CotaAnexacaoOut;
+  /** SI-65 — tipos de anexo que o assunto (ou o tipo de processo) exige e o
+   *  processo ainda não tem. Aviso, não barreira: vazio = nada a cobrar. */
+  documentos_obrigatorios_pendentes: DocumentoObrigatorioPendente[];
 }
 
 /** F6 — mostrado ANTES de tentar anexar, não só quando o upload já falhou. */
@@ -734,7 +816,8 @@ export type CaixaProcesso =
   | "aguardando_assinatura"
   | "enviado_para_assinatura"
   | "arquivados"
-  | "recusados";
+  | "recusados"
+  | "ciencia";
 
 /** Quantos processos em cada caixa — espelha `CaixasContagem` do backend. */
 export type CaixasContagem = Record<CaixaProcesso, number>;
@@ -823,6 +906,8 @@ export interface ProcessoCreateInput {
   /** E3 — nasce sem número (situacao='rascunho'). Ganha número em "Abrir
    *  processo" (SI-16) ou no 1º encaminhamento. */
   rascunho?: boolean;
+  /** SI-97 — abre em resposta a um ofício circular (id da linha da unidade). */
+  id_circular_resposta?: number | null;
 }
 
 /** SI-16 — edição do rascunho: o formulário de abertura inteiro, sem
@@ -835,6 +920,8 @@ export interface EncaminharInput {
   quantidade_folhas?: number;
   data_prazo?: string | null;
   despacho?: string | null;
+  /** SI-96 — "Com cópia para": unidades que passam a acompanhar. */
+  ids_unidades_copia?: number[];
 }
 
 /** F3 — `restrito=false` é o comportamento de hoje (todas as unidades). */
@@ -1802,8 +1889,15 @@ export interface TemplateDocumento {
   corpo_html: string;
   placeholders_utilizados: string[] | null;
   ativo: boolean;
-  /** SI-53 — já vem selecionado ao redigir. No máximo um por prefeitura. */
+  /** SI-53 — padrão da prefeitura: vem selecionado ao redigir para quem não
+   *  escolheu o seu (`meu_padrao`). No máximo um por prefeitura. */
   padrao: boolean;
+  /** SI-87 — só quem criou vê e usa. Falso = de todos da prefeitura. */
+  so_para_mim: boolean;
+  /** SI-87 — o padrão que QUEM PEDIU escolheu ("Usar como meu padrão"). */
+  meu_padrao: boolean;
+  /** SI-87 — quem pediu é quem criou o modelo. */
+  eh_meu: boolean;
   id_usuario_criacao: number | null;
   criado_em: string;
   atualizado_em: string | null;
@@ -1828,6 +1922,8 @@ export interface TemplateDocumentoInput {
   ativo?: boolean;
   /** Marcar desmarca o padrão anterior da prefeitura. */
   padrao?: boolean;
+  /** SI-87 — sem `minuta_template.inserir`, o servidor só aceita `true`. */
+  so_para_mim?: boolean;
 }
 
 export interface Minuta {
@@ -2639,6 +2735,73 @@ export interface FluxoSemanalItem {
   rotulo: string;
   entraram: number;
   autorizadas: number;
+}
+
+/** Uma linha do drill-down do "Despesas por etapa" (SI-85). Nas etapas de
+ *  débito `id` é o débito; nas de parcela, a parcela (e `valor` é o dela).
+ *  `id_debito` é sempre para onde a linha leva. */
+export interface ItemEtapaPanorama {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  valor: string;
+  urgente: boolean;
+  criado_em: string;
+  parado_desde: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  vencimento: string | null;
+  vencida: boolean;
+  /** Só nas autorizações do gráfico de fluxo: quando o ato aconteceu. */
+  autorizado_em?: string | null;
+}
+
+/** Uma opção do filtro por secretaria do painel de Despesa (SI-95). */
+export interface SecretariaFiltro {
+  id: number;
+  sigla: string | null;
+  nome: string;
+}
+
+export interface ItensEtapaPanorama {
+  chave: string;
+  rotulo: string;
+  tipo: "debito" | "parcela";
+  itens: ItemEtapaPanorama[];
+}
+
+/** Uma linha do drill-down de pagamentos e movimentações do painel (SI-85).
+ *  Pagamento traz a despesa; aporte, receita e ajuste, não. */
+export interface ItemMovimentacao {
+  id: number;
+  data: string;
+  tipo: "ENTRADA" | "SAIDA" | string;
+  origem: string;
+  valor: string;
+  descricao: string | null;
+  id_conta: number;
+  nome_conta: string;
+  id_debito: number | null;
+  nome_fornecedor: string | null;
+  descricao_debito: string | null;
+}
+
+/** Uma conta ativa no drill-down de "Saldo total"/"Disponível" (SI-85). */
+export interface ItemConta {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  saldo_atual: string;
+  comprometido: string;
+  bloqueado: string;
+  disponivel: string;
+}
+
+export interface ItensMovimentacao {
+  chave: string;
+  rotulo: string;
+  itens: ItemMovimentacao[];
 }
 
 export interface PanoramaVisaoGeral {
@@ -4187,23 +4350,63 @@ export const api = {
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
 
-  /** SI-76 (RF-09) — corresponsáveis pelo processo. POST/DELETE devolvem a lista atualizada. */
+  /** SI-76 (RF-09) + SI-96 (RF-08) — quem acompanha o processo
+   *  (corresponsáveis e cópias). Todas as escritas devolvem a lista atualizada. */
   corresponsaveis: {
     doProcesso: (processoId: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`),
-    candidatos: (processoId: number, q?: string) =>
+    candidatos: (processoId: number, q?: string, tipo: "pessoa" | "unidade" = "pessoa") =>
       request<CorresponsavelOpcao[]>(
-        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q })}`,
+        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q, tipo })}`,
       ),
-    adicionar: (processoId: number, idUsuario: number) =>
+    adicionar: (
+      processoId: number,
+      alvo: { id_usuario?: number; id_unidade?: number; papel?: PapelAcompanhante },
+    ) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`, {
         method: "POST",
-        body: JSON.stringify({ id_usuario: idUsuario }),
+        body: JSON.stringify(alvo),
+      }),
+    trocarPapel: (processoId: number, linhaId: number, papel: PapelAcompanhante) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ papel }),
+      }),
+    removerLinha: (processoId: number, linhaId: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "DELETE",
       }),
     remover: (processoId: number, idUsuario: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
         method: "DELETE",
       }),
+  },
+
+  /** SI-97 (RF-07) — ofício circular: envio a várias unidades, ciência por
+   *  unidade e listas de unidades salvas pelo usuário. A resposta é um
+   *  processo novo (`processos.create` com `id_circular_resposta`). */
+  circular: {
+    painel: (processoId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`),
+    unidades: (processoId: number) =>
+      request<UnidadeDestinoOpcao[]>(`/processos/${processoId}/circular/unidades`),
+    enviar: (processoId: number, idsUnidade: number[]) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`, {
+        method: "POST",
+        body: JSON.stringify({ ids_unidade: idsUnidade }),
+      }),
+    darCiencia: (processoId: number, linhaId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular/${linhaId}/ciencia`, {
+        method: "POST",
+      }),
+    listas: () => request<ListaUnidades[]>("/listas-unidades"),
+    criarLista: (nome: string, idsUnidade: number[]) =>
+      request<ListaUnidades>("/listas-unidades", {
+        method: "POST",
+        body: JSON.stringify({ nome, ids_unidade: idsUnidade }),
+      }),
+    excluirLista: (listaId: number) =>
+      request<void>(`/listas-unidades/${listaId}`, { method: "DELETE" }),
   },
 
   /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */
@@ -5253,6 +5456,23 @@ export const api = {
         `/transporte-regulado/workflow/${entidadeTipo}/${entidadeId}`,
       ),
   },
+  /** SI-65 — documentos exigidos por assunto/tipo de processo. A lista
+   *  devolve todas as regras da prefeitura (são poucas); quem consome filtra. */
+  assuntoTipoAnexo: {
+    list: () => request<AssuntoTipoAnexo[]>("/assunto-tipo-anexo"),
+    create: (data: Omit<AssuntoTipoAnexo, "id">) =>
+      request<AssuntoTipoAnexo>("/assunto-tipo-anexo", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: { obrigatorio?: boolean; opcional?: boolean }) =>
+      request<AssuntoTipoAnexo>(`/assunto-tipo-anexo/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number) =>
+      request<void>(`/assunto-tipo-anexo/${id}`, { method: "DELETE" }),
+  },
   tiposAnexo: {
     list: () => request<TipoAnexo[]>("/tipos-anexo"),
     create: (data: Omit<TipoAnexo, "id">) =>
@@ -5296,6 +5516,14 @@ export const api = {
       request<TemplateDocumento>(`/templates-documento/${id}/clonar`, {
         method: "POST",
       }),
+    /** SI-87 — "Usar como meu padrão": só para quem pede. */
+    definirMeuPadrao: (id: number) =>
+      request<TemplateDocumento>(`/templates-documento/${id}/meu-padrao`, {
+        method: "PUT",
+      }),
+    /** SI-87 — volta ao padrão da prefeitura. */
+    limparMeuPadrao: () =>
+      request<void>("/templates-documento/meu-padrao", { method: "DELETE" }),
     placeholders: () =>
       request<PlaceholderInfo[]>("/templates-documento/placeholders-disponiveis"),
     /** SI-30 — CSS com que o PDF final é impresso; a pré-visualização usa o mesmo.
@@ -5483,6 +5711,9 @@ export const api = {
     },
     caixa: {
       painel: () => request<ContaSaldoPainel[]>("/pagamentos/caixa/painel"),
+      /** As parcelas por trás do "Comprometido" de uma conta (SI-85). */
+      comprometido: (contaId: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/contas/${contaId}/comprometido`),
       /** Exportações (Onda C, C1.3). URL em vez de fetch+blob, como
        *  `ordens.pdfUrl`: o navegador baixa com o cookie de sessão e a barra
        *  de progresso é a dele — reimplementar isso em JS só acrescenta
@@ -5750,8 +5981,29 @@ export const api = {
       impacto: () =>
         request<ImpactoAutorizacoes>("/pagamentos/autorizacao/impacto"),
     },
-    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal. */
-    panorama: () => request<PanoramaVisaoGeral>("/pagamentos/panorama"),
+    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal.
+     *  `unidade` (SI-95) recorta tudo pela secretaria de origem da despesa,
+     *  e vale igual para os drills abaixo. */
+    panorama: (unidade?: number) =>
+      request<PanoramaVisaoGeral>(`/pagamentos/panorama${qs({ unidade })}`),
+    /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
+    secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
+    /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o
+     *  mesmo filtro da barra: a soma dos itens é o número dela. */
+    itensDaEtapa: (chave: string, unidade?: number) =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/etapas/${encodeURIComponent(chave)}${qs({ unidade })}`,
+      ),
+    /** As despesas de uma faixa do envelhecimento (0 = "Até 3 dias"). */
+    itensDaFaixa: (indice: number, unidade?: number) =>
+      request<ItensEtapaPanorama>(`/pagamentos/panorama/envelhecimento/${indice}${qs({ unidade })}`),
+    /** Uma coluna do fluxo semanal: `semana` é a segunda-feira que o
+     *  panorama devolve; `entraram` = despesas criadas, `autorizadas` = atos
+     *  de autorização da semana. */
+    itensDaSemana: (semana: string, serie: "entraram" | "autorizadas", unidade?: number) =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/fluxo/${encodeURIComponent(semana)}/${serie}${qs({ unidade })}`,
+      ),
     /** Projeção de SAÍDA em 7/15/30/60/90 dias. Não inclui receita. */
     previsao: () => request<PrevisaoFinanceira>("/pagamentos/previsao"),
     /** Alertas gerenciais com impacto, origem e ação. */
@@ -5834,7 +6086,8 @@ export const api = {
       comprovanteDownloadUrl: (id: number) =>
         `${BROWSER_API_URL}/pagamentos/lotes/${id}/comprovante/download`,
     },
-    minhaFila: () => request<MinhaFila>("/pagamentos/minha-fila"),
+    /** `unidade` (SI-95): só as despesas daquela secretaria. */
+    minhaFila: (unidade?: number) => request<MinhaFila>(`/pagamentos/minha-fila${qs({ unidade })}`),
     // Ordem cronológica (F3, Task 3) — grupos por (unidade, fonte, categoria,
     // exercício), cada um com seus itens ordenados por `marco_em`.
     filaCronologica: (filtros?: {
@@ -5848,6 +6101,29 @@ export const api = {
       })}`),
     dashboard: (meses = 12, filtros: FiltrosDespesa = {}) =>
       request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses, ...filtros })}`),
+    /** Drill-down dos números da aba Indicadores (SI-85): cada rota usa o
+     *  mesmo filtro do número, então a lista soma o que o cartão mostra.
+     *  `unidade` (SI-95) = a secretaria, nos cartões que vêm de despesa (o
+     *  comprometido é da conta e a ignora). */
+    dashboardDrill: {
+      parcelas: (tipo: "comprometido" | "a_vencer_30d" | "vencidas", conta?: number, unidade?: number) =>
+        request<ItensEtapaPanorama>(
+          `/pagamentos/dashboard/drill/parcelas/${tipo}${qs({ conta, unidade })}`,
+        ),
+      despesas: (tipo: "aguardando_aprovacao" | "aguardando_autorizacao", unidade?: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/despesas/${tipo}${qs({ unidade })}`),
+      contas: () => request<{ itens: ItemConta[] }>("/pagamentos/dashboard/drill/contas"),
+      pagoNoMes: (unidade?: number) =>
+        request<ItensMovimentacao>(`/pagamentos/dashboard/drill/pago-no-mes${qs({ unidade })}`),
+      pagoNoPeriodo: (meses = 12, filtros: FiltrosDespesa = {}) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,
+        ),
+      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses })}`,
+        ),
+    },
   },
 
   // Fase 3

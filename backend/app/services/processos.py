@@ -58,7 +58,7 @@ from ..schemas.processo import (
     ProcessoListItem,
 )
 from . import cota_anexacao
-from .sigilo import corresponsavel_ativo_sql, filtro_visivel
+from .sigilo import corresponsavel_ativo_sql, em_copia_sql, filtro_visivel, ids_lotacao
 from .permanencia import No as NoDaLinha
 from .permanencia import calcular as calcular_permanencia
 from .prazos import calcular_prazo, inicio_do_prazo, prazo_da_caixa
@@ -105,7 +105,9 @@ _PRAZO_ENCAMINHAMENTO = (
 )
 
 
-def _base_select(tenant_id: int, *, usuario_id: int | None = None):
+def _base_select(
+    tenant_id: int, *, usuario_id: int | None = None, lotacoes: list[int] | None = None
+):
     LocalAtual = aliased(UnidadeTrabalho, name="local_atual")
     # F2 — alias próprio para o responsável: `Usuario` entra noutras junções
     # deste módulo, e reusar a entidade crua faria o SQLAlchemy colapsar as duas.
@@ -124,6 +126,12 @@ def _base_select(tenant_id: int, *, usuario_id: int | None = None):
         if usuario_id is not None
         else false()
     ).label("favorito")
+    # SI-96 — selo "Em cópia": cópia ativa para a pessoa ou uma lotação dela.
+    em_copia_expr = (
+        em_copia_sql(id_usuario=usuario_id, ids_unidade=lotacoes or [])
+        if usuario_id is not None
+        else false()
+    ).label("em_copia")
     stmt = (
         select(
             Processo,
@@ -136,6 +144,7 @@ def _base_select(tenant_id: int, *, usuario_id: int | None = None):
             LocalAtual.unidade_trabalho.label("local_atual_nome"),
             Responsavel.nome.label("responsavel_nome"),
             favorito_expr,
+            em_copia_expr,
             _PARADO_DESDE.label("parado_desde"),
             _PRAZO_ENCAMINHAMENTO.label("prazo_encaminhamento"),
             # Arquivado = há arquivamento EM VIGOR, o mesmo critério de
@@ -347,6 +356,23 @@ def _predicado_caixa(
 
     if id_unidade is None:
         return false()
+    if caixa is CaixaProcesso.ciencia:
+        # SI-97 — ofício circular para a unidade, ainda sem ciência. Não olha
+        # o local nem o arquivamento: a circular é cópia, não tramitação.
+        from ..models import ProcessoCorresponsavel as PC
+
+        return (
+            select(PC.id)
+            .where(
+                PC.id_processo == Processo.id,
+                PC.tenant_id == tenant_id,
+                PC.id_unidade == id_unidade,
+                PC.circular.is_(True),
+                PC.removido_em.is_(None),
+                PC.ciencia_em.is_(None),
+            )
+            .exists()
+        )
     if caixa is CaixaProcesso.entrada:
         return (
             select(Encaminhamento.id)
@@ -550,7 +576,15 @@ async def list_processos(
     ordenar: OrdenarProcesso | None = None,
     direcao: str = "asc",
 ) -> tuple[list[ProcessoListItem], int]:
-    base = _base_select(tenant_id, usuario_id=id_usuario_contexto)
+    base = _base_select(
+        tenant_id,
+        usuario_id=id_usuario_contexto,
+        lotacoes=(
+            await ids_lotacao(db, tenant_id=tenant_id, id_usuario=id_usuario_contexto)
+            if id_usuario_contexto is not None
+            else None
+        ),
+    )
 
     # Caixa de trabalho. Soma-se a escopo e sigilo, como eles se somam entre
     # si: nenhum afrouxa o outro.
@@ -769,6 +803,8 @@ def _row_to_list(r) -> ProcessoListItem:
         id_usuario_responsavel=p.id_usuario_responsavel,
         responsavel=r.responsavel_nome,
         favorito=bool(r.favorito),
+        # O select do portal do cidadão não tem a coluna (e nunca está em cópia).
+        em_copia=bool(getattr(r, "em_copia", False)),
     )
 
 
@@ -813,7 +849,15 @@ async def get_processo_detail(
     niveis_permitidos: list[str] | None = None,
     usuario_id: int | None = None,
 ) -> ProcessoDetail | None:
-    stmt = _base_select(tenant_id, usuario_id=usuario_id).where(Processo.id == processo_id)
+    stmt = _base_select(
+        tenant_id,
+        usuario_id=usuario_id,
+        lotacoes=(
+            await ids_lotacao(db, tenant_id=tenant_id, id_usuario=usuario_id)
+            if usuario_id is not None
+            else None
+        ),
+    ).where(Processo.id == processo_id)
     # Sigilo gradual — fora dos níveis acessíveis retorna None (404), sem
     # vazar a existência do processo sigiloso.
     if niveis_permitidos is not None:
@@ -890,6 +934,16 @@ async def get_processo_detail(
             is_super_usuario=perms.is_super_usuario,
         )
 
+    from .documentos_obrigatorios import pendentes_do_processo
+
+    documentos_pendentes = await pendentes_do_processo(
+        db,
+        processo_id=processo_id,
+        id_assunto=p.id_assunto,
+        id_tipo_processo=row.id_tipo_processo,
+        tenant_id=tenant_id,
+    )
+
     return ProcessoDetail(
         **base_item.model_dump(),
         pode_receber_encaminhamento=pode_receber,
@@ -915,6 +969,7 @@ async def get_processo_detail(
         prazo=prazo,
         permanencia=permanencia,
         cota_anexacao=cota,
+        documentos_obrigatorios_pendentes=documentos_pendentes,
     )
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, Pencil, Send, Trash2 } from "lucide-react";
+import { FilePlus2, Pencil, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { ListaDeDocumentos } from "@/components/protocolo/DocumentosExigidos";
 import { DESPACHO_PADRAO } from "@/lib/despacho";
 import {
   api,
@@ -338,12 +339,26 @@ function AcoesRascunho({ processo }: { processo: ProcessoDetail }) {
   }
 
   async function abrir() {
+    const pendentes = processo.documentos_obrigatorios_pendentes ?? [];
     try {
       const ok = await confirm({
-        title: "Abrir o processo?",
-        message:
-          "O processo ganha número agora e passa a valer. Ele fica na sua unidade, e depois disso não volta a ser rascunho.",
-        confirmLabel: "Abrir processo",
+        title: pendentes.length > 0 ? "Abrir sem os documentos obrigatórios?" : "Abrir o processo?",
+        message: (
+          <>
+            <p>
+              O processo ganha número agora e passa a valer. Ele fica na sua unidade, e depois
+              disso não volta a ser rascunho.
+            </p>
+            {/* SI-65 — aviso, não barreira: dá para abrir e anexar depois. */}
+            {pendentes.length > 0 && (
+              <div className="mt-2">
+                <p>Ainda faltam documentos que o assunto exige:</p>
+                <ListaDeDocumentos nomes={pendentes.map((d) => d.tipo_anexo)} />
+              </div>
+            )}
+          </>
+        ),
+        confirmLabel: pendentes.length > 0 ? "Abrir mesmo assim" : "Abrir processo",
         onConfirm: async () => {
           const p = await api.processos.abrirRascunho(processo.id);
           toast.success(`Processo ${p.numero_processo} aberto.`);
@@ -483,12 +498,19 @@ function EncaminharDialog({
   }));
   const prioridades = prioridadesQ.data ?? [];
 
+  // SI-96 — "Com cópia para": qualquer unidade do município (a restrição do
+  // workflow vale para o destino, não para quem só acompanha), menos o
+  // destino, a unidade onde o processo está e as já escolhidas.
+  const nomeDaUnidade = (id: number) =>
+    (unidadesQ.data?.items ?? []).find((u) => u.id === id)?.unidade_trabalho ?? `#${id}`;
+
   const [form, setForm] = useState<EncaminharInput>({
     id_unidade_destino: 0,
     id_prioridade: 0,
     quantidade_folhas: 0,
     data_prazo: null,
     despacho: "",
+    ids_unidades_copia: [],
   });
   // Erro sob o campo só depois de tentar encaminhar.
   const [tentou, setTentou] = useState(false);
@@ -513,6 +535,7 @@ function EncaminharDialog({
       quantidade_folhas: 0,
       data_prazo: null,
       despacho: "",
+      ids_unidades_copia: [],
     });
     setTentou(false);
     setErr(null);
@@ -593,6 +616,59 @@ function EncaminharDialog({
             loading={unidadesQ.isLoading || destinosQ.isLoading}
           />
         </FormField>
+
+        <FormField
+          label="Com cópia para"
+          opcional
+          hint="Unidades que só acompanham: veem o processo e são avisadas, sem ser responsáveis pelo próximo passo."
+        >
+          <Combobox
+            id="copia"
+            options={(unidadesQ.data?.items ?? [])
+              .filter(
+                (u) =>
+                  u.id !== form.id_unidade_destino &&
+                  u.unidade_trabalho !== processo.local_atual &&
+                  !(form.ids_unidades_copia ?? []).includes(u.id),
+              )
+              .map((u) => ({ value: u.id, label: u.unidade_trabalho }))}
+            value={null}
+            onChange={(v) => {
+              if (typeof v === "number") {
+                setForm({ ...form, ids_unidades_copia: [...(form.ids_unidades_copia ?? []), v] });
+              }
+            }}
+            placeholder="Adicionar unidade em cópia…"
+            searchPlaceholder="Nome da unidade…"
+            emptyText="Nenhuma unidade com esse nome."
+            loading={unidadesQ.isLoading}
+          />
+        </FormField>
+        {(form.ids_unidades_copia ?? []).length > 0 && (
+          <ul className="-mt-2 flex flex-wrap gap-1.5" aria-label="Unidades em cópia">
+            {(form.ids_unidades_copia ?? []).map((id) => (
+              <li
+                key={id}
+                className="inline-flex items-center gap-1 rounded-badge bg-info-soft px-2 py-0.5 text-xs font-semibold text-info-soft-foreground"
+              >
+                {nomeDaUnidade(id)}
+                <button
+                  type="button"
+                  aria-label={`Tirar ${nomeDaUnidade(id)} da cópia`}
+                  className="rounded hover:bg-info-soft-foreground/10"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      ids_unidades_copia: (form.ids_unidades_copia ?? []).filter((x) => x !== id),
+                    })
+                  }
+                >
+                  <X aria-hidden className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {/* Poucas prioridades: todas à vista. Se o catálogo crescer, volta a
             ser lista. */}
