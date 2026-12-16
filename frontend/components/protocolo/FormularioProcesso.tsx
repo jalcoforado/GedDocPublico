@@ -21,6 +21,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PageHeader } from "@/components/ui/page-header";
+import { Alert } from "@/components/ui/alert";
+import {
+  ListaDeDocumentos,
+  nomesObrigatorios,
+  useRegrasDocumentos,
+} from "@/components/protocolo/DocumentosExigidos";
 import { BarraAcoesFormulario } from "@/components/ui/barra-acoes-formulario";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
@@ -294,6 +300,20 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
     setForm({ ...form, id_tipo_processo: id, id_assunto: keepAssunto ? form.id_assunto : "" });
   }
 
+  // SI-65 — documentos que o assunto exige. Aviso, não barreira: este
+  // formulário não tem anexo, eles entram na tela do processo depois.
+  const regrasDocQ = useRegrasDocumentos();
+  const tiposAnexoQ = useQuery({ queryKey: ["tipos-anexo"], queryFn: () => api.tiposAnexo.list() });
+  const documentosExigidos = useMemo(
+    () =>
+      nomesObrigatorios(
+        regrasDocQ.data,
+        assuntosQ.data?.find((a) => a.id === form.id_assunto),
+        tiposAnexoQ.data,
+      ),
+    [regrasDocQ.data, assuntosQ.data, tiposAnexoQ.data, form.id_assunto],
+  );
+
   // SI-64 — sigilo mínimo do assunto (o dele; se não tiver, o do tipo). Ao
   // escolher um assunto marcado, o nível já sobe sozinho; as opções abaixo do
   // mínimo ficam desabilitadas. O backend recusa abaixo dele de qualquer jeito.
@@ -414,7 +434,29 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
     mutationFn: async ({ abrir }: { abrir: boolean }) => {
       const id = rascunhoId as number;
       const salvo = await api.processos.editarRascunho(id, montarEdicao());
-      return abrir ? api.processos.abrirRascunho(id) : salvo;
+      if (!abrir) return salvo;
+      // SI-65 — sem os documentos obrigatórios, avisa antes de dar número. Quem
+      // desiste fica com o rascunho salvo, que é o que a tela mostra a seguir.
+      const pendentes = salvo.documentos_obrigatorios_pendentes ?? [];
+      if (pendentes.length > 0) {
+        const seguir = await confirm({
+          title: "Abrir sem os documentos obrigatórios?",
+          message: (
+            <>
+              <p>O assunto exige documentos que ainda não foram anexados:</p>
+              <ListaDeDocumentos nomes={pendentes.map((d) => d.tipo_anexo)} />
+              <p className="mt-2">
+                O processo pode ser aberto assim e os documentos anexados depois. Ele fica com
+                um aviso até lá.
+              </p>
+            </>
+          ),
+          confirmLabel: "Abrir mesmo assim",
+          cancelLabel: "Manter como rascunho",
+        });
+        if (!seguir) return salvo;
+      }
+      return api.processos.abrirRascunho(id);
     },
     onSuccess: (p) => {
       // A tela do processo lê o cache (staleTime de 30 s), que ainda guarda o
@@ -787,6 +829,16 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
                 />
               </FormField>
             </GradeCampos>
+
+            {documentosExigidos.length > 0 && (
+              <Alert intent="info" title="Documentos exigidos por este assunto">
+                <ListaDeDocumentos nomes={documentosExigidos} />
+                <p className="mt-1">
+                  Anexe-os na tela do processo, depois de salvar. Sem eles o processo pode ser
+                  aberto, mas fica com aviso.
+                </p>
+              </Alert>
+            )}
 
             <p className="flex items-start gap-1.5 text-xs text-foreground-subtle">
               <Lock className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />

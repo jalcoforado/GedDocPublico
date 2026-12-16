@@ -934,6 +934,16 @@ async def get_processo_detail(
             is_super_usuario=perms.is_super_usuario,
         )
 
+    from .documentos_obrigatorios import pendentes_do_processo
+
+    documentos_pendentes = await pendentes_do_processo(
+        db,
+        processo_id=processo_id,
+        id_assunto=p.id_assunto,
+        id_tipo_processo=row.id_tipo_processo,
+        tenant_id=tenant_id,
+    )
+
     return ProcessoDetail(
         **base_item.model_dump(),
         pode_receber_encaminhamento=pode_receber,
@@ -959,6 +969,7 @@ async def get_processo_detail(
         prazo=prazo,
         permanencia=permanencia,
         cota_anexacao=cota,
+        documentos_obrigatorios_pendentes=documentos_pendentes,
     )
 
 

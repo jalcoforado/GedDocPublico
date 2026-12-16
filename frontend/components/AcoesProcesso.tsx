@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { ListaDeDocumentos } from "@/components/protocolo/DocumentosExigidos";
 import { DESPACHO_PADRAO } from "@/lib/despacho";
 import {
   api,
@@ -338,12 +339,26 @@ function AcoesRascunho({ processo }: { processo: ProcessoDetail }) {
   }
 
   async function abrir() {
+    const pendentes = processo.documentos_obrigatorios_pendentes ?? [];
     try {
       const ok = await confirm({
-        title: "Abrir o processo?",
-        message:
-          "O processo ganha número agora e passa a valer. Ele fica na sua unidade, e depois disso não volta a ser rascunho.",
-        confirmLabel: "Abrir processo",
+        title: pendentes.length > 0 ? "Abrir sem os documentos obrigatórios?" : "Abrir o processo?",
+        message: (
+          <>
+            <p>
+              O processo ganha número agora e passa a valer. Ele fica na sua unidade, e depois
+              disso não volta a ser rascunho.
+            </p>
+            {/* SI-65 — aviso, não barreira: dá para abrir e anexar depois. */}
+            {pendentes.length > 0 && (
+              <div className="mt-2">
+                <p>Ainda faltam documentos que o assunto exige:</p>
+                <ListaDeDocumentos nomes={pendentes.map((d) => d.tipo_anexo)} />
+              </div>
+            )}
+          </>
+        ),
+        confirmLabel: pendentes.length > 0 ? "Abrir mesmo assim" : "Abrir processo",
         onConfirm: async () => {
           const p = await api.processos.abrirRascunho(processo.id);
           toast.success(`Processo ${p.numero_processo} aberto.`);

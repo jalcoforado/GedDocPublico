@@ -33,6 +33,7 @@ function isTabId(v: string | null): v is TabId {
 
 import { AcoesProcesso } from "@/components/AcoesProcesso";
 import { AnexosProcesso } from "@/components/AnexosProcesso";
+import { AvisoDocumentosPendentes } from "@/components/protocolo/DocumentosExigidos";
 import { separarVersoes } from "@/lib/versoes-anexo";
 import { CancelarComplementacaoDialog } from "@/components/CancelarComplementacaoDialog";
 import { ChecklistDocumentosCard } from "@/components/ChecklistDocumentosCard";
@@ -657,6 +658,12 @@ export default function ProcessoDetailPage() {
       >
         <AcoesProcesso processo={p} />
       </section>
+
+      {/* SI-65 — aviso, não barreira: o processo abriu, os documentos vêm agora. */}
+      <AvisoDocumentosPendentes
+        pendentes={p.documentos_obrigatorios_pendentes}
+        onIrParaDocumentos={activeTab === "documentos" ? undefined : () => setTab("documentos")}
+      />
 
       <Tabs value={activeTab} onChange={(v) => setTab(v as TabId)}>
         <TabList

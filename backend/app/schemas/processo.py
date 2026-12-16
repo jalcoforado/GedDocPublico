@@ -427,6 +427,13 @@ class LoteResultado(BaseModel):
     falhas: int
 
 
+class DocumentoObrigatorioPendente(BaseModel):
+    """SI-65 — tipo de anexo que o assunto exige e o processo ainda não tem."""
+
+    id_tipo_anexo: int
+    tipo_anexo: str | None = None
+
+
 class AnexoNoProcesso(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int  # id do Anexo (file row)
@@ -599,6 +606,13 @@ class ProcessoDetail(ProcessoListItem):
 
     # F6 — orçamento de anexação, sempre presente.
     cota_anexacao: CotaAnexacaoOut
+
+    # SI-65 — documentos que o assunto exige e ainda não foram anexados. É
+    # aviso, não barreira: a abertura não tem campo de anexo, e os documentos
+    # chegam depois. Lista vazia = nada a cobrar (ou o assunto não exige nada).
+    documentos_obrigatorios_pendentes: list[DocumentoObrigatorioPendente] = Field(
+        default_factory=list
+    )
 
     # O que QUEM CONSULTA pode decidir sobre o encaminhamento pendente
     # (`acoes_processo.pode_decidir_encaminhamento`, a mesma regra dos atos).
