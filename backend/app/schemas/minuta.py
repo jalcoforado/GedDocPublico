@@ -28,6 +28,8 @@ class TemplateDocumentoCreate(BaseModel):
     ativo: bool = True
     # SI-53 — marcar desmarca o padrão anterior da prefeitura.
     padrao: bool = False
+    # SI-87 — só o dono vê e usa. Falso (de todos) exige `minuta_template.inserir`.
+    so_para_mim: bool = False
 
 
 class TemplateDocumentoUpdate(BaseModel):
@@ -38,6 +40,7 @@ class TemplateDocumentoUpdate(BaseModel):
     corpo_html: str | None = Field(default=None, min_length=1)
     ativo: bool | None = None
     padrao: bool | None = None
+    so_para_mim: bool | None = None
 
 
 class TemplateDocumentoOut(BaseModel):
@@ -52,9 +55,14 @@ class TemplateDocumentoOut(BaseModel):
     placeholders_utilizados: list | None
     ativo: bool
     padrao: bool
+    so_para_mim: bool = False
     id_usuario_criacao: int | None
     criado_em: datetime
     atualizado_em: datetime | None
+    # SI-87 — calculados para quem pede: o padrão que ESTA pessoa escolheu, e
+    # se ela é a dona (pode editar o "só para mim").
+    meu_padrao: bool = False
+    eh_meu: bool = False
 
 
 class PlaceholderInfo(BaseModel):

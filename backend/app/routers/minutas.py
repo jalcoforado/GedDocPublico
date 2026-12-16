@@ -1,9 +1,11 @@
 """Minutas de documento + templates — routers (PR-B).
 
-- `templates_router` (`/templates-documento`): biblioteca de modelos. LEITURA
-  (listar/obter/placeholders) exige `processo.atualizar` — mesma população que
-  redige documentos (o picker do editor). ESCRITA (criar/editar/excluir) exige a
-  transação de admin `minuta_template`.
+- `templates_router` (`/templates-documento`): biblioteca de modelos. Toda rota
+  exige `processo.atualizar` — mesma população que redige documentos. SI-87: cada
+  um vê os modelos da prefeitura e os seus "só para mim"; criar ou alterar modelo
+  DE TODOS exige a transação de admin `minuta_template` (conferida por `_pode`,
+  que decide o escopo em vez de barrar a rota). "Usar como padrão" é individual
+  (`/{id}/meu-padrao`).
 - `minutas_router`: CRUD de minutas por processo, gated por `processo.atualizar`
   (mesma permissão do upload de anexo). A FINALIZAÇÃO é adicionada no PR-C.
   Permissão não cobre sigilo: toda rota daqui confere o processo da minuta
@@ -15,8 +17,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth.deps import require_tenant_id, require_tenant_slug
-from ..auth.perms import require_permission
+from ..auth.deps import ler_unidade_contexto, require_tenant_id, require_tenant_slug
+from ..auth.perms import Action, require_permission
 from ..database import get_db
 from ..models import Tenant, Usuario
 from ..schemas.minuta import (
@@ -43,6 +45,7 @@ from ..services.assinaturas import (
 )
 from ..services.html_pdf import CSS_DOCUMENTO, CSS_PRE_VISUALIZACAO
 from ..services.papel_timbrado import papel_timbrado
+from ..services.permissoes import load_permissions
 from ..services.placeholders import PLACEHOLDERS_DISPONIVEIS
 
 templates_router = APIRouter(prefix="/templates-documento", tags=["minutas"])
@@ -82,34 +85,83 @@ async def estilo_impressao(
     }
 
 
+async def _pode(
+    db: AsyncSession, request: Request, usuario: Usuario, tenant_id: int, action: Action
+) -> bool:
+    """SI-87 — `minuta_template.<action>` sem barrar: decide o escopo do que a
+    pessoa faz (modelo de todos × só para mim), não se ela entra na rota. Mesma
+    conta de `require_permission` (unidade de contexto, módulo contratado, SU)."""
+    perms = await load_permissions(
+        db, usuario.id, tenant_id=tenant_id,
+        id_unidade_contexto=await ler_unidade_contexto(request, db),
+    )
+    if "minuta_template" in perms.codigos_bloqueados:
+        return False
+    if perms.is_super_usuario:
+        return True
+    item = next((p for p in perms.items if p.codigo == "minuta_template"), None)
+    return bool(item and getattr(item, action))
+
+
+def _saida(t, *, usuario_id: int, meu_padrao: int | None) -> TemplateDocumentoOut:
+    return TemplateDocumentoOut.model_validate(t).model_copy(
+        update={
+            "meu_padrao": meu_padrao is not None and t.id == meu_padrao,
+            "eh_meu": t.id_usuario_criacao == usuario_id,
+        }
+    )
+
+
+async def _saida_de(
+    db: AsyncSession, t, *, tenant_id: int, usuario_id: int
+) -> TemplateDocumentoOut:
+    meu = await svc.meu_padrao_id(db, tenant_id=tenant_id, usuario_id=usuario_id)
+    return _saida(t, usuario_id=usuario_id, meu_padrao=meu)
+
+
 @templates_router.get("", response_model=list[TemplateDocumentoOut])
 async def list_templates(
     id_especie_documental: int | None = None,
     id_unidade_trabalho: int | None = None,
     apenas_ativos: bool = False,
-    _: Usuario = Depends(require_permission("processo", "atualizar")),
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[TemplateDocumentoOut]:
+    """Os modelos da prefeitura e os "só para mim" de quem pede (SI-87)."""
     rows = await svc.listar_templates(
         db,
         tenant_id=tenant_id,
+        usuario_id=usuario.id,
         id_especie_documental=id_especie_documental,
         id_unidade_trabalho=id_unidade_trabalho,
         apenas_ativos=apenas_ativos,
     )
-    return [TemplateDocumentoOut.model_validate(r) for r in rows]
+    meu = await svc.meu_padrao_id(db, tenant_id=tenant_id, usuario_id=usuario.id)
+    return [_saida(r, usuario_id=usuario.id, meu_padrao=meu) for r in rows]
+
+
+@templates_router.delete("/meu-padrao", status_code=status.HTTP_204_NO_CONTENT)
+async def limpar_meu_padrao(
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
+    tenant_id: int = Depends(require_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """SI-87 — volta ao padrão da prefeitura. Antes de `/{template_id}`."""
+    await svc.limpar_meu_padrao(db, tenant_id=tenant_id, usuario_id=usuario.id)
 
 
 @templates_router.get("/{template_id}", response_model=TemplateDocumentoOut)
 async def get_template(
     template_id: int,
-    _: Usuario = Depends(require_permission("processo", "atualizar")),
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> TemplateDocumentoOut:
-    t = await svc.obter_template(db, tenant_id=tenant_id, template_id=template_id)
-    return TemplateDocumentoOut.model_validate(t)
+    t = await svc.obter_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario.id
+    )
+    return await _saida_de(db, t, tenant_id=tenant_id, usuario_id=usuario.id)
 
 
 @templates_router.post(
@@ -117,28 +169,51 @@ async def get_template(
 )
 async def create_template(
     payload: TemplateDocumentoCreate,
-    usuario: Usuario = Depends(require_permission("minuta_template", "inserir")),
+    request: Request,
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> TemplateDocumentoOut:
+    """SI-87 — quem redige cria modelo "só para mim"; para todos exige
+    `minuta_template.inserir` (403 sem ela)."""
     t = await svc.criar_template(
-        db, tenant_id=tenant_id, usuario_id=usuario.id, payload=payload
+        db, tenant_id=tenant_id, usuario_id=usuario.id, payload=payload,
+        pode_para_todos=await _pode(db, request, usuario, tenant_id, "inserir"),
     )
-    return TemplateDocumentoOut.model_validate(t)
+    return await _saida_de(db, t, tenant_id=tenant_id, usuario_id=usuario.id)
 
 
 @templates_router.put("/{template_id}", response_model=TemplateDocumentoOut)
 async def update_template(
     template_id: int,
     payload: TemplateDocumentoUpdate,
-    _: Usuario = Depends(require_permission("minuta_template", "atualizar")),
+    request: Request,
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> TemplateDocumentoOut:
     t = await svc.atualizar_template(
-        db, tenant_id=tenant_id, template_id=template_id, payload=payload
+        db, tenant_id=tenant_id, template_id=template_id, payload=payload,
+        usuario_id=usuario.id,
+        pode_gerir=await _pode(db, request, usuario, tenant_id, "atualizar"),
+        pode_para_todos=await _pode(db, request, usuario, tenant_id, "inserir"),
     )
-    return TemplateDocumentoOut.model_validate(t)
+    return await _saida_de(db, t, tenant_id=tenant_id, usuario_id=usuario.id)
+
+
+@templates_router.put("/{template_id}/meu-padrao", response_model=TemplateDocumentoOut)
+async def definir_meu_padrao(
+    template_id: int,
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
+    tenant_id: int = Depends(require_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> TemplateDocumentoOut:
+    """SI-87 — "Usar como padrão" é de cada pessoa: já vem selecionado quando
+    ELA redige. Não mexe no padrão da prefeitura nem no de ninguém."""
+    t = await svc.definir_meu_padrao(
+        db, tenant_id=tenant_id, usuario_id=usuario.id, template_id=template_id
+    )
+    return _saida(t, usuario_id=usuario.id, meu_padrao=t.id)
 
 
 @templates_router.post(
@@ -148,25 +223,32 @@ async def update_template(
 )
 async def clonar_template(
     template_id: int,
-    usuario: Usuario = Depends(require_permission("minuta_template", "inserir")),
+    request: Request,
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> TemplateDocumentoOut:
-    """F10 — clonar como botão de primeira classe."""
+    """F10 — clonar como botão de primeira classe. SI-87: sem
+    `minuta_template.inserir`, a cópia nasce "só para mim"."""
     t = await svc.clonar_template(
-        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario.id
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario.id,
+        pode_para_todos=await _pode(db, request, usuario, tenant_id, "inserir"),
     )
-    return TemplateDocumentoOut.model_validate(t)
+    return await _saida_de(db, t, tenant_id=tenant_id, usuario_id=usuario.id)
 
 
 @templates_router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_template(
     template_id: int,
-    _: Usuario = Depends(require_permission("minuta_template", "excluir")),
+    request: Request,
+    usuario: Usuario = Depends(require_permission("processo", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    await svc.excluir_template(db, tenant_id=tenant_id, template_id=template_id)
+    await svc.excluir_template(
+        db, tenant_id=tenant_id, template_id=template_id, usuario_id=usuario.id,
+        pode_gerir=await _pode(db, request, usuario, tenant_id, "excluir"),
+    )
 
 
 # ========================= Imagens do editor rico ============================

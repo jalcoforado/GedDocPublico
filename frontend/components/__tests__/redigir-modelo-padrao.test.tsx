@@ -13,9 +13,10 @@ vi.mock("@/components/ui/toast", () => ({
   ToastProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-const modelo = (id: number, nome: string, padrao: boolean) => ({
+const modelo = (id: number, nome: string, padrao: boolean, meu_padrao = false) => ({
   id, nome, descricao: null, id_especie_documental: null, id_unidade_trabalho: null,
   corpo_html: "<p>x</p>", placeholders_utilizados: [], ativo: true, padrao,
+  so_para_mim: false, meu_padrao, eh_meu: false,
   id_usuario_criacao: null, criado_em: "2026-11-23T00:00:00", atualizado_em: null,
 });
 
@@ -90,5 +91,20 @@ describe("Redigir documento — modelo padrão (SI-53)", () => {
     r.rerender(<Tela open client={client} />);
 
     await waitFor(() => expect(select().value).toBe("2"));
+  });
+
+  it("SI-87: o padrão que a pessoa escolheu vem antes do da prefeitura", async () => {
+    LISTA = [
+      modelo(1, "Ofício simples", false, true),
+      modelo(2, "Documento padrão — Prefeitura de Itaitinga", true),
+    ];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<Tela open client={client} />);
+    await waitFor(() => expect(select().value).toBe("1"));
+    expect(screen.getByRole("option", { name: "Ofício simples (meu padrão)" })).toBeInTheDocument();
+    // O da prefeitura não aparece como "padrão" para quem escolheu outro.
+    expect(
+      screen.getByRole("option", { name: "Documento padrão — Prefeitura de Itaitinga" }),
+    ).toBeInTheDocument();
   });
 });
