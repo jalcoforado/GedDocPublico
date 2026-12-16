@@ -60,6 +60,7 @@ import { useAssuntosAll } from "@/lib/assuntos";
 import { ativosOuEscolhido } from "@/lib/catalogo-ativo";
 import { useManifestantesBusca } from "@/lib/manifestantes";
 import { telefoneParaExibir } from "@/lib/mascaras";
+import { fmtData, hojeEmBrasilia } from "@/lib/datas";
 
 /** Espelha o regex de `backend/app/services/placeholders.py::resolve()`. */
 const TOKEN_RE = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
@@ -379,7 +380,7 @@ export function FormularioProcesso({ rascunhoId }: { rascunhoId?: number }) {
       "processo.observacao": form.observacao,
       "unidade.nome": unidade?.unidade_trabalho ?? "",
       "unidade.sigla": unidade?.sigla ?? "",
-      "data_hoje": new Date().toLocaleDateString("pt-BR"),
+      "data_hoje": fmtData(hojeEmBrasilia()),
       "usuario.nome": user?.nome ?? "",
     };
 

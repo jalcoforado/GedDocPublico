@@ -4,22 +4,20 @@
  * complementação precisam anunciar o MESMO limite.
  */
 
-/** Data `dd/mm/aaaa`. Data pura (`2026-05-01`) é lida no fuso local — lida
- *  como UTC, à noite em UTC-3 ela virava o dia anterior. */
+import { fmtData, fmtDataHora } from "@/lib/datas";
+
+/** Data `dd/mm/aaaa`. Data pura (`2026-05-01`) sai como está; instante da
+ *  API (UTC, sem fuso) sai no dia de Brasília (SI-41, `lib/datas.ts`). Valor
+ *  que não é data volta como veio. */
 export function fmtDia(v: string | null | undefined): string {
   if (!v) return "—";
-  const d = new Date(v.length <= 10 ? `${v}T00:00:00` : v);
-  if (Number.isNaN(d.getTime())) return v;
-  return d.toLocaleDateString("pt-BR");
+  return fmtData(v, "") || v;
 }
 
-/** Data e hora `dd/mm/aaaa às 14:30`, sem segundos. */
+/** Data e hora `dd/mm/aaaa às 14:30`, sem segundos, em hora de Brasília. */
 export function fmtDiaHora(v: string | null | undefined): string {
   if (!v) return "—";
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return v;
-  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return `${d.toLocaleDateString("pt-BR")} às ${hora}`;
+  return fmtDataHora(v, { separador: " às " }, "") || v;
 }
 
 // Tem de espelhar `max_upload_size_mb` do backend (app/config.py, hoje 20 e

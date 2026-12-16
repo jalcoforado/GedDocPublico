@@ -700,7 +700,12 @@ async def test_encaminhamento_que_vence_hoje_ainda_nao_esta_atrasado(admin_engin
     await _fixa_prazos(admin_engine, cen, encaminhamento={"recebido": 0})
     recebido = (await _por_rotulo(admin_engine, cen))["recebido"]
     assert recebido.prazo_caixa_status == "vencendo"
-    assert recebido.prazo_caixa_vence_em.date() == datetime.now().date()
+    # O prazo é o dia `current_date` (UTC do banco, o mesmo de `datetime.now()`
+    # aqui), e vence no FIM desse dia em Brasília — em UTC, 02:59:59 do dia
+    # seguinte (SI-41).
+    from app.services.prazos import _fim_do_dia_em_utc
+
+    assert recebido.prazo_caixa_vence_em == _fim_do_dia_em_utc(datetime.now().date())
 
 
 @pytest.mark.asyncio

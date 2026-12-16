@@ -5,15 +5,10 @@ import { ArrowRight, Building2, Clock, MapPin, XCircle } from "lucide-react";
 
 import { processosApi, type TrailStep } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { fmtDataHora } from "@/lib/datas";
 
 function fmtData(s: string | null): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 function StepCard({ step }: { step: TrailStep }) {

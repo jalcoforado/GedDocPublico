@@ -8,16 +8,15 @@
 import { useState } from "react";
 
 import type { Veiculo } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 /**
- * Data de hoje em aaaa-mm-dd no fuso de quem usa. `toISOString()` daria a
- * data em UTC — depois das 21h em Brasília já seria "amanhã".
+ * Data de hoje em aaaa-mm-dd, no dia de Brasília (`lib/datas.ts`, SI-41).
+ * `toISOString()` daria a data em UTC — depois das 21h em Brasília já seria
+ * "amanhã".
  */
 export function hojeLocal(): string {
-  const d = new Date();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${mm}-${dd}`;
+  return hojeEmBrasilia();
 }
 
 /** "ABC1D23 — Fiat Strada": o que se reconhece numa lista de veículos. */

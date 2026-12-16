@@ -13,20 +13,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRow } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { auditApi, type AuditFilters } from "@/lib/api";
+import { fmtDataHora, paraApi } from "@/lib/datas";
 
-// dd/mm/aaaa hh:mm na lista; o segundo exato fica no title da célula — numa
-// trilha de auditoria ele importa, mas não precisa alargar a coluna.
-function fmtDataHora(s: string): string {
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
-}
-
+// dd/mm/aaaa hh:mm na lista (fmtDataHora, de lib/datas); o segundo exato fica
+// no title da célula — numa trilha de auditoria ele importa, mas não precisa
+// alargar a coluna. Sempre em hora de Brasília (SI-41).
 function fmtDataHoraCompleta(s: string): string {
-  return new Date(s).toLocaleString("pt-BR");
+  return fmtDataHora(s, { segundos: true, separador: ", " });
 }
 
 function badgeIntentForAcao(acao: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -44,7 +37,13 @@ export default function AuditoriaPage() {
 
   const q = useQuery({
     queryKey: ["audit", applied],
-    queryFn: () => auditApi.list(applied),
+    // O filtro é digitado em hora de Brasília; `criado_em` está em UTC.
+    queryFn: () =>
+      auditApi.list({
+        ...applied,
+        desde: paraApi(applied.desde) ?? undefined,
+        ate: paraApi(applied.ate) ?? undefined,
+      }),
   });
 
   function apply() {

@@ -15,6 +15,7 @@ from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas
 
 from ..schemas.processo import EncaminhamentoOut, ProcessoDetail
+from ..utils.relogio import agora_utc
 
 APRIMORA = HexColor("#1e3a5f")
 GRAY = HexColor("#6b7280")
@@ -44,7 +45,10 @@ def _fmt_dt(s) -> str:
             s = datetime.fromisoformat(s)
         except ValueError:
             return s
-    return s.strftime("%d/%m/%Y %H:%M")
+    # UTC do banco → hora de Brasília (SI-41): o PDF é lido fora do navegador.
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(s).strftime("%d/%m/%Y %H:%M")
 
 
 def _fmt_d(s) -> str:
@@ -83,7 +87,7 @@ def gerar_comprovante_pdf(
     c.drawString(margin, height - 1.8 * cm, titulo)
     c.setFont("Helvetica", 9)
     c.drawString(margin, height - 2.4 * cm, f"Processo {processo.numero_processo}")
-    c.drawRightString(width - margin, height - 1.8 * cm, datetime.now().strftime("Emitido em %d/%m/%Y %H:%M"))
+    c.drawRightString(width - margin, height - 1.8 * cm, f"Emitido em {_fmt_dt(agora_utc())} (hora de Brasília)")
 
     # Bloco do processo
     y = height - 5 * cm

@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NovaDenunciaPage from "@/app/cidadao/denuncias/nova/page";
 import { api } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 vi.mock("@/lib/api", () => ({
   api: { cidadaoDenuncias: { tipos: vi.fn(), create: vi.fn() } },
@@ -25,10 +26,8 @@ vi.mock("@/components/ui/toast", () => ({
 const tiposMock = api.cidadaoDenuncias.tipos as ReturnType<typeof vi.fn>;
 const createMock = api.cidadaoDenuncias.create as ReturnType<typeof vi.fn>;
 
-function hoje(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+// Hoje em Brasília (SI-41), não no relógio da máquina que roda o teste.
+const hoje = () => hojeEmBrasilia();
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

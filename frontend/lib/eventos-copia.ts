@@ -1,4 +1,5 @@
 import type { Corresponsavel } from "@/lib/api";
+import { instanteDaApi } from "@/lib/datas";
 
 /**
  * SI-96 (RF-08) — eventos de cópia para a aba Movimentações.
@@ -54,8 +55,9 @@ export function intercalarPorData<A, B>(
   dataDeB: (x: B) => string,
 ): ({ tipo: "a"; item: A } | { tipo: "b"; item: B })[] {
   const t = (s: string) => {
-    const n = new Date(s).getTime();
-    return Number.isNaN(n) ? 0 : n;
+    // Sem fuso = UTC (SI-41). Só ordena, mas misturar `new Date` com valor
+    // que traga fuso deixaria a ordem errada por 3 h.
+    return instanteDaApi(s)?.getTime() ?? 0;
   };
   return [
     ...a.map((item) => ({ tipo: "a" as const, item, t: t(dataDeA(item)) })),

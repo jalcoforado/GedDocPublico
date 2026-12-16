@@ -30,6 +30,7 @@ import { hrefDaCaixa } from "@/lib/caixas-processos";
 import { MENUS } from "@/lib/menus";
 import { PERMS_LEITURA_PAGAMENTOS } from "@/lib/menus/pagamentos";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl, partesEmBrasilia } from "@/lib/datas";
 
 /**
  * Início — a tela que atravessa os módulos: o que pede a pessoa HOJE, em
@@ -57,7 +58,7 @@ interface LinhaDef {
 }
 
 function saudacao(agora: Date): string {
-  const h = agora.getHours();
+  const h = Number(partesEmBrasilia(agora).hora);
   if (h < 12) return "Bom dia";
   if (h < 18) return "Boa tarde";
   return "Boa noite";
@@ -67,7 +68,7 @@ export default function HomePage() {
   const { user, can } = useAuth();
   const primeiroNome = (user?.nome ?? "").split(/\s+/)[0] || "";
   const agora = new Date();
-  const data = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  const data = fmtDataIntl(agora, { weekday: "long", day: "numeric", month: "long" });
   const hoje = data.charAt(0).toUpperCase() + data.slice(1);
 
   // Mesma queryKey do guard de módulo e do menu lateral.

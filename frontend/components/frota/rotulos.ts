@@ -4,6 +4,7 @@
 // negada/reprovada = danger; cancelada/inativa = neutral.
 
 import type { VeiculoSituacao } from "@/lib/api";
+import { fmtDataHora as fmtDataHoraApi } from "@/lib/datas";
 
 export type IntentStatus = "neutral" | "success" | "danger" | "warning" | "info";
 
@@ -27,16 +28,13 @@ export const SITUACOES_VEICULO: { value: VeiculoSituacao; label: string; intent:
 ];
 
 /**
- * dd/mm/aaaa hh:mm — sem os segundos, que o `toLocaleString` puro mostrava e
- * só esticavam a coluna.
+ * dd/mm/aaaa hh:mm em hora de Brasília — sem os segundos, que o
+ * `toLocaleString` puro mostrava e só esticavam a coluna. O valor é instante
+ * da API (UTC sem fuso); a conversão é a de `lib/datas.ts` (SI-41).
  */
 export function fmtDataHora(v: string | null | undefined): string {
   if (!v) return "—";
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return v;
-  const data = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return `${data} ${hora}`;
+  return fmtDataHoraApi(v, {}, "") || v;
 }
 
 /** Litros com até duas casas: "1.234,5 L". */

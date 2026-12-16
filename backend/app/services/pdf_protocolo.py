@@ -20,6 +20,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm, mm
 from reportlab.pdfgen import canvas
 
+from ..utils.relogio import agora_utc
+
 APRIMORA = HexColor("#1e3a5f")
 GRAY = HexColor("#6b7280")
 LIGHT = HexColor("#f1f5f9")
@@ -32,10 +34,17 @@ def _truncate(text: str, max_chars: int) -> str:
     return text[: max_chars - 1] + "…"
 
 
+def _brasilia(dt: datetime) -> datetime:
+    """UTC do banco → hora de Brasília (SI-41): o PDF é lido fora do navegador."""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt)
+
+
 def _fmt_dt(dt: datetime | None) -> str:
     if dt is None:
         return "—"
-    return dt.strftime("%d/%m/%Y %H:%M")
+    return _brasilia(dt).strftime("%d/%m/%Y %H:%M")
 
 
 # ============================================================================
@@ -198,7 +207,7 @@ def _draw_via(
     c.drawRightString(
         x + width - 0.6 * cm,
         y + height - 1.1 * cm,
-        datetime.now().strftime("Emitido em %d/%m/%Y %H:%M"),
+        f"Emitido em {_fmt_dt(agora_utc())} (hora de Brasília)",
     )
 
     # Número grande + barcode

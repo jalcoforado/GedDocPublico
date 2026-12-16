@@ -11,6 +11,7 @@ import {
   type DrillIndicador,
 } from "@/components/ui/drill-down";
 import type { ItemEtapaPanorama } from "@/lib/api";
+import { instanteDaApi } from "@/lib/datas";
 
 /**
  * Drill-down de DESPESAS (SI-84) — a camada do módulo Despesa sobre o
@@ -33,10 +34,10 @@ import type { ItemEtapaPanorama } from "@/lib/api";
 
 const DIA_MS = 86_400_000;
 
-/** Dias desde a data, contados por dia de calendário. */
+/** Dias desde o instante da API (UTC sem fuso — `instanteDaApi`, SI-41). */
 function diasDesde(iso: string, hoje = new Date()): number {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 0;
+  const d = instanteDaApi(iso);
+  if (!d) return 0;
   return Math.max(0, Math.floor((hoje.getTime() - d.getTime()) / DIA_MS));
 }
 

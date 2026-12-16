@@ -10,9 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { api, type CircularDestino } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 
 function dataHora(s: string): string {
-  return new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  return fmtDataHora(s, { separador: ", " });
 }
 
 /** Link do formulário de abertura já preenchido para responder (SI-97). */

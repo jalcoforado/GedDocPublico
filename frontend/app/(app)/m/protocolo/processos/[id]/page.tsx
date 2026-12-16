@@ -81,20 +81,15 @@ import {
 } from "@/lib/api";
 import { prazoBadge, statusProcessoBadge } from "@/lib/badges";
 import { useAuth } from "@/lib/auth";
+import { fmtData, fmtDataHora } from "@/lib/datas";
 
 function fmtDateTime(s: string | null | undefined) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
+/** Prazo do encaminhamento é data civil: sai como está, sem conversão. */
 function fmtDate(s: string | null | undefined) {
-  if (!s) return "—";
-  return new Date(s).toLocaleDateString("pt-BR");
+  return fmtData(s);
 }
 
 const ACAO_INTENT: Record<string, "info" | "warning" | "success" | "neutral" | "danger"> = {

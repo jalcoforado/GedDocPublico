@@ -55,6 +55,7 @@ import { GraficoCard } from "@/components/ui/grafico-card";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PAGAMENTO_ROTULO, TRAMITACAO_ROTULO } from "@/components/pagamentos/situacoes";
 import { EIXO, GRAFICO } from "@/lib/chart-theme";
+import { fmtData as fmtDataApi, fmtDataIntl } from "@/lib/datas";
 import { cn } from "@/lib/utils";
 
 // Dataviz: cores vêm de `lib/chart-theme` (tokens; trocam no tema escuro).
@@ -99,16 +100,14 @@ function fmtMesLabel(mes: string): string {
   return s.replace(".", "");
 }
 
+/** Data civil (`periodo_inicio`, vencimento): mostrada como está. */
 function fmtData(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString("pt-BR");
+  return fmtDataApi(iso);
 }
 
+/** Instante da API (UTC sem fuso) em hora de Brasília — `lib/datas.ts` (SI-41). */
 function fmtDataHora(iso: string): string {
-  // O backend manda naive UTC (datetime.utcnow); o "Z" evita que o navegador
-  // leia como hora local e mostre um horário que nunca existiu.
-  const d = new Date(iso.endsWith("Z") ? iso : `${iso}Z`);
-  return d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  return fmtDataIntl(iso, { dateStyle: "short", timeStyle: "short" });
 }
 
 function topSeisOutras(itens: ComposicaoItem[]): ComposicaoItem[] {
