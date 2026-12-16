@@ -19,7 +19,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
-import { DrillDespesas } from "@/components/pagamentos/DrillDespesas";
+import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
@@ -30,7 +30,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { api, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
+import { api, type ContaSaldoPainel, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 /**
@@ -65,14 +65,68 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
   { rotulo: "Pagar", legenda: "parcelas a pagar", icone: Banknote, filas: ["Tesouraria — a pagar"] },
 ];
 
-/** A fila que abre o drill-down de exemplo (SI-84). O SI-85 estende às demais. */
-const FILA_DRILL = "Aguardando autorização";
+type Etapa = (typeof ETAPAS)[number];
+
+/** O que cada cartão de etapa abre (SI-84 no "Autorizar despesa", SI-85 nos
+ *  demais). */
+const DRILL_CARTAO: Record<string, { titulo: string; descricao: string; verTudo: string }> = {
+  Solicitar: {
+    titulo: "Meus rascunhos",
+    descricao: "Despesas que você começou e ainda não enviou ao gestor.",
+    verTudo: "Abrir as solicitações",
+  },
+  Aprovar: {
+    titulo: "Despesas a aprovar",
+    descricao: "Despesas que esperam a sua validação ou a sua decisão como gestor.",
+    verTudo: "Abrir a fila",
+  },
+  "Autorizar despesa": {
+    titulo: "Despesas a autorizar",
+    descricao: "Despesas que já passaram pelo gestor e pela validação e esperam a sua autorização.",
+    verTudo: "Abrir a fila de autorização",
+  },
+  "Liberar pagamento": {
+    titulo: "Parcelas a liberar",
+    descricao: "Parcelas de despesas autorizadas que esperam a sua liberação.",
+    verTudo: "Abrir a fila de liberação",
+  },
+  Pagar: {
+    titulo: "Parcelas a pagar",
+    descricao: "Parcelas liberadas que esperam o pagamento pela tesouraria.",
+    verTudo: "Abrir a tesouraria",
+  },
+};
 
 /** O número do cartão da etapa. Um lugar só: o cartão e a conferência do
  *  drill-down leem daqui, senão a conferência conferiria a lista com ela mesma. */
-function totalDaEtapa(e: (typeof ETAPAS)[number], filas: Fila[]) {
+function totalDaEtapa(e: Etapa, filas: Fila[]) {
   const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
-  return { minhas, total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0) };
+  // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
+  const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
+  return { minhas, destino, total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0) };
+}
+
+/** O drill-down de um cartão: os itens já vieram com a fila, sem fetch. Uma
+ *  etapa é toda de débito ou toda de parcela ("Aprovar" junta duas filas de
+ *  débito). */
+function DrillDoCartao({ etapa, filas, onFechar }: { etapa: Etapa; filas: Fila[]; onFechar: () => void }) {
+  const { minhas, destino, total } = totalDaEtapa(etapa, filas);
+  const cfg = DRILL_CARTAO[etapa.rotulo];
+  if (!cfg || !destino) return null;
+  const comum = {
+    aberto: true,
+    onFechar,
+    titulo: cfg.titulo,
+    descricao: cfg.descricao,
+    conferencia: { valorNoCartao: total, medida: "quantidade" as const },
+    verTudo: { href: destino.href, rotulo: cfg.verTudo },
+  };
+  if (destino.tipo === "parcela") {
+    const itens = minhas.flatMap((f) => (f.tipo === "parcela" ? (f.itens ?? []) : []));
+    return <DrillParcelas {...comum} itens={itens} />;
+  }
+  const itens = minhas.flatMap((f) => (f.tipo === "debito" ? (f.itens ?? []) : []));
+  return <DrillDespesas {...comum} itens={itens} />;
 }
 
 /**
@@ -82,41 +136,51 @@ function totalDaEtapa(e: (typeof ETAPAS)[number], filas: Fila[]) {
  * sistema — com o rótulo pequeno demais ("Liberar pagamento").
  */
 function Etapas({ filas }: { filas: Fila[] }) {
-  const drill = useDrillDown();
-  const aAutorizar = filas.find((f) => f.titulo === FILA_DRILL);
-  const etapaDrill = ETAPAS.find((e) => e.filas.includes(FILA_DRILL));
-  const noCartao = etapaDrill ? totalDaEtapa(etapaDrill, filas).total : 0;
+  const drill = useDrillDown<Etapa>();
   return (
     <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {ETAPAS.map((e) => {
-        const { minhas, total } = totalDaEtapa(e, filas);
-        // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
-        const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
-        const comDrill = e === etapaDrill && aAutorizar?.tipo === "debito" && !!aAutorizar.itens;
+        const { destino, total } = totalDaEtapa(e, filas);
+        const comDrill = !!destino && e.rotulo in DRILL_CARTAO;
         return (
           <CartaoTendencia
             key={e.rotulo}
             rotulo={e.rotulo}
             icone={e.icone}
             href={destino?.href}
-            aoAbrir={comDrill ? () => drill.abrir(true) : undefined}
+            aoAbrir={comDrill ? () => drill.abrir(e) : undefined}
             valor={destino ? total : "—"}
             dica={destino ? e.legenda : "sem acesso"}
           />
         );
       })}
-      {aAutorizar?.tipo === "debito" && aAutorizar.itens && (
-        <DrillDespesas
-          aberto={drill.aberto}
-          onFechar={drill.fechar}
-          titulo="Despesas a autorizar"
-          descricao="Despesas que já passaram pelo gestor e pela validação e esperam a sua autorização."
-          itens={aAutorizar.itens}
-          conferencia={{ valorNoCartao: noCartao, medida: "quantidade" }}
-          verTudo={{ href: aAutorizar.href, rotulo: "Abrir a fila de autorização" }}
-        />
-      )}
+      {drill.pedido && <DrillDoCartao etapa={drill.pedido} filas={filas} onFechar={drill.fechar} />}
     </nav>
+  );
+}
+
+/** O "Comprometido" de uma conta do Caixa abre as parcelas autorizadas que
+ *  reservam o saldo dela (SI-85). A rota usa o mesmo filtro do painel, e a
+ *  conferência compara a soma com o valor da tabela. */
+function DrillComprometido({ conta, onFechar }: { conta: ContaSaldoPainel | null; onFechar: () => void }) {
+  const q = useQuery({
+    queryKey: ["pag-caixa-comprometido", conta?.id_conta],
+    queryFn: () => api.pagamentos.caixa.comprometido(conta!.id_conta),
+    enabled: !!conta,
+  });
+  if (!conta) return null;
+  return (
+    <DrillParcelas
+      aberto
+      onFechar={onFechar}
+      titulo={`Comprometido em ${conta.nome}`}
+      descricao="Parcelas de despesas autorizadas que reservam saldo desta conta até serem pagas."
+      itens={q.data?.itens.map(parcelaDoItem)}
+      carregando={q.isLoading}
+      erro={q.isError ? "Não foi possível carregar as parcelas desta conta." : null}
+      conferencia={{ valorNoCartao: Number(conta.comprometido), medida: "valor", origem: "a tabela" }}
+      verTudo={{ href: "/m/pagamentos/caixa", rotulo: "Abrir o caixa" }}
+    />
   );
 }
 
@@ -259,6 +323,7 @@ export default function PagamentosHomePage() {
     enabled: veCaixa,
   });
 
+  const drillCaixa = useDrillDown<ContaSaldoPainel>();
   const fila = filaQ.data;
   const painel = painelQ.data ?? [];
 
@@ -374,7 +439,18 @@ export default function PagamentosHomePage() {
                 <TR key={c.id_conta}>
                   <TD>{c.nome}</TD>
                   <TD className="text-right tabular-nums">{fmtMoeda(c.disponivel)}</TD>
-                  <TD className="text-right tabular-nums">{fmtMoeda(c.comprometido)}</TD>
+                  <TD className="text-right tabular-nums">
+                    {/* SI-85: o comprometido abre as parcelas que o reservam. */}
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-label={`Comprometido em ${c.nome}: ${fmtMoeda(c.comprometido)}. Ver as parcelas`}
+                      onClick={() => drillCaixa.abrir(c)}
+                      className="rounded underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {fmtMoeda(c.comprometido)}
+                    </button>
+                  </TD>
                   <TD className="text-right text-base font-semibold tabular-nums">
                     {fmtMoeda(c.saldo_atual)}
                   </TD>
@@ -382,6 +458,7 @@ export default function PagamentosHomePage() {
               ))}
             </TBody>
           </Table>
+          <DrillComprometido conta={drillCaixa.pedido} onFechar={drillCaixa.fechar} />
         </section>
       )}
     </div>

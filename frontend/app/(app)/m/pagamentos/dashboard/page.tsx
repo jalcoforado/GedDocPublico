@@ -43,6 +43,8 @@ import {
   type FiltrosDespesa,
 } from "@/lib/api";
 import { DisponibilidadeContas } from "@/components/pagamentos/DisponibilidadeContas";
+import { DrillDoPainel, type PedidoPainel } from "@/components/pagamentos/DrillDoPainel";
+import { DrillAtalhos, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PAGAMENTO_ROTULO, TRAMITACAO_ROTULO } from "@/components/pagamentos/situacoes";
@@ -167,9 +169,13 @@ function ComposicaoChart({
   insight,
   dimensao,
   onFiltrar,
+  aoVerPagamentos,
 }: {
   titulo: string;
   itens: ComposicaoItem[];
+  /** SI-85: abre os pagamentos por trás do gráfico. O clique na barra
+   *  continua recortando o painel; o drill entra pelo cabeçalho. */
+  aoVerPagamentos?: () => void;
   subtitulo?: string;
   insight?: React.ReactNode;
   /** Quando informada, as barras com `id` viram filtro ao clique. */
@@ -195,6 +201,13 @@ function ComposicaoChart({
     <GraficoCard
       titulo={titulo}
       subtitulo={subtitulo}
+      acao={
+        aoVerPagamentos && dados.length > 0 ? (
+          <Button variant="ghost" size="sm" onClick={aoVerPagamentos} aria-haspopup="dialog">
+            Ver pagamentos
+          </Button>
+        ) : undefined
+      }
       insight={insight ?? concentracao(itens)}
       vazio={dados.length === 0}
       vazioDescricao="Nenhum pagamento lançado nesta categoria."
@@ -281,6 +294,8 @@ const NOME_DIMENSAO: Record<DimensaoDespesa, string> = {
 export default function PagamentosDashboardPage() {
   const [meses, setMeses] = useState(12);
   const [filtros, setFiltros] = useState<RotuloFiltro[]>([]);
+  // SI-85: um modal só para todos os números da aba.
+  const drill = useDrillDown<PedidoPainel>();
 
   const filtrosQuery: FiltrosDespesa = Object.fromEntries(
     filtros.map((f) => [f.dimensao, f.id]),
@@ -357,10 +372,33 @@ export default function PagamentosDashboardPage() {
   const disponibilidade_contas = d.disponibilidade_contas ?? [];
 
   const fluxo = fluxo_mensal.map((f) => ({
+    chave: f.mes,
     mes: fmtMesLabel(f.mes),
     entradas: Number(f.entradas),
     saidas: Number(f.saidas),
   }));
+
+  const abrirMes = (i: number, serie: "ENTRADA" | "SAIDA") => {
+    const f = fluxo[i];
+    if (!f) return;
+    drill.abrir({
+      tipo: "fluxo",
+      mes: f.chave,
+      rotulo: f.mes,
+      serie,
+      valor: serie === "ENTRADA" ? f.entradas : f.saidas,
+    });
+  };
+  /** "Ver pagamentos" de um gráfico de despesa paga: o número conferido é a
+   *  soma das barras DAQUELE gráfico — com a linha "Outras", ela fecha com o
+   *  pago no período (e com o recorte ativo). */
+  const verPagamentos = (grafico: string, itens: ComposicaoItem[]) => () =>
+    drill.abrir({
+      tipo: "pago_no_periodo",
+      valor: itens.reduce((s, i) => s + Number(i.valor), 0),
+      origem: "o gráfico",
+      grafico,
+    });
 
   const temAlertas =
     alertas.parcelas_vencidas.length > 0 ||
@@ -417,9 +455,16 @@ export default function PagamentosDashboardPage() {
           {d.total_filtrado != null && (
             <span className="ml-auto text-xs text-foreground-muted">
               Pago no recorte:{" "}
-              <strong className="font-semibold tabular-nums text-foreground">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() =>
+                  drill.abrir({ tipo: "pago_no_periodo", valor: Number(d.total_filtrado), origem: "o recorte" })
+                }
+                className="rounded font-semibold tabular-nums text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {fmtBRL(d.total_filtrado)}
-              </strong>
+              </button>
             </span>
           )}
         </div>
@@ -440,12 +485,16 @@ export default function PagamentosDashboardPage() {
           label="Saldo total"
           value={fmtBRL(kpis.saldo_total)}
           icon={Wallet}
+          aoAbrir={() => drill.abrir({ tipo: "contas", medida: "saldo", valor: Number(kpis.saldo_total) })}
           definicao="Soma do saldo bancário de todas as contas ativas. Origem: saldo inicial da conta mais as movimentações lançadas (pagamentos.movimentacao_conta)."
         />
         <KpiCard
           label="Disponível"
           value={fmtBRL(kpis.disponivel_total)}
           icon={BadgeDollarSign}
+          aoAbrir={() =>
+            drill.abrir({ tipo: "contas", medida: "disponivel", valor: Number(kpis.disponivel_total) })
+          }
           intent="success"
           definicao="Saldo bancário menos o comprometido e menos os bloqueios administrativos vigentes hoje. É o que sobra para novas despesas, respeitando a vinculação de cada fonte."
         />
@@ -454,6 +503,9 @@ export default function PagamentosDashboardPage() {
           value={fmtBRL(kpis.comprometido_total)}
           icon={Lock}
           intent="warning"
+          aoAbrir={() =>
+            drill.abrir({ tipo: "parcelas", qual: "comprometido", valor: Number(kpis.comprometido_total) })
+          }
           definicao="Parcelas ainda em aberto de despesas já autorizadas, reservadas na conta pagadora. Não soma autorizado com empenhado nem com liquidado: conta o saldo que falta pagar de cada parcela, uma vez só."
         />
         <KpiCard
@@ -461,6 +513,9 @@ export default function PagamentosDashboardPage() {
           value={fmtBRL(kpis.a_pagar_30d)}
           hint="parcelas em aberto, prospectivo"
           icon={Clock}
+          aoAbrir={() =>
+            drill.abrir({ tipo: "parcelas", qual: "a_vencer_30d", valor: Number(kpis.a_pagar_30d) })
+          }
           definicao="Parcelas em aberto de despesas autorizadas que vencem de hoje até 30 dias. Não inclui as já vencidas, que têm indicador próprio."
         />
         <KpiCard
@@ -469,6 +524,9 @@ export default function PagamentosDashboardPage() {
           hint={kpis.vencidas_qtd === 1 ? "1 parcela" : `${kpis.vencidas_qtd} parcelas`}
           icon={AlertCircle}
           intent={kpis.vencidas_qtd > 0 ? "danger" : "default"}
+          aoAbrir={() =>
+            drill.abrir({ tipo: "parcelas", qual: "vencidas", valor: Number(kpis.vencidas_valor) })
+          }
           definicao="Parcelas de despesas autorizadas cuja data de vencimento já passou e que continuam em aberto."
         />
         <KpiCard
@@ -476,35 +534,29 @@ export default function PagamentosDashboardPage() {
           value={fmtBRL(kpis.pago_no_mes)}
           icon={Landmark}
           intent="success"
+          aoAbrir={() => drill.abrir({ tipo: "pago_no_mes", valor: Number(kpis.pago_no_mes) })}
           definicao="Saídas de conta com origem PAGAMENTO no mês corrente. É a mesma medida usada nos gráficos de despesa por secretaria, natureza, fonte, fornecedor e contrato."
         />
-        {/* rounded-card faz o outline do :focus-visible global acompanhar o raio do card */}
-        <Link
-          href="/m/pagamentos"
-          className="block rounded-card"
-          aria-label={`Aguardando aprovação: ${kpis.aguardando_aprovacao_qtd} — abrir fila de pagamentos`}
-        >
-          <KpiCard
-            label="Aguardando aprovação"
-            value={kpis.aguardando_aprovacao_qtd}
-            icon={AlertTriangle}
-            intent={kpis.aguardando_aprovacao_qtd > 0 ? "warning" : "default"}
-            hint="ver fila →"
-          />
-        </Link>
-        <Link
-          href="/m/pagamentos"
-          className="block rounded-card"
-          aria-label={`Aguardando autorização: ${kpis.aguardando_autorizacao_qtd} — abrir fila de pagamentos`}
-        >
-          <KpiCard
-            label="Aguardando autorização"
-            value={kpis.aguardando_autorizacao_qtd}
-            icon={ShieldAlert}
-            intent={kpis.aguardando_autorizacao_qtd > 0 ? "warning" : "default"}
-            hint="ver fila →"
-          />
-        </Link>
+        {/* SI-85: antes estes dois só levavam à Visão geral; agora abrem as
+            despesas, e o caminho para a fila fica no rodapé do modal. */}
+        <KpiCard
+          label="Aguardando aprovação"
+          value={kpis.aguardando_aprovacao_qtd}
+          icon={AlertTriangle}
+          intent={kpis.aguardando_aprovacao_qtd > 0 ? "warning" : "default"}
+          aoAbrir={() =>
+            drill.abrir({ tipo: "despesas", qual: "aguardando_aprovacao", qtd: kpis.aguardando_aprovacao_qtd })
+          }
+        />
+        <KpiCard
+          label="Aguardando autorização"
+          value={kpis.aguardando_autorizacao_qtd}
+          icon={ShieldAlert}
+          intent={kpis.aguardando_autorizacao_qtd > 0 ? "warning" : "default"}
+          aoAbrir={() =>
+            drill.abrir({ tipo: "despesas", qual: "aguardando_autorizacao", qtd: kpis.aguardando_autorizacao_qtd })
+          }
+        />
       </div>
 
       {/* Linha 2 — fluxo de caixa mensal */}
@@ -530,19 +582,55 @@ export default function PagamentosDashboardPage() {
                   <YAxis {...EIXO} tickFormatter={fmtBRLCompacto} width={72} />
                   <Tooltip content={<TooltipBRL />} cursor={{ fill: GRAFICO.cursor }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="entradas" name="Entradas" fill={COR_ENTRADAS} radius={[4, 4, 0, 0]} barSize={14} />
-                  <Bar dataKey="saidas" name="Saídas" fill={COR_SAIDAS} radius={[4, 4, 0, 0]} barSize={14} />
+                  {/* SI-85: a barra abre as movimentações do mês. O índice vem
+                      do item clicado (`indiceDaBarra`): mês sem movimento não
+                      é desenhado e deslocaria a posição. */}
+                  <Bar
+                    dataKey="entradas"
+                    name="Entradas"
+                    fill={COR_ENTRADAS}
+                    radius={[4, 4, 0, 0]}
+                    barSize={14}
+                    cursor="pointer"
+                    onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "ENTRADA")}
+                  />
+                  <Bar
+                    dataKey="saidas"
+                    name="Saídas"
+                    fill={COR_SAIDAS}
+                    radius={[4, 4, 0, 0]}
+                    barSize={14}
+                    cursor="pointer"
+                    onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "SAIDA")}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
+          <DrillAtalhos
+            rotulo="Abrir as movimentações de um mês"
+            itens={fluxo.flatMap((f, i) => [
+              { nome: `${f.mes}, entradas: ${fmtBRL(f.entradas)}`, abrir: () => abrirMes(i, "ENTRADA") },
+              { nome: `${f.mes}, saídas: ${fmtBRL(f.saidas)}`, abrir: () => abrirMes(i, "SAIDA") },
+            ])}
+          />
         </CardContent>
       </Card>
 
       {/* Onde o dinheiro ESTÁ, antes de onde ele foi: a pergunta nº 1 do
           gestor ("quanto temos e quanto é nosso para usar") vem antes da
           nº 10 ("quem gastou mais"). */}
-      <DisponibilidadeContas itens={disponibilidade_contas} />
+      <DisponibilidadeContas
+        itens={disponibilidade_contas}
+        aoAbrirComprometido={(c) =>
+          drill.abrir({
+            tipo: "parcelas",
+            qual: "comprometido",
+            valor: Number(c.comprometido),
+            conta: { id: c.id_conta, nome: c.nome },
+          })
+        }
+      />
 
       {/* Linha 3 — onde o dinheiro foi gasto: a secretaria primeiro, porque é
           a pergunta que o gestor faz antes de qualquer outra ("quem está
@@ -554,6 +642,7 @@ export default function PagamentosDashboardPage() {
         itens={por_secretaria}
         dimensao="unidade"
         onFiltrar={aplicarFiltro}
+        aoVerPagamentos={verPagamentos("Despesa por secretaria", por_secretaria)}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -563,6 +652,7 @@ export default function PagamentosDashboardPage() {
           itens={por_natureza}
           dimensao="natureza"
           onFiltrar={aplicarFiltro}
+          aoVerPagamentos={verPagamentos("Despesa por natureza", por_natureza)}
         />
         <ComposicaoChart
           titulo="Despesa por fonte de recursos"
@@ -570,6 +660,7 @@ export default function PagamentosDashboardPage() {
           itens={por_fonte}
           dimensao="fonte"
           onFiltrar={aplicarFiltro}
+          aoVerPagamentos={verPagamentos("Despesa por fonte de recursos", por_fonte)}
         />
       </div>
 
@@ -583,6 +674,7 @@ export default function PagamentosDashboardPage() {
           itens={top_fornecedores}
           dimensao="fornecedor"
           onFiltrar={aplicarFiltro}
+          aoVerPagamentos={verPagamentos("Maiores fornecedores", top_fornecedores)}
         />
         <ComposicaoChart
           titulo="Maiores contratos"
@@ -591,6 +683,7 @@ export default function PagamentosDashboardPage() {
           insight={semContrato(top_contratos)}
           dimensao="contrato"
           onFiltrar={aplicarFiltro}
+          aoVerPagamentos={verPagamentos("Maiores contratos", top_contratos)}
         />
       </div>
 
@@ -716,6 +809,12 @@ export default function PagamentosDashboardPage() {
           )}
         </section>
       </div>
+      <DrillDoPainel
+        pedido={drill.pedido}
+        meses={meses}
+        filtros={filtrosQuery}
+        onFechar={drill.fechar}
+      />
     </div>
   );
 }

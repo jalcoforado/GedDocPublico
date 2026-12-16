@@ -196,6 +196,43 @@ cada número chama `drill.abrir(params)` e o modal lê `drill.pedido`. Itens que
 dependem do backend chegam por `useQuery` com o mesmo filtro do número, e o
 modal mostra o carregando, o vazio e o erro sozinho.
 
+**Gráfico precisa de um gatilho de teclado.** A barra do recharts não recebe
+foco: ponha os números do gráfico também numa lista de botões
+(`aria-haspopup="dialog"`) que abre o mesmo drill — visível quando a lista já
+informa algo (as contagens do "Despesas por etapa"), ou escondida até receber
+foco (`sr-only focus-within:not-sr-only`) quando só repetiria o gráfico em
+texto (envelhecimento, fluxo semanal). Na conferência, `origem: "o gráfico"`
+troca a frase "Confere com o cartão".
+
+Na Visão geral de Despesa todo número abre drill (SI-85): as três barras de
+gráfico (`GET /pagamentos/panorama/etapas/{chave}`,
+`/envelhecimento/{faixa}`, `/fluxo/{semana}/{entraram|autorizadas}`) e os
+cinco cartões de etapa (itens que já vêm com a fila, sem fetch). Na coluna
+"Autorizadas" a linha é o ATO de autorização, porque é ele que a coluna conta.
+
+Na aba Indicadores também (`GET /pagamentos/dashboard/drill/*`, filtros em
+`services/pagamentos_dashboard.py`, `filtro_*`): `KpiCard` com `aoAbrir` em todos os
+cartões (Saldo total e Disponível abrem as contas ativas, `DrillContas`); barras do fluxo mensal; o
+comprometido de cada conta. **Onde o clique já tem outro papel, o drill não o
+toma**: nos gráficos de despesa paga o clique na barra recorta o painel, e o
+drill entra pelo "Ver pagamentos" do cabeçalho e pelo "Pago no recorte". A
+terceira visão do módulo é `DrillMovimentacoes` (uma linha por movimentação
+de caixa; aporte não tem despesa, e `hrefItem` devolve `null` para ele).
+
+**"Mesmo filtro" quer dizer o mesmo código, não um filtro parecido.** No
+"Despesas por etapa" (SI-85) a contagem da barra e a rota dos itens
+(`GET /pagamentos/panorama/etapas/{chave}`) leem o mesmo helper
+(`_filtro_etapa_*` em `services/pagamentos_panorama.py`), e por isso o total
+bate por construção. Reaproveitar uma rota de listagem com filtro "equivalente"
+é como a conferência passa a dizer "Não confere".
+
+**A linha é a coisa que o número conta.** Em Despesa há duas visões:
+`DrillDespesas` (uma linha por despesa, até a autorização) e `DrillParcelas`
+(uma linha por parcela, em liberar e pagar, porque é a parcela que o número
+soma). As duas recebem um tipo mínimo de linha (`DespesaLinha`,
+`ParcelaLinha`), não um tipo da API, para servirem à fila do usuário e ao
+panorama do tenant sem conversão de campo.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

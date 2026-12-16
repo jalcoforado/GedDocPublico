@@ -2641,6 +2641,66 @@ export interface FluxoSemanalItem {
   autorizadas: number;
 }
 
+/** Uma linha do drill-down do "Despesas por etapa" (SI-85). Nas etapas de
+ *  débito `id` é o débito; nas de parcela, a parcela (e `valor` é o dela).
+ *  `id_debito` é sempre para onde a linha leva. */
+export interface ItemEtapaPanorama {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  valor: string;
+  urgente: boolean;
+  criado_em: string;
+  parado_desde: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  vencimento: string | null;
+  vencida: boolean;
+  /** Só nas autorizações do gráfico de fluxo: quando o ato aconteceu. */
+  autorizado_em?: string | null;
+}
+
+export interface ItensEtapaPanorama {
+  chave: string;
+  rotulo: string;
+  tipo: "debito" | "parcela";
+  itens: ItemEtapaPanorama[];
+}
+
+/** Uma linha do drill-down de pagamentos e movimentações do painel (SI-85).
+ *  Pagamento traz a despesa; aporte, receita e ajuste, não. */
+export interface ItemMovimentacao {
+  id: number;
+  data: string;
+  tipo: "ENTRADA" | "SAIDA" | string;
+  origem: string;
+  valor: string;
+  descricao: string | null;
+  id_conta: number;
+  nome_conta: string;
+  id_debito: number | null;
+  nome_fornecedor: string | null;
+  descricao_debito: string | null;
+}
+
+/** Uma conta ativa no drill-down de "Saldo total"/"Disponível" (SI-85). */
+export interface ItemConta {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  saldo_atual: string;
+  comprometido: string;
+  bloqueado: string;
+  disponivel: string;
+}
+
+export interface ItensMovimentacao {
+  chave: string;
+  rotulo: string;
+  itens: ItemMovimentacao[];
+}
+
 export interface PanoramaVisaoGeral {
   etapas: EtapaValorItem[];
   envelhecimento: EnvelhecimentoItem[];
@@ -5483,6 +5543,9 @@ export const api = {
     },
     caixa: {
       painel: () => request<ContaSaldoPainel[]>("/pagamentos/caixa/painel"),
+      /** As parcelas por trás do "Comprometido" de uma conta (SI-85). */
+      comprometido: (contaId: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/contas/${contaId}/comprometido`),
       /** Exportações (Onda C, C1.3). URL em vez de fetch+blob, como
        *  `ordens.pdfUrl`: o navegador baixa com o cookie de sessão e a barra
        *  de progresso é a dele — reimplementar isso em JS só acrescenta
@@ -5752,6 +5815,20 @@ export const api = {
     },
     /** Valor parado por etapa, envelhecimento da fila e ritmo semanal. */
     panorama: () => request<PanoramaVisaoGeral>("/pagamentos/panorama"),
+    /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o
+     *  mesmo filtro da barra: a soma dos itens é o número dela. */
+    itensDaEtapa: (chave: string) =>
+      request<ItensEtapaPanorama>(`/pagamentos/panorama/etapas/${encodeURIComponent(chave)}`),
+    /** As despesas de uma faixa do envelhecimento (0 = "Até 3 dias"). */
+    itensDaFaixa: (indice: number) =>
+      request<ItensEtapaPanorama>(`/pagamentos/panorama/envelhecimento/${indice}`),
+    /** Uma coluna do fluxo semanal: `semana` é a segunda-feira que o
+     *  panorama devolve; `entraram` = despesas criadas, `autorizadas` = atos
+     *  de autorização da semana. */
+    itensDaSemana: (semana: string, serie: "entraram" | "autorizadas") =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/fluxo/${encodeURIComponent(semana)}/${serie}`,
+      ),
     /** Projeção de SAÍDA em 7/15/30/60/90 dias. Não inclui receita. */
     previsao: () => request<PrevisaoFinanceira>("/pagamentos/previsao"),
     /** Alertas gerenciais com impacto, origem e ação. */
@@ -5848,6 +5925,24 @@ export const api = {
       })}`),
     dashboard: (meses = 12, filtros: FiltrosDespesa = {}) =>
       request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses, ...filtros })}`),
+    /** Drill-down dos números da aba Indicadores (SI-85): cada rota usa o
+     *  mesmo filtro do número, então a lista soma o que o cartão mostra. */
+    dashboardDrill: {
+      parcelas: (tipo: "comprometido" | "a_vencer_30d" | "vencidas", conta?: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/parcelas/${tipo}${qs({ conta })}`),
+      despesas: (tipo: "aguardando_aprovacao" | "aguardando_autorizacao") =>
+        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/despesas/${tipo}`),
+      contas: () => request<{ itens: ItemConta[] }>("/pagamentos/dashboard/drill/contas"),
+      pagoNoMes: () => request<ItensMovimentacao>("/pagamentos/dashboard/drill/pago-no-mes"),
+      pagoNoPeriodo: (meses = 12, filtros: FiltrosDespesa = {}) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,
+        ),
+      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses })}`,
+        ),
+    },
   },
 
   // Fase 3
