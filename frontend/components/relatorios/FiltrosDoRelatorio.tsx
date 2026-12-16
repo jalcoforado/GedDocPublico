@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { hojeEmBrasilia } from "@/lib/datas";
 import { filtroParaUrl, type FiltroDaUrl } from "@/lib/relatorios";
 
 import { CamposDoRecorte } from "./CamposDoRecorte";
@@ -18,8 +19,11 @@ import { CamposDoRecorte } from "./CamposDoRecorte";
  * períodos pela metade.
  */
 
+/** Hoje em Brasília (SI-41), como data local à meia-noite — só para as
+ * contas de dia abaixo; o relógio do navegador pode estar em outro fuso. */
 function hojeLocal(): Date {
-  return new Date();
+  const [a, m, d] = hojeEmBrasilia().split("-").map(Number);
+  return new Date(a, m - 1, d);
 }
 
 function iso(d: Date): string {

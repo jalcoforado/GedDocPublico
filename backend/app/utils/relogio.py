@@ -30,3 +30,15 @@ from datetime import UTC, datetime
 def agora_utc() -> datetime:
     """Instante atual em UTC, sem `tzinfo` — o formato de `TIMESTAMP` sem fuso."""
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def utc_ingenuo(dt: datetime | None) -> datetime | None:
+    """Instante recebido da API → UTC sem `tzinfo`, o formato da coluna (SI-41).
+
+    Com fuso (`2026-12-10T00:00:00-03:00`, `…Z`): converte para UTC. Sem fuso:
+    fica como veio — é o contrato antigo (o valor já é UTC), mantido para não
+    mudar o resultado de quem ainda manda hora sem fuso.
+    """
+    if dt is None or dt.tzinfo is None:
+        return dt
+    return dt.astimezone(UTC).replace(tzinfo=None)

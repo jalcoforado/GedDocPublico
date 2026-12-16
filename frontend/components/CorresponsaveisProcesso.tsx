@@ -15,6 +15,7 @@ import {
   type CorresponsavelOpcao,
   type PapelAcompanhante,
 } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 
 export const ROTULO_PAPEL: Record<PapelAcompanhante, string> = {
   corresponsavel: "Corresponsável",
@@ -310,8 +311,5 @@ export function CorresponsaveisProcesso({
 }
 
 function dataHora(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  return fmtDataHora(iso, { separador: ", " }, "") || iso;
 }

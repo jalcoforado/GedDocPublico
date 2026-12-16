@@ -16,6 +16,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
 import { api, type Veiculo, type VeiculoPosicao } from "@/lib/api";
+import { fmtDataIntl } from "@/lib/datas";
 import { CENTRO_MUNICIPIO } from "@/lib/mapa";
 
 const JANELA_HORAS = 24;
@@ -27,9 +28,10 @@ interface TrajetoVeiculo {
   posicoes: VeiculoPosicao[];
 }
 
-/** `data_hora` chega em UTC sem fuso (ver `lib/api.ts`). */
+/** `data_hora` chega em UTC sem fuso (ver `lib/api.ts`); mostrada em hora de
+ *  Brasília (`lib/datas.ts`, SI-41). */
 function fmtDataHora(iso: string): string {
-  return new Date(`${iso}Z`).toLocaleString("pt-BR", {
+  return fmtDataIntl(iso, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",

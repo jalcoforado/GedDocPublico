@@ -14,6 +14,8 @@ Duas regras ao estender:
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from ...schemas.processo import ProcessoDetail
 
 # Teto de movimentações no contexto. Processo antigo pode ter centenas, e a
@@ -33,12 +35,25 @@ _STATUS_PRAZO = {
 }
 
 
+def _local(d):
+    """Instante (UTC do banco) → hora de Brasília (SI-41); `date` passa direto.
+
+    O modelo repete a hora que lê aqui para a pessoa; em UTC ela sairia 3h
+    adiantada, e perto da meia-noite com o dia errado.
+    """
+    if isinstance(d, datetime):
+        from ..relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+        return hora_local(d)
+    return d
+
+
 def _data(d) -> str:
-    return d.strftime("%d/%m/%Y") if d else "—"
+    return _local(d).strftime("%d/%m/%Y") if d else "—"
 
 
 def _data_hora(d) -> str:
-    return d.strftime("%d/%m/%Y %H:%M") if d else "—"
+    return _local(d).strftime("%d/%m/%Y %H:%M") if d else "—"
 
 
 def _bloco_identificacao(p: ProcessoDetail) -> list[str]:

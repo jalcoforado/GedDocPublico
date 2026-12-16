@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ComplementacaoOut, StatusComplementacao } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 
 const STATUS_LABEL: Record<StatusComplementacao, string> = {
   aberta: "Aberta",
@@ -22,13 +23,7 @@ const STATUS_INTENT: Record<
 };
 
 function fmt(s: string | null | undefined) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 interface Props {

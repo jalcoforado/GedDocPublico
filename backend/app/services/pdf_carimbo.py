@@ -125,7 +125,11 @@ def carimbar_pdf_bytes(
         raise CarimboError("PDF sem páginas")
 
     writer = PdfWriter()
-    now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+    # Hora de Brasília (SI-41): o carimbo é lido no PDF, fora do navegador.
+    from ..utils.relogio import agora_utc
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    now_str = hora_local(agora_utc()).strftime("%d/%m/%Y %H:%M")
 
     for idx, page in enumerate(reader.pages, start=1):
         # mediabox pode ter coords negativas em alguns PDFs; usamos width/height absolutos

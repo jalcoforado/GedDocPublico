@@ -51,6 +51,7 @@ import { useAssuntosAll } from "@/lib/assuntos";
 import { ativosOuEscolhido } from "@/lib/catalogo-ativo";
 import { useManifestantesBusca } from "@/lib/manifestantes";
 import { Checkbox } from "@/components/ui/checkbox";
+import { fmtHora } from "@/lib/datas";
 
 type FormState = {
   id_especie_documental: number | "";
@@ -112,12 +113,6 @@ function gravarRecente(r: ProtocoloRecente, prev: ProtocoloRecente[]): Protocolo
     // ignore quota
   }
   return next;
-}
-
-function fmtHora(s: string | null) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Tecla de atalho à vista (os atalhos são o que faz o balcão andar rápido). */

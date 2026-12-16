@@ -20,6 +20,7 @@ import {
   type Alvara,
   type AlvaraAuditoriaListResponse,
 } from "@/lib/api";
+import { fmtDataIntl } from "@/lib/datas";
 
 interface PageParams {
   params: Promise<{ id: string }>;
@@ -56,8 +57,9 @@ const ACTION_INTENTS: Record<
   "alvara.veiculo_desvinculado": "warning",
 };
 
+/** Instante da API (UTC sem fuso) em hora de Brasília (`lib/datas.ts`, SI-41). */
 function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString("pt-BR", {
+  return fmtDataIntl(dateString, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

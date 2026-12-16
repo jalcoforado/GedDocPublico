@@ -1186,9 +1186,15 @@ async def kpis(
     ]
 
     # ===== Série temporal (abertos por dia) =====
+    # O dia é o de Brasília (SI-41): a coluna guarda UTC, e agrupar direto
+    # punha quem abriu depois das 21h no dia seguinte. `timezone('UTC', x)` lê
+    # o valor sem fuso como UTC; `timezone(FUSO, …)` devolve a hora local.
+    dia_local = func.timezone(
+        "America/Fortaleza", func.timezone("UTC", Processo.data_hora_abertura)
+    )
     serie_q = _aplicar_break(
         select(
-            func.date_trunc("day", Processo.data_hora_abertura).label("dia"),
+            func.date_trunc("day", dia_local).label("dia"),
             func.count(Processo.id).label("count"),
         )
         .where(

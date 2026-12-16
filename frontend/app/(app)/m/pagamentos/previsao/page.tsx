@@ -12,12 +12,10 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import { GRAFICO } from "@/lib/chart-theme";
+import { fmtData } from "@/lib/datas";
 
 const fmtBRL = (v: number | string) =>
   Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-const fmtData = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR");
 
 const pct = (parte: number, todo: number) => (todo <= 0 ? 0 : (parte / todo) * 100);
 

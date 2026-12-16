@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Carregando } from "@/components/ui/carregando";
 import { api, type WorkflowTransicaoOut } from "@/lib/api";
+import { instanteDaApi } from "@/lib/datas";
 
 export interface WorkflowTimelineProps {
   entidadeTipo: "ocorrencia" | "alvara" | "convocacao";
@@ -74,7 +75,8 @@ function WorkflowConteudo({
   const intent = dados.ativa === false ? "neutral" : slaExcedido ? "danger" : "info";
 
   const log = [...dados.log].sort(
-    (a, b) => new Date(a.executada_em).getTime() - new Date(b.executada_em).getTime(),
+    (a, b) =>
+      (instanteDaApi(a.executada_em)?.getTime() ?? 0) - (instanteDaApi(b.executada_em)?.getTime() ?? 0),
   );
 
   return (

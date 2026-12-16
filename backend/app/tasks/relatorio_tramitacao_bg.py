@@ -14,7 +14,9 @@ from ..models import Job, Usuario
 from ..schemas.relatorio import RelatorioFiltro
 from ..services.pdf_emissao import emissao_de
 from ..services.pdf_relatorio_tramitacao import gerar_tramitacao_pdf
+from ..services.relatorios_comum import hora_local
 from ..services.relatorios_tramitacao import gerar_tramitacao
+from ..utils.relogio import agora_utc
 from ._task_db import task_session_scope
 from .celery_app import celery_app
 
@@ -83,7 +85,7 @@ async def _run_async(
             out_dir = tenant_jobs_dir(tenant_slug) / str(job_id)
             out_dir.mkdir(parents=True, exist_ok=True)
             out_path = (
-                out_dir / f"tramitacao-{datetime.now().strftime('%Y%m%d-%H%M')}.pdf"
+                out_dir / f"tramitacao-{hora_local(agora_utc()).strftime('%Y%m%d-%H%M')}.pdf"
             )
             out_path.write_bytes(pdf_bytes)
             rel = str(out_path.relative_to(settings.tenants_storage_root))

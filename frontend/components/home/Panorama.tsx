@@ -50,6 +50,7 @@ import {
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
 import { EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl, hojeEmBrasilia } from "@/lib/datas";
 
 const PERIODOS = [
   { value: 7, label: "7 dias" },
@@ -187,14 +188,10 @@ function Falhou() {
   return <p className="py-6 text-center text-sm text-danger-soft-foreground">Não foi possível carregar agora.</p>;
 }
 
-/** `YYYY-MM-DD` → Date local (sem o deslocamento de fuso do `new Date(iso)`). */
-function dia(iso: string): Date {
-  const [a, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return new Date(a, m - 1, d);
-}
-
-function isoLocal(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Rótulo de um dia da série. `dia` é o balde do `date_trunc('day')` do
+ *  backend — um DIA, não um instante: lido como data civil, sem conversão. */
+function rotuloDia(iso: string, opts: Intl.DateTimeFormatOptions): string {
+  return fmtDataIntl(iso.slice(0, 10), opts);
 }
 
 /**
@@ -203,11 +200,11 @@ function isoLocal(d: Date): string {
  */
 function serieCompleta(serie: { dia: string; count: number }[], periodo: number) {
   const porDia = new Map(serie.map((s) => [s.dia.slice(0, 10), s.count]));
-  const hoje = new Date();
+  // Hoje em Brasília (SI-41), não no relógio da máquina de quem abre.
+  const [a, m, d] = hojeEmBrasilia().split("-").map(Number);
   const out: { dia: string; count: number }[] = [];
   for (let i = periodo - 1; i >= 0; i--) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - i);
-    const k = isoLocal(d);
+    const k = new Date(Date.UTC(a, m - 1, d - i)).toISOString().slice(0, 10);
     out.push({ dia: k, count: porDia.get(k) ?? 0 });
   }
   return out;
@@ -411,7 +408,7 @@ function EntradaDeProcessos({
             ? `Nenhum processo nos últimos ${periodo} dias.`
             : `${fmtNum(total)} em ${periodo} dias — ${mediaDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por dia${
                 pico && pico.count > 0
-                  ? `; o pico foi ${dia(pico.dia).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} (${pico.count}).`
+                  ? `; o pico foi ${rotuloDia(pico.dia, { day: "2-digit", month: "2-digit" })} (${pico.count}).`
                   : "."
               }`
           : undefined
@@ -437,7 +434,7 @@ function EntradaDeProcessos({
                 dataKey="dia"
                 {...EIXO}
                 minTickGap={24}
-                tickFormatter={(v: string) => dia(v).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                tickFormatter={(v: string) => rotuloDia(v, { day: "2-digit", month: "2-digit" })}
               />
               <YAxis {...EIXO} allowDecimals={false} width={40} />
               {mediaDia > 0 && (
@@ -453,7 +450,7 @@ function EntradaDeProcessos({
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const p = payload[0].payload as (typeof dados)[number];
-                  const data = dia(p.dia).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+                  const data = rotuloDia(p.dia, { weekday: "long", day: "2-digit", month: "long" });
                   return (
                     <DicaGrafico
                       titulo={data.charAt(0).toUpperCase() + data.slice(1)}

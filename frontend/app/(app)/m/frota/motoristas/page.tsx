@@ -39,6 +39,7 @@ import {
   type MotoristaSituacao,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 import { aplicarMascara, soDigitos, telefoneParaExibir } from "@/lib/mascaras";
 
 const SITUACOES: {
@@ -117,7 +118,8 @@ function cpfParaExibir(cpf: string): string {
 
 function cnhVencida(validade: string): boolean {
   if (!validade) return false;
-  return validade < new Date().toISOString().slice(0, 10);
+  // Hoje no dia de Brasília: `toISOString()` virava o dia às 21h (SI-41).
+  return validade < hojeEmBrasilia();
 }
 
 // As mesmas exigências do backend (11 dígitos no CPF e na CNH, validade

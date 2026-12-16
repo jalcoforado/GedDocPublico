@@ -18,13 +18,11 @@ import { SectionCard } from "@/components/ui/section-card";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, api } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 
-/** `yyyy-mm-dd` de hoje, no fuso local — valor inicial do campo data-limite. */
+/** `yyyy-mm-dd` de hoje, no dia de Brasília — valor inicial do campo data-limite. */
 function hojeIso(): string {
-  const d = new Date();
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${mes}-${dia}`;
+  return hojeEmBrasilia();
 }
 
 export default function ExportContabilPage() {

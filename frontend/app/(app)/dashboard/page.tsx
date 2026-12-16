@@ -53,6 +53,7 @@ import {
 } from "@/lib/api";
 import { EIXO, GRAFICO, SERIES } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl } from "@/lib/datas";
 
 const PERIODOS = [
   { value: 7, label: "7 dias" },
@@ -90,9 +91,11 @@ function fmtPct(n: number | null | undefined): string {
   return `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
+/** Rótulo do ponto da série. `dia` é o balde do `date_trunc('day')` do
+ *  backend (`2026-12-16T00:00:00`): um DIA, não um instante — converter de
+ *  fuso o jogaria para a véspera. Lido como data civil. */
 function fmtDia(s: string): string {
-  const d = new Date(s);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+  return fmtDataIntl(s.slice(0, 10), { day: "2-digit", month: "short" });
 }
 
 

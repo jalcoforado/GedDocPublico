@@ -8,7 +8,7 @@ dependência só (`recorte_comum`): os relatórios não podem divergir no que
 from __future__ import annotations
 
 import csv
-from datetime import date, datetime
+from datetime import date
 from io import StringIO
 from typing import Literal
 
@@ -56,7 +56,7 @@ from ..services.pdf_relatorio_gerencial import gerar_gerencial_pdf
 from ..services.pdf_relatorio_tramitacao import gerar_tramitacao_pdf
 from ..services.relatorios import gerar_relatorio
 from ..services.relatorios_assinaturas import gerar_assinaturas
-from ..services.relatorios_comum import ROTULO_SITUACAO
+from ..services.relatorios_comum import ROTULO_SITUACAO, hora_local
 from ..services.pdf_relatorio_documentacao import gerar_documentacao_pdf
 from ..services.relatorios_documentacao import (
     ROTULO_COMPLEMENTACAO,
@@ -70,6 +70,7 @@ from ..services.relatorios_montado import catalogo as catalogo_montado
 from ..services.relatorios_montado import executar_montado
 from ..services.relatorios_tramitacao import RecorteGrandeDemais, gerar_tramitacao
 from ..services.sigilo import niveis_acesso_usuario
+from ..utils.relogio import agora_utc
 
 router = APIRouter(prefix="/relatorios", tags=["relatorios"])
 
@@ -172,7 +173,7 @@ def _cabecalho_csv(w, descricao: list[str]) -> None:
 
 
 def _csv(buf: StringIO, nome: str) -> Response:
-    fname = f"{nome}-{datetime.now().strftime('%Y%m%d-%H%M')}.csv"
+    fname = f"{nome}-{hora_local(agora_utc()).strftime('%Y%m%d-%H%M')}.csv"
     return Response(
         content=buf.getvalue().encode("utf-8"),
         media_type="text/csv; charset=utf-8",
@@ -181,7 +182,7 @@ def _csv(buf: StringIO, nome: str) -> Response:
 
 
 def _pdf(conteudo: bytes, nome: str, inline: bool) -> Response:
-    fname = f"{nome}-{datetime.now().strftime('%Y%m%d-%H%M')}.pdf"
+    fname = f"{nome}-{hora_local(agora_utc()).strftime('%Y%m%d-%H%M')}.pdf"
     disposition = "inline" if inline else "attachment"
     return Response(
         content=conteudo,

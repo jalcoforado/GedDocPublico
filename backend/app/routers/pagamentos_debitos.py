@@ -65,6 +65,7 @@ from ..services import pagamentos_notificacoes as notif
 from ..services import audit
 from ..services.anexos import AnexoError
 from ..services.html_pdf import html_to_pdf_bytes
+from ..services.relatorios_comum import hora_local
 from ..services.permissoes import load_permissions
 
 # Etapa do rito -> transação que representa aquela etapa. Compartilhado por
@@ -847,7 +848,7 @@ async def op_pdf(ordem_id: int,
         f"<td style='text-align:right'>R$ {d.valor_total:,.2f}</td></tr>" for d in debs)
     corpo = f"""
     <p><strong>Autorizador:</strong> {esc(nomes_u.get(op.id_usuario_autorizador, '?'))}<br>
-    <strong>Data:</strong> {op.criado_em.strftime('%d/%m/%Y %H:%M')}<br>
+    <strong>Data:</strong> {hora_local(op.criado_em).strftime('%d/%m/%Y %H:%M')} (hora de Brasília)<br>
     <strong>Valor total:</strong> R$ {op.valor_total:,.2f}</p>
     <table style="width:100%; border-collapse:collapse" border="1" cellpadding="6">
       <tr><th>Débito</th><th>Fornecedor</th><th>Descrição</th><th>Competência</th><th>Valor</th></tr>
