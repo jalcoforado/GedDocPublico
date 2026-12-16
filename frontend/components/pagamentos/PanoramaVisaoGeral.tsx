@@ -34,6 +34,9 @@ import { EIXO, GRAFICO } from "@/lib/chart-theme";
  * - **Ritmo semanal** — a fila cresce, encolhe ou está estável? Duas colunas
  *   por semana (entraram × autorizadas, SI-83). Sem isso não
  *   dá para saber se o acúmulo é pontual ou tendência.
+ *
+ * `unidade` (SI-95) recorta os três — e os drills — pela secretaria de origem
+ * da despesa; o backend aplica o mesmo filtro no número e na lista.
  */
 
 const fmtBRL = (v: number | string) =>
@@ -49,6 +52,8 @@ function fmtCompacto(v: unknown): string {
     style: "currency",
     currency: "BRL",
     notation: "compact",
+    // Sem o mínimo zero, a moeda força uma casa: "R$ 206,0 mil" (SI-95).
+    minimumFractionDigits: 0,
     maximumFractionDigits: 1,
   });
 }
@@ -194,19 +199,19 @@ const DRILL_ETAPA: Record<string, { titulo: string; descricao: string; fila: { h
 const ETAPAS_DE_PARCELA = new Set(["liberar", "pagar"]);
 const VER_DESPESAS = { href: "/m/pagamentos/solicitacoes", rotulo: "Ver todas as despesas" };
 
-function buscarItens(p: PedidoPanorama) {
-  if (p.tipo === "etapa") return api.pagamentos.itensDaEtapa(p.chave);
+function buscarItens(p: PedidoPanorama, unidade: number | undefined) {
+  if (p.tipo === "etapa") return api.pagamentos.itensDaEtapa(p.chave, unidade);
   if (p.tipo === "faixa") {
     // Várias faixas juntas (a frase "há mais de 7 dias"): uma chamada por faixa,
     // cada uma com o filtro do gráfico, e as listas somadas.
-    return Promise.all(p.indices.map((i) => api.pagamentos.itensDaFaixa(i))).then((rs) => ({
+    return Promise.all(p.indices.map((i) => api.pagamentos.itensDaFaixa(i, unidade))).then((rs) => ({
       chave: p.indices.join(","),
       rotulo: p.faixa,
       tipo: "debito" as const,
       itens: rs.flatMap((r) => r.itens),
     }));
   }
-  return api.pagamentos.itensDaSemana(p.semana, p.serie);
+  return api.pagamentos.itensDaSemana(p.semana, p.serie, unidade);
 }
 
 /**
@@ -214,10 +219,18 @@ function buscarItens(p: PedidoPanorama) {
  * abre, por uma rota que usa o MESMO filtro do gráfico; a conferência compara
  * a lista com o número que o gráfico mostrou.
  */
-function DrillDoPanorama({ pedido, onFechar }: { pedido: PedidoPanorama | null; onFechar: () => void }) {
+function DrillDoPanorama({
+  pedido,
+  unidade,
+  onFechar,
+}: {
+  pedido: PedidoPanorama | null;
+  unidade: number | undefined;
+  onFechar: () => void;
+}) {
   const q = useQuery({
-    queryKey: ["pag-panorama-drill", pedido],
-    queryFn: () => buscarItens(pedido!),
+    queryKey: ["pag-panorama-drill", pedido, unidade],
+    queryFn: () => buscarItens(pedido!, unidade),
     enabled: !!pedido,
   });
   if (!pedido) return null;
@@ -278,11 +291,14 @@ function DrillDoPanorama({ pedido, onFechar }: { pedido: PedidoPanorama | null; 
   );
 }
 
-export function PanoramaVisaoGeral() {
+export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
   const drill = useDrillDown<PedidoPanorama>();
   const q = useQuery({
-    queryKey: ["pag-panorama"],
-    queryFn: () => api.pagamentos.panorama(),
+    queryKey: ["pag-panorama", unidade],
+    queryFn: () => api.pagamentos.panorama(unidade),
+    // Ao trocar de secretaria, mantém os gráficos anteriores até chegar o
+    // novo recorte, em vez de piscar a tela inteira.
+    placeholderData: (anterior) => anterior,
   });
 
   if (q.isLoading) {
@@ -325,7 +341,15 @@ export function PanoramaVisaoGeral() {
   const totalAutorizadas = fluxo.reduce((a, f) => a + f.autorizadas, 0);
   const saldoFila = totalEntraram - totalAutorizadas;
 
-  if (d.em_curso_qtd === 0 && totalParado === 0) return null;
+  if (d.em_curso_qtd === 0 && totalParado === 0) {
+    // Sem filtro, painel vazio some (tenant novo). Com secretaria, dizer que
+    // ela não tem nada em andamento é a resposta — sumir pareceria erro.
+    return unidade !== undefined ? (
+      <p className="rounded-card border border-border bg-surface-1 px-5 py-4 text-sm text-foreground-muted shadow-card">
+        Nenhuma despesa em andamento nesta secretaria.
+      </p>
+    ) : null;
+  }
 
   const abrirFaixa = (i: number) =>
     idades[i] && drill.abrir({ tipo: "faixa", indices: [i], ...idades[i] });
@@ -409,15 +433,19 @@ export function PanoramaVisaoGeral() {
                 className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded px-1.5 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="block truncate text-foreground-subtle">{e.rotulo}</span>
+                {/* SI-95: valor E quantidade, como o Ramom pediu ("R$ 206 mil ·
+                    4 processos"). O valor exato fica no tooltip e no modal. */}
                 <span className="block text-foreground">
-                  <span className="font-semibold tabular-nums">{e.qtd}</span>{" "}
-                  {e.qtd === 1 ? "processo de pagamento" : "processos de pagamento"}
+                  <span className="font-semibold tabular-nums">{fmtCompacto(e.valor)}</span>
+                  {" · "}
+                  <span className="tabular-nums">{e.qtd}</span>{" "}
+                  {e.qtd === 1 ? "processo" : "processos"}
                 </span>
               </button>
             </li>
           ))}
         </ul>
-        <DrillDoPanorama pedido={drill.pedido} onFechar={drill.fechar} />
+        <DrillDoPanorama pedido={drill.pedido} unidade={unidade} onFechar={drill.fechar} />
       </Quadro>
 
       <div className="grid gap-4 lg:grid-cols-2">

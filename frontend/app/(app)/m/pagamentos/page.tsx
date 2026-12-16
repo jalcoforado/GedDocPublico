@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
 import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
+import { FiltroSecretaria, useSecretariaDaUrl } from "@/components/pagamentos/FiltroSecretaria";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
@@ -97,13 +98,37 @@ const DRILL_CARTAO: Record<string, { titulo: string; descricao: string; verTudo:
   },
 };
 
+/** O valor em R$ de uma fila: o da despesa, ou o da parcela nas etapas de
+ *  parcela (é a parcela que anda depois de autorizada). */
+function valorDaFila(f: Fila): number {
+  if (f.tipo === "parcela") return (f.itens ?? []).reduce((s, p) => s + Number(p.valor), 0);
+  return (f.itens ?? []).reduce((s, d) => s + Number(d.valor_total), 0);
+}
+
 /** O número do cartão da etapa. Um lugar só: o cartão e a conferência do
- *  drill-down leem daqui, senão a conferência conferiria a lista com ela mesma. */
+ *  drill-down leem daqui, senão a conferência conferiria a lista com ela mesma.
+ *  `valor` (SI-95) soma os mesmos itens que a quantidade conta. */
 function totalDaEtapa(e: Etapa, filas: Fila[]) {
   const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
   // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
   const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
-  return { minhas, destino, total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0) };
+  return {
+    minhas,
+    destino,
+    total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0),
+    valor: minhas.reduce((s, f) => s + valorDaFila(f), 0),
+  };
+}
+
+/** "R$ 206 mil" — compacto como no rótulo do gráfico; o exato vai no modal. */
+function fmtMoedaCompacta(v: number): string {
+  return v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    notation: "compact",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  });
 }
 
 /** O drill-down de um cartão: os itens já vieram com a fila, sem fetch. Uma
@@ -140,7 +165,7 @@ function Etapas({ filas }: { filas: Fila[] }) {
   return (
     <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {ETAPAS.map((e) => {
-        const { destino, total } = totalDaEtapa(e, filas);
+        const { destino, total, valor } = totalDaEtapa(e, filas);
         const comDrill = !!destino && e.rotulo in DRILL_CARTAO;
         return (
           <CartaoTendencia
@@ -150,6 +175,15 @@ function Etapas({ filas }: { filas: Fila[] }) {
             href={destino?.href}
             aoAbrir={comDrill ? () => drill.abrir(e) : undefined}
             valor={destino ? total : "—"}
+            // SI-95: o volume em R$ ao lado da quantidade ("R$ 206 mil ·
+            // 4 processos", pedido do Ramom).
+            desenho={
+              destino ? (
+                <span className="text-sm font-medium tabular-nums text-foreground" title={fmtMoeda(valor)}>
+                  {fmtMoedaCompacta(valor)} · {total} {total === 1 ? "processo" : "processos"}
+                </span>
+              ) : undefined
+            }
             dica={destino ? e.legenda : "sem acesso"}
           />
         );
@@ -308,9 +342,13 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
 }
 
 export default function PagamentosHomePage() {
+  // SI-95: a secretaria (na URL) recorta os gráficos, os cartões e a fila;
+  // o Caixa não, porque saldo é da conta bancária.
+  const [unidade, setUnidade] = useSecretariaDaUrl();
   const filaQ = useQuery({
-    queryKey: ["pag-fila"],
-    queryFn: () => api.pagamentos.minhaFila(),
+    queryKey: ["pag-fila", unidade],
+    queryFn: () => api.pagamentos.minhaFila(unidade),
+    placeholderData: (anterior) => anterior,
   });
   // O painel de caixa exige `pagamento_cadastro` no backend. Para os demais
   // perfis a consulta devolvia 403 e a seção aparecia como "Nenhuma conta
@@ -349,12 +387,15 @@ export default function PagamentosHomePage() {
         title="Visão geral"
         description="O que espera por você em Despesa, do pedido ao pagamento."
         actions={
-          <Button asChild variant="secondary">
-            <Link href="/m/pagamentos/fluxo">
-              <GitBranch className="h-4 w-4" aria-hidden="true" />
-              Fluxo do processo
-            </Link>
-          </Button>
+          <>
+            <FiltroSecretaria valor={unidade} onChange={setUnidade} />
+            <Button asChild variant="secondary">
+              <Link href="/m/pagamentos/fluxo">
+                <GitBranch className="h-4 w-4" aria-hidden="true" />
+                Fluxo do processo
+              </Link>
+            </Button>
+          </>
         }
       />
       <NavVisaoFinanceiro />
@@ -362,7 +403,7 @@ export default function PagamentosHomePage() {
       {/* Os gráficos vêm ANTES das filas de propósito: quem abre esta tela
           quer saber "como está" em dois segundos, e as filas logo abaixo
           dizem "o que me cabe fazer". */}
-      <PanoramaVisaoGeral />
+      <PanoramaVisaoGeral unidade={unidade} />
 
       {!fila ? (
         <div role="status" className="space-y-6 animate-aparece-depois motion-reduce:animate-none">
@@ -390,7 +431,11 @@ export default function PagamentosHomePage() {
               <EmptyState
                 icon={CheckCircle2}
                 title="Nada esperando por você"
-                description="Quando um débito chegar a uma etapa sua, ele aparece aqui."
+                description={
+                  unidade !== undefined
+                    ? "Nenhuma despesa desta secretaria está numa etapa sua."
+                    : "Quando um débito chegar a uma etapa sua, ele aparece aqui."
+                }
                 className="rounded-none border-0"
               />
             ) : (
@@ -413,6 +458,11 @@ export default function PagamentosHomePage() {
               ver caixa
             </Link>
           </div>
+          {unidade !== undefined && (
+            <p className="text-xs text-foreground-subtle">
+              O caixa não se recorta por secretaria: saldo, disponível e comprometido são da conta bancária.
+            </p>
+          )}
           <Table>
             <THead>
               <TR>

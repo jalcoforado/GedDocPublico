@@ -179,7 +179,7 @@ def _filtro_debitos(*, tenant_id: int, tramitacao_f: str | None = None,
                     solicitante_id: int | None = None, id_fonte: int | None = None,
                     id_natureza: int | None = None, id_fornecedor: int | None = None,
                     id_contrato: int | None = None, urgente: bool | None = None,
-                    competencia: str | None = None):
+                    competencia: str | None = None, id_unidade: int | None = None):
     """O `SELECT` de débitos com os filtros do painel (RF-PNL-02), sem ordem
     nem corte. Fonte única da listagem inteira, da página e da contagem — três
     consultas com `WHERE` copiado divergiriam, e o sintoma seria total que não
@@ -215,6 +215,9 @@ def _filtro_debitos(*, tenant_id: int, tramitacao_f: str | None = None,
         stmt = stmt.where(Debito.urgente.is_(urgente))
     if competencia:
         stmt = stmt.where(Debito.competencia == competencia)
+    if id_unidade is not None:
+        # Secretaria de origem (SI-95): a fila do painel filtrada por ela.
+        stmt = stmt.where(Debito.id_unidade == id_unidade)
     return stmt
 
 

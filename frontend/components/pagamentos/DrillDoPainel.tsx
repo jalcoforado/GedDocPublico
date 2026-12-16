@@ -74,12 +74,14 @@ function buscar(
   switch (p.tipo) {
     case "contas":
       return d.contas();
+    // A secretaria (SI-95) vai junto onde o cartão a aplica; o comprometido
+    // é da conta e não a recebe.
     case "parcelas":
-      return d.parcelas(p.qual, p.conta?.id);
+      return d.parcelas(p.qual, p.conta?.id, p.qual === "comprometido" ? undefined : filtros.unidade);
     case "despesas":
-      return d.despesas(p.qual);
+      return d.despesas(p.qual, filtros.unidade);
     case "pago_no_mes":
-      return d.pagoNoMes();
+      return d.pagoNoMes(filtros.unidade);
     case "pago_no_periodo":
       return d.pagoNoPeriodo(meses, filtros);
     case "fluxo":

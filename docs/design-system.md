@@ -233,6 +233,37 @@ soma). As duas recebem um tipo mínimo de linha (`DespesaLinha`,
 `ParcelaLinha`), não um tipo da API, para servirem à fila do usuário e ao
 panorama do tenant sem conversão de campo.
 
+### Filtro por secretaria no painel de Despesa (SI-95)
+
+A Visão geral e os Indicadores de Despesa têm um seletor de secretaria
+(`components/pagamentos/FiltroSecretaria.tsx`). "Secretaria" é a unidade de
+origem da despesa (`Debito.id_unidade`), a mesma régua do gráfico "Despesa
+por secretaria": por isso as duas abas batem. As opções vêm de
+`GET /pagamentos/panorama/secretarias` (só unidades com despesa).
+
+- **A secretaria mora na URL (`?unidade=ID`), não no estado da tela.** Assim
+  ela segue na troca de aba (`NavVisaoFinanceiro` leva o parâmetro), sobrevive
+  ao recarregar e o link filtrado pode ser compartilhado. Para trocar, use
+  `window.history.replaceState` (o Next 15 o integra ao `useSearchParams`),
+  não `router.replace`, que exige o app router montado.
+- **O filtro entra no MESMO helper do número** (`da_unidade` em
+  `services/pagamentos_panorama.py`, usado pelos `_filtro_*` do panorama e
+  pelos `filtro_*` do dashboard), e `?unidade=` vai para o número e para o
+  drill dele. Assim o total do modal continua batendo com o cartão filtrado.
+- **O que é da conta bancária não se recorta**: Caixa, Saldo, Disponível,
+  Comprometido, Fluxo de caixa e Disponibilidade por conta. Alertas e maiores
+  débitos também seguem consolidados. A tela **diz isso** quando o filtro está
+  ativo. Um filtro que não se aplica a um número sem avisar é pior que não ter
+  filtro.
+- Nos Indicadores, o seletor e o clique na barra "Despesa por secretaria" são
+  o mesmo recorte (`unidade`). Só ele recorta também os cartões de despesa;
+  fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa
+  paga.
+
+Os cartões de etapa da Visão geral mostram o volume em R$ ao lado da
+quantidade ("R$ 206 mil · 4 processos"). A soma vem dos mesmos itens da fila
+que a quantidade conta.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

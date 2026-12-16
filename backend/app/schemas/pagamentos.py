@@ -792,6 +792,14 @@ class MarcarChecklistIn(BaseModel):
 
 
 # ---------- panorama da Visão geral ----------
+class SecretariaFiltroItem(BaseModel):
+    """Uma opção do filtro por secretaria do painel de Despesa (SI-95): uma
+    unidade que é origem de pelo menos uma despesa."""
+    id: int
+    sigla: str | None = None
+    nome: str
+
+
 class EtapaValorItem(BaseModel):
     """Uma etapa do rito com QUANTIDADE e VALOR.
 
