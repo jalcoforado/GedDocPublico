@@ -15,7 +15,7 @@ aparece na tela de login.
 | `aprimora-logo.png` | Marca da Aprimora (o produto) para fundo claro: símbolo laranja e marinho, wordmark marinho. Recortada na caixa de tinta e reduzida a 702×96 px (3× a altura de uso) | Pasta oficial de logos da Aprimora no Google Drive (`LOGO_Prancheta 1.png`, 4506×4500), 2026-12-02 | Aprimora | Marca própria |
 | `aprimora-logo-escuro.png` | A mesma marca para fundo escuro: símbolo laranja e branco, wordmark branco. Mesmo recorte e tamanho | Mesma pasta (`LOGO_Prancheta 1 cópia.png`), 2026-12-02 | Aprimora | Marca própria |
 | `claude.svg` | Marca do Claude, só no cartão "Resolver com o Claude" do Atendimento (`components/suporte/ResolverComClaude.tsx`): é a ferramenta da Anthropic que a equipe usa para resolver o chamado, não uma IA do Aprimora | Mesmo vetor usado no Atendimento do IAnalisys (2026-12-18) | Anthropic | Marca de terceiro, usada só para identificar a ferramenta |
-| `suporte-fundo-conversa.svg` | Papel de parede da conversa do Atendimento: desenhos de traço usados só como máscara (a cor vem da marca, por CSS) | Mesmo arquivo do Atendimento do IAnalisys (`frontend/src/shell/suporte/fundo-conversa.svg`), 2026-12-18 | Equipe IAnalisys | Arte própria da equipe |
+| `suporte-fundo-conversa.svg` | Papel de parede da conversa do Atendimento, no jeito do WhatsApp: folha de 480 px sem emenda, com desenhos de traço densos e girados, usada só como máscara (a cor vem do tema, por CSS) | Gerada por script em 2026-12-18 a partir dos desenhos do Atendimento do IAnalisys, mais traços novos no mesmo estilo | Equipe IAnalisys / Aprimora | Arte própria |
 
 O `itaitinga-brasao.png` tem uma **cópia idêntica em `backend/app/static/brand/`**
 (SI-53): é dela que o backend tira o brasão do papel timbrado dos documentos,

@@ -226,16 +226,17 @@ function Andamento({ c }: { c: SuporteChamadoDetalhe }) {
 
 // ── conversa ─────────────────────────────────────────────────────────────────
 
-/** O papel de parede: desenhos de traço com o degradê da cor da marca DENTRO
- *  dos traços, mais claro no alto e mais forte embaixo — como o fundo de
- *  conversa do Telegram. O desenho é só a máscara; a cor vem do tema. */
+/** O papel de parede, no jeito do WhatsApp: desenhos de traço miúdos e
+ *  densos, na cor do texto com contraste baixíssimo, sobre um fundo liso — no
+ *  escuro, acompanha o tema sozinho (a cor vem de `--foreground`). O desenho é
+ *  só a máscara, uma folha sem emenda de 480 px. */
 const PAPEL_DE_PAREDE: React.CSSProperties = {
-  background: "linear-gradient(155deg, hsl(var(--brand) / 0.55) 0%, hsl(var(--brand) / 0.8) 50%, hsl(var(--brand)) 100%)",
+  background: "hsl(var(--foreground))",
   WebkitMaskImage: "url(/brand/suporte-fundo-conversa.svg)",
   maskImage: "url(/brand/suporte-fundo-conversa.svg)",
-  WebkitMaskSize: "440px 440px",
-  maskSize: "440px 440px",
-  opacity: 0.18,
+  WebkitMaskSize: "480px 480px",
+  maskSize: "480px 480px",
+  opacity: 0.07,
 };
 
 function Conversa({ c }: { c: SuporteChamadoDetalhe }) {
