@@ -14,7 +14,7 @@ interface DialogProps {
   description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  size?: "sm" | "md" | "lg" | "xl" | "2xl" | "tela" | "painel";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl" | "tela" | "painel" | "gaveta";
   /** Sem o topo do diálogo (título e X): o conteúdo traz o próprio, como o
    * editor de documento. O título continua nomeando o diálogo (sr-only). */
   semCabecalho?: boolean;
@@ -35,6 +35,10 @@ const SIZES = {
   // rola é o conteúdo da aba, não o diálogo. No celular ocupa a tela toda.
   painel:
     "flex h-[100dvh] flex-col overflow-hidden sm:h-[min(42rem,calc(100dvh-2rem))] sm:max-w-5xl",
+  // Gaveta que entra pela direita e ocupa a altura toda, por cima da tela em
+  // que a pessoa estava (Atendimento: a conversa do chamado). Quem rola é o
+  // conteúdo, não a gaveta.
+  gaveta: "flex h-[100dvh] max-w-[min(82rem,100vw)] flex-col overflow-hidden",
 };
 
 /**
@@ -183,7 +187,11 @@ export function Dialog({
       className={cn(
         "fixed inset-0 z-modal flex justify-center bg-black/55 p-0 backdrop-blur-[2px] animate-fade-in",
         // "tela" cobre a janela inteira: nada da página aparece por trás.
-        size === "tela" ? "items-stretch" : "items-end sm:items-center sm:p-4",
+        size === "tela"
+          ? "items-stretch"
+          : size === "gaveta"
+            ? "items-stretch justify-end"
+            : "items-end sm:items-center sm:p-4",
       )}
       onMouseDown={(e) => {
         mousedownNoOverlay.current = e.target === e.currentTarget;
@@ -206,7 +214,9 @@ export function Dialog({
           "w-full bg-card text-card-foreground shadow-dialog",
           size === "tela"
             ? "animate-fade-in"
-            : "rounded-t-dialog animate-slide-up sm:rounded-dialog sm:animate-scale-in",
+            : size === "gaveta"
+              ? "animate-slide-in-right sm:rounded-l-dialog"
+              : "rounded-t-dialog animate-slide-up sm:rounded-dialog sm:animate-scale-in",
           SIZES[size],
         )}
         onClick={(e) => e.stopPropagation()}
@@ -243,7 +253,7 @@ export function Dialog({
         )}
         <div
           className={
-            size === "tela" || size === "painel"
+            size === "tela" || size === "painel" || size === "gaveta"
               ? "flex min-h-0 flex-1 flex-col overflow-hidden"
               : "max-h-[70vh] overflow-y-auto p-5"
           }

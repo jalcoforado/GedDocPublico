@@ -7934,3 +7934,124 @@ export const workflowApi = {
 // Backward-compat exports
 export const apiLogin = api.login;
 export const apiMe = api.me;
+
+// ── Atendimento: chamados de suporte (backend `routers/suporte.py`, 0167) ──
+
+export type SuporteTipo = "duvida" | "erro" | "acesso" | "melhoria";
+export type SuporteStatus = "aberto" | "em_atendimento" | "resolvido";
+export type SuporteEscopo = "meus" | "fila" | "comigo" | "todos";
+
+export interface SuporteContexto {
+  equipe: boolean;
+  badge: number;
+}
+
+export interface SuporteAnexo {
+  id: number;
+  nome: string;
+  mime: string;
+  bytes: number;
+}
+
+export interface SuporteMensagem {
+  id: number;
+  lado: "usuario" | "equipe";
+  tipo: "mensagem" | "evento";
+  corpo: string;
+  interna: boolean;
+  autor_nome: string | null;
+  minha: boolean;
+  criado_em: string;
+  anexos: SuporteAnexo[];
+}
+
+export interface SuporteChamadoLinha {
+  id: number;
+  assunto: string;
+  tipo: SuporteTipo;
+  status: SuporteStatus;
+  solicitante_nome: string | null;
+  responsavel_nome: string | null;
+  tela_rotulo: string | null;
+  ultima_msg_em: string;
+  ultima_msg_lado: "usuario" | "equipe";
+  criado_em: string;
+  sua_vez: boolean;
+}
+
+export interface SuporteChamadoDetalhe extends SuporteChamadoLinha {
+  tela_rota: string | null;
+  contexto: Record<string, string> | null;
+  resolvido_em: string | null;
+  equipe: boolean;
+  acoes: {
+    responder: boolean;
+    mudar_status: boolean;
+    assumir: boolean;
+    excluir: boolean;
+    nota_interna: boolean;
+    pacote_claude: boolean;
+  };
+  mensagens: SuporteMensagem[];
+}
+
+export interface SuporteNovoChamado {
+  assunto: string;
+  descricao: string;
+  tipo: SuporteTipo;
+  tela_rotulo?: string | null;
+  tela_rota?: string | null;
+  contexto?: Record<string, string>;
+  arquivos?: File[];
+}
+
+function _formSuporte(campos: Record<string, string | null | undefined>, arquivos?: File[]): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(campos)) if (v != null && v !== "") fd.append(k, v);
+  for (const f of arquivos ?? []) fd.append("arquivos", f);
+  return fd;
+}
+
+export const suporteApi = {
+  contexto: () => request<SuporteContexto>(`/suporte/contexto`),
+  listar: (params: { escopo?: SuporteEscopo; status?: SuporteStatus; q?: string; page?: number; page_size?: number } = {}) =>
+    request<Paginated<SuporteChamadoLinha>>(`/suporte/chamados${qs(params)}`),
+  detalhe: (id: number) => request<SuporteChamadoDetalhe>(`/suporte/chamados/${id}`),
+  abrir: (d: SuporteNovoChamado) =>
+    request<SuporteChamadoDetalhe>(`/suporte/chamados`, {
+      method: "POST",
+      body: _formSuporte(
+        {
+          assunto: d.assunto,
+          descricao: d.descricao,
+          tipo: d.tipo,
+          tela_rotulo: d.tela_rotulo,
+          tela_rota: d.tela_rota,
+          contexto: d.contexto ? JSON.stringify(d.contexto) : null,
+        },
+        d.arquivos,
+      ),
+    }),
+  responder: (id: number, d: { corpo: string; interna?: boolean; arquivos?: File[] }) =>
+    request<SuporteChamadoDetalhe>(`/suporte/chamados/${id}/mensagens`, {
+      method: "POST",
+      body: _formSuporte({ corpo: d.corpo, interna: d.interna ? "true" : null }, d.arquivos),
+    }),
+  alterar: (id: number, d: { status?: SuporteStatus; assumir?: boolean; excluir?: boolean }) =>
+    request<SuporteChamadoDetalhe | null>(`/suporte/chamados/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(d),
+    }),
+  /** Markdown do pacote do Claude (só a equipe). Texto, não JSON. */
+  pacoteMarkdown: async (id: number): Promise<string> => {
+    const res = await fetch(`${baseUrl()}/suporte/chamados/${id}/pacote.md`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!res.ok) throw new ApiError(`Erro ${res.status}`, res.status);
+    return res.text();
+  },
+  // Auth pelo cookie `aprimora_token`, como `anexoDownloadUrl`.
+  pacoteZipUrl: (id: number) => `${BROWSER_API_URL}/suporte/chamados/${id}/pacote.zip`,
+  anexoUrl: (id: number) => `${BROWSER_API_URL}/suporte/anexos/${id}`,
+};

@@ -13,6 +13,9 @@ vi.mock("@/components/CommandPalette", () => ({
 vi.mock("@/components/NotificacoesBell", () => ({
   NotificacoesBell: () => <div data-testid="bell" />,
 }));
+vi.mock("@/components/suporte/BotaoSuporte", () => ({
+  BotaoSuporte: () => <div data-testid="suporte" />,
+}));
 vi.mock("@/components/AvatarPerfil", () => ({
   AvatarPerfil: () => <div data-testid="avatar" />,
 }));

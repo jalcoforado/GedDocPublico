@@ -90,6 +90,7 @@ REVOGACOES: tuple[tuple[str, str, str], ...] = (
     (f"{S}.audit_log", "UPDATE, DELETE", "trilha append-only: o município grava e lê, nunca altera nem apaga"),
     (f"{S}.modulo", "INSERT, UPDATE, DELETE", "catálogo global do produto; a 0073 concede só SELECT"),
     (f"{S}.modulo_transacao", "INSERT, UPDATE, DELETE", "mesma razão de `modulo`"),
+    (f"{S}.suporte_equipe", "INSERT, UPDATE, DELETE", "quem é equipe de suporte vê todo chamado do município: entra e sai só pela CLI `app.cli.suporte_equipe` (0167), nunca por endpoint"),
 )
 
 #: Sequences de plataforma — revogadas junto, senão o `USAGE` sobrevive ao

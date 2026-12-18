@@ -210,6 +210,10 @@ const config: Config = {
           from: { transform: "translateX(-100%)" },
           to: { transform: "translateX(0)" },
         },
+        "slide-in-right": {
+          from: { transform: "translateX(100%)" },
+          to: { transform: "translateX(0)" },
+        },
         "pulse-soft": {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.6" },
@@ -234,6 +238,7 @@ const config: Config = {
         "scale-in": "scale-in 180ms var(--ease-out-expo)",
         "slide-up": "slide-up 240ms var(--ease-out-expo)",
         "slide-in-left": "slide-in-left 240ms var(--ease-out-expo)",
+        "slide-in-right": "slide-in-right 260ms var(--ease-out-expo)",
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",
         shimmer: "shimmer 2s linear infinite",
         "page-in": "page-in 220ms var(--ease-out-expo)",
