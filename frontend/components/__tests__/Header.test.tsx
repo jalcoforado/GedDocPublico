@@ -93,3 +93,22 @@ describe("Header — hambúrguer no desktop (menu novo, dezembro de 2026)", () =
     window.removeEventListener(m.EVENTO_ALTERNAR_MENU_AUTOMATICO, ouvinte);
   });
 });
+
+describe("Header — tela cheia (topo do IAnalisys, dezembro de 2026)", () => {
+  it("o botão só aparece no desktop e entra/sai da tela cheia", () => {
+    const pedir = vi.fn(() => Promise.resolve());
+    const sair = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document.documentElement, "requestFullscreen", { value: pedir, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: sair, configurable: true });
+    render(<Header onOpenSidebar={() => {}} />);
+    const botao = screen.getByRole("button", { name: "Tela cheia" });
+    expect(botao.className).toContain("hidden");
+    expect(botao.className).toContain("md:inline-flex");
+    fireEvent.click(botao);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
+    fireEvent.click(botao);
+    expect(sair).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+  });
+});

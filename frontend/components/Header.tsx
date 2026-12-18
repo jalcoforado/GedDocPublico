@@ -1,7 +1,8 @@
 "use client";
 
-import { Menu, Search } from "lucide-react";
+import { Expand, Menu, Search } from "lucide-react";
 import Link from "next/link";
+import { useCallback } from "react";
 
 import { LogoAprimora } from "@/components/AssinaturaAprimora";
 import { AvatarPerfil } from "@/components/AvatarPerfil";
@@ -33,8 +34,9 @@ interface HeaderProps {
  *
  * Dezembro de 2026, no padrão da barra do topo do IAnalisys: 64 px de altura,
  * o hambúrguer também no desktop (recolhe/expande o menu lateral, ou abre a
- * cápsula do menu Automático sem trocar de modo) e um fio separando a pessoa
- * dos ícones.
+ * cápsula do menu Automático sem trocar de modo), um véu bem leve da cor da
+ * marca no fundo, a busca em caixa de 22rem, o botão de tela cheia e um fio
+ * separando a pessoa dos ícones.
  */
 export function Header({ onOpenSidebar }: HeaderProps) {
   const cmd = useCommandPalette();
@@ -46,6 +48,10 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     if (menu.modo === "automatico") window.dispatchEvent(new Event(EVENTO_ALTERNAR_MENU_AUTOMATICO));
     else menu.setModo(menu.modo === "recolhido" ? "expandido" : "recolhido");
   }
+  const alternarTelaCheia = useCallback(() => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  }, []);
   // `flex-wrap` só abaixo de sm, e só a unidade ativa quebra: ela vai para
   // uma segunda linha (`order-last basis-full`). Na mesma linha não cabia —
   // marca, hambúrguer e os controles já ocupam quase os 390px de um celular
@@ -55,6 +61,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     <header
       aria-label="Cabeçalho do sistema"
       data-topo-fixo
+      // Véu da cor da marca (como o `accentRamp[50]` do IAnalisys): 5% do
+      // --brand por cima da superfície, então segue a skin e o modo escuro.
+      style={{ backgroundImage: "linear-gradient(hsl(var(--brand) / .05), hsl(var(--brand) / .05))" }}
       className="
         sticky top-0 z-sticky
         flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-1
@@ -141,16 +150,23 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Search className="h-5 w-5" aria-hidden="true" />
         </button>
+        <button
+          type="button"
+          onClick={alternarTelaCheia}
+          aria-label="Tela cheia"
+          title="Tela cheia"
+          className="hidden h-10 w-10 items-center justify-center rounded-md text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
+        >
+          <Expand className="h-4 w-4" aria-hidden="true" />
+        </button>
         <NotificacoesBell />
         {/* A pessoa à direita, depois de um fio (como no IAnalisys): nome e
-            e-mail ao lado da foto, a partir de lg. */}
+            e-mail ao lado da foto, a partir de xl. */}
         <span aria-hidden="true" className="mx-1 hidden h-6 w-px shrink-0 bg-border md:block" />
         {user ? (
-          <div className="hidden min-w-0 text-right lg:block">
-            <div className="truncate font-display text-sm font-semibold leading-tight text-foreground">
-              {user.nome}
-            </div>
-            <div className="truncate text-xs leading-tight text-foreground-muted">{user.email}</div>
+          <div className="mr-1 hidden min-w-0 flex-col items-end text-right leading-tight xl:flex">
+            <span className="max-w-[140px] truncate text-[13px] font-semibold text-foreground">{user.nome}</span>
+            <span className="max-w-[160px] truncate text-[11.5px] text-foreground-muted">{user.email}</span>
           </div>
         ) : null}
         <AvatarPerfil />
