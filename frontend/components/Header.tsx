@@ -9,6 +9,7 @@ import { BuscaGlobal } from "@/components/BuscaGlobal";
 import { useCommandPalette } from "@/components/CommandPalette";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { NotificacoesBell } from "@/components/NotificacoesBell";
+import { BotaoSuporte } from "@/components/suporte/BotaoSuporte";
 import { UnidadeAtiva } from "@/components/UnidadeAtiva";
 import { useAuth } from "@/lib/auth";
 
@@ -120,6 +121,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Search className="h-5 w-5" aria-hidden="true" />
         </button>
+        <BotaoSuporte />
         <NotificacoesBell />
         <AvatarPerfil />
       </div>

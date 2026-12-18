@@ -14,6 +14,7 @@ aparece na tela de login.
 | `itaitinga-serra.jpg` | Serra de Itaitinga, reduzida a 1600 px de largura e recomprimida | https://commons.wikimedia.org/wiki/File:Serra_de_Itaitinga_-_CE.jpg | Lourenco e Silva | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | `aprimora-logo.png` | Marca da Aprimora (o produto) para fundo claro: símbolo laranja e marinho, wordmark marinho. Recortada na caixa de tinta e reduzida a 702×96 px (3× a altura de uso) | Pasta oficial de logos da Aprimora no Google Drive (`LOGO_Prancheta 1.png`, 4506×4500), 2026-12-02 | Aprimora | Marca própria |
 | `aprimora-logo-escuro.png` | A mesma marca para fundo escuro: símbolo laranja e branco, wordmark branco. Mesmo recorte e tamanho | Mesma pasta (`LOGO_Prancheta 1 cópia.png`), 2026-12-02 | Aprimora | Marca própria |
+| `claude.svg` | Marca do Claude, só no cartão "Resolver com o Claude" do Atendimento (`components/suporte/ResolverComClaude.tsx`): é a ferramenta da Anthropic que a equipe usa para resolver o chamado, não uma IA do Aprimora | Mesmo vetor usado no Atendimento do IAnalisys (2026-12-18) | Anthropic | Marca de terceiro, usada só para identificar a ferramenta |
 
 O `itaitinga-brasao.png` tem uma **cópia idêntica em `backend/app/static/brand/`**
 (SI-53): é dela que o backend tira o brasão do papel timbrado dos documentos,

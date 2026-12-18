@@ -40,7 +40,9 @@ const DIR_M = join(DIR_APP, "m");
  */
 // `cadastros` (menu por área, 2026-11-14): junta os cadastros e a configuração
 // de TODOS os módulos numa tela, por área — agrega através dos módulos.
-const TRANSVERSAIS = new Set(["home", "dashboard", "perfil", "para-assinar", "minuta-error", "cadastros", "m"]);
+// `suporte` (Atendimento, 0167): o chamado é sobre o sistema, aberto de
+// qualquer tela de qualquer módulo — justamente quando ela não funciona.
+const TRANSVERSAIS = new Set(["home", "dashboard", "perfil", "para-assinar", "minuta-error", "cadastros", "suporte", "m"]);
 
 function subdiretorios(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })

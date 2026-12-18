@@ -35,6 +35,8 @@ const PERMISSOES_ESPERADAS: Record<string, { perm?: string; anyOf?: string[] }> 
   // Menu por área (2026-11-14): índice de cadastros de todos os módulos. Sem
   // perm própria — cada cartão dela é podado pela permissão da tela.
   "/cadastros": {},
+  // Atendimento (0167): pedir ajuda não depende de permissão.
+  "/suporte": {},
   "/m/protocolo/painel": { perm: "processo" },
   // "Caixas de trabalho": UM item. As caixas são abas da tela, não itens do
   // menu (`components/protocolo/AbasCaixas.tsx`).
