@@ -2,10 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Headset, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-import { NovoChamadoDialog } from "@/components/suporte/NovoChamadoDialog";
+import { ChamadoDrawer } from "@/components/suporte/ChamadoDrawer";
+import { NovoChamadoDrawer } from "@/components/suporte/NovoChamadoDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Carregando } from "@/components/ui/carregando";
@@ -43,6 +45,9 @@ function ListaChamados() {
   const pedido = params.get("escopo") as SuporteEscopo | null;
   // Fora da equipe o backend força "meus" de qualquer jeito; aqui é só a aba.
   const escopo: SuporteEscopo = equipe ? (pedido ?? "fila") : "meus";
+  // O chamado aberto na gaveta mora na URL: o link do sino, o "copiar link" e
+  // o voltar do navegador funcionam sem tela própria.
+  const aberto = Number(params.get("chamado")) || null;
   const [status, setStatus] = useState<SuporteStatus | "">("");
   const [busca, setBusca] = useState("");
   const [q, setQ] = useState("");
@@ -68,6 +73,14 @@ function ListaChamados() {
   function trocarEscopo(v: string) {
     setPage(1);
     router.replace(`/suporte?escopo=${v}`);
+  }
+
+  function hrefDoChamado(id: number): string {
+    return pedido ? `/suporte?escopo=${pedido}&chamado=${id}` : `/suporte?chamado=${id}`;
+  }
+
+  function fecharChamado() {
+    router.replace(pedido ? `/suporte?escopo=${pedido}` : "/suporte", { scroll: false });
   }
 
   return (
@@ -154,16 +167,20 @@ function ListaChamados() {
             </THead>
             <TBody>
               {lista.data!.items.map((c) => (
-                <TRLink key={c.id} href={`/suporte/${c.id}`}>
+                <TRLink key={c.id} href={hrefDoChamado(c.id)} highlighted={c.id === aberto}>
                   <TD className="font-mono text-xs text-foreground-muted">#{c.id}</TD>
                   <TD>
                     <div className="flex items-center gap-2">
                       {c.sua_vez && (
                         <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="Aguardando você" />
                       )}
-                      <span className={c.sua_vez ? "font-semibold text-foreground" : "text-foreground"}>
+                      <Link
+                        href={hrefDoChamado(c.id)}
+                        scroll={false}
+                        className={c.sua_vez ? "font-semibold text-foreground hover:underline" : "text-foreground hover:underline"}
+                      >
                         {c.assunto}
-                      </span>
+                      </Link>
                     </div>
                     <div className="mt-0.5 text-xs text-foreground-muted">
                       {TIPO_ROTULO[c.tipo]}
@@ -192,7 +209,8 @@ function ListaChamados() {
         </>
       )}
 
-      <NovoChamadoDialog open={novo} onClose={() => setNovo(false)} tela={null} />
+      <NovoChamadoDrawer open={novo} onClose={() => setNovo(false)} tela={null} />
+      <ChamadoDrawer id={aberto} onClose={fecharChamado} />
     </div>
   );
 }

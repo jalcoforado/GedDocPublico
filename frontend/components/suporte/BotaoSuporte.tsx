@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { NovoChamadoDialog } from "@/components/suporte/NovoChamadoDialog";
+import { NovoChamadoDrawer } from "@/components/suporte/NovoChamadoDrawer";
 import { suporteApi } from "@/lib/api";
 import { capturarTela, type TelaCapturada } from "@/lib/suporte";
 
@@ -116,7 +116,7 @@ export function BotaoSuporte() {
         </div>
       )}
 
-      <NovoChamadoDialog open={novo} onClose={() => setNovo(false)} tela={tela} />
+      <NovoChamadoDrawer open={novo} onClose={() => setNovo(false)} tela={tela} />
     </div>
   );
 }
