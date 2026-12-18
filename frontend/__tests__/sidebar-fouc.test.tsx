@@ -70,7 +70,7 @@ describe("THEME_INIT_SCRIPT — estado do colapso", () => {
   });
 
   it("o modo do menu salvo (Expandido/Recolhido/Automático) vai para o <html>", () => {
-    localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "automatico", secoes: "uma", acrilico: 40 }));
+    localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "automatico", acrilico: 40 }));
     new Function(THEME_INIT_SCRIPT)();
     expect(document.documentElement.dataset.menuModo).toBe("automatico");
     expect(document.documentElement.dataset.sidebarCollapsed).toBeUndefined();

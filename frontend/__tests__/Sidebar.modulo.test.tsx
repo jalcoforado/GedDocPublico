@@ -12,7 +12,7 @@
 import type { ComponentProps } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const onde = { pathname: "/m/frota/veiculos" };
@@ -115,20 +115,21 @@ describe("menu único", () => {
       .map((b) => ({ b, nome: (b.textContent ?? "").trim().replace(/\d+$/, "") }))
       .filter(({ nome }) => /^(Atendimento|Financeiro|Mobilidade|Protocolo|Pagamentos|Frota|Transporte Regulado|Administração)$/.test(nome));
 
-  it("seções por ÁREA (não por módulo), Administração por último; só a da tela atual aberta", async () => {
-    // Acordeão do menu novo (dezembro de 2026): uma seção aberta por vez — a
-    // da tela atual (Veículos → Mobilidade).
+  it("seções por ÁREA (não por módulo), Administração por último; todas abertas", async () => {
+    // As seções do Aprimora são sempre as mesmas: todas nascem abertas.
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
     const lista = secoes();
     expect(lista.map((s) => s.nome)).toEqual(["Atendimento", "Financeiro", "Mobilidade", "Administração"]);
-    expect(lista.map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["false", "false", "true", "false"]);
+    expect(lista.map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
   });
 
-  it("com 'Todas abertas', toda seção nasce aberta", async () => {
-    window.localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "expandido", secoes: "todas", acrilico: 0 }));
+  it("clicar numa seção recolhe só ela", async () => {
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
+    fireEvent.click(secoes().find((s) => s.nome === "Financeiro")!.b);
+    expect(secoes().map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
+    fireEvent.click(secoes().find((s) => s.nome === "Financeiro")!.b);
     expect(secoes().every((s) => s.b.getAttribute("aria-expanded") === "true")).toBe(true);
   });
 

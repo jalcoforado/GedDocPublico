@@ -2,8 +2,6 @@
 
 import {
   ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
   Home,
   PanelLeftClose,
   PanelLeftOpen,
@@ -47,7 +45,7 @@ import { MarcaDoMunicipio } from "./MarcaDoMunicipio";
  * Menu lateral — o menu novo do IAnalisys (dezembro de 2026) trazido para o
  * Aprimora. Desktop, três modos (Meu perfil › Aparência):
  *   - Expandido : 264 px — Início, FAVORITOS (recolhível, lembra o estado) e
- *                 as seções em ACORDEÃO (uma aberta por vez, ou todas), com
+ *                 as seções, todas abertas (cada uma recolhe no clique), com
  *                 azulejo de cor, contador de telas e o ponto "você está aqui".
  *   - Recolhido : TRILHA de ícones (68 px) — passar o mouse num ícone abre um
  *                 painel ao lado com as telas da seção (e dos favoritos).
@@ -116,8 +114,6 @@ const TRILHA = 68;
 const PERTO = 48;
 /** Automático: aberto, só recolhe quando o mouse passa desta distância (px) do painel. */
 const LONGE = 96;
-/** Automático: acima deste número de seções o menu aberto usa a densidade compacta. */
-const SECOES_DENSAS = 7;
 // Rolagem do menu flutuante: sem arrastar a página no fim da lista, sem barra
 // (o esmaecido das bordas já indica que há mais).
 const ROLAGEM_SUAVE =
@@ -126,8 +122,8 @@ const ROLAGEM_SUAVE =
 const TABLET_QUERY = "(min-width: 768px) and (max-width: 1023.98px)";
 const DESKTOP_QUERY = "(min-width: 768px)";
 
-// Densidade do menu cheio. "Uma aberta por vez" usa a normal; "Todas abertas"
-// (lista longa) usa a compacta.
+// Densidade do menu cheio. Com todas as seções abertas a lista é longa, então
+// o menu usa a compacta; a normal é o padrão das linhas fora dele.
 const DENS = {
   normal: {
     cab: "pb-1.5 pt-3.5", linha: "py-1", tile: "h-7 w-7 rounded-[7px]", estrela: "h-[15px] w-[15px]",
@@ -224,12 +220,6 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
 
   const secaoAtiva =
     [...principais, ...ajustes].find((g) => g.items.some((i) => itemMatchesPath(i, pathname)))?.title ?? null;
-  // Acordeão: uma seção aberta por vez. Ao navegar, abre a seção da tela atual.
-  const [aberta, setAberta] = useState<string | null>(secaoAtiva);
-  useEffect(() => {
-    if (secaoAtiva) setAberta(secaoAtiva);
-  }, [secaoAtiva]);
-
   // Tablets (768–1024, fatia 3.8): o Expandido vira trilha — a largura sobra
   // para 68 px de ícones, e 264 px apertavam a página.
   const tablet = useMediaQuery(TABLET_QUERY);
@@ -243,7 +233,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
   const acrilico = isDesktop && prefs.acrilico > 0 && !semTransparencia;
 
   // Tecla [ alterna Expandido ↔ Recolhido (fora de campos de texto).
-  const { setModo, setSecoes } = prefs;
+  const { setModo } = prefs;
   useEffect(() => {
     if (auto) return;
     const onKey = (e: KeyboardEvent) => {
@@ -540,18 +530,13 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
       principais={principais}
       ajustes={ajustes}
       soltos={soltos}
-      aberta={aberta}
-      setAberta={setAberta}
       secaoAtiva={secaoAtiva}
       fav={fav}
       titulo={titulo}
       pathname={pathname}
       podeRecolher={!auto}
       onRecolher={() => setModo("recolhido")}
-      todasAbertas={prefs.secoes === "todas"}
-      onAlternarSecoes={() => setSecoes(prefs.secoes === "todas" ? "uma" : "todas")}
       flutuante={auto}
-      densa={auto && principais.length + ajustes.length > SECOES_DENSAS}
     />
   );
   const trilha = (onExpandir?: () => void) => (
@@ -698,31 +683,25 @@ interface MenuCheioProps {
   principais: NavGroup[];
   ajustes: NavGroup[];
   soltos: ItemTopo[];
-  aberta: string | null;
-  setAberta: (s: string | null) => void;
   secaoAtiva: string | null;
   fav: FavoritosMenu;
   titulo: string;
   pathname: string;
   podeRecolher: boolean;
   onRecolher: () => void;
-  /** Todas as seções abertas em vez do acordeão. */
-  todasAbertas: boolean;
-  onAlternarSecoes: () => void;
   /** Automático: rolagem suave. */
   flutuante?: boolean;
-  /** Densidade compacta (lista longa). */
-  densa?: boolean;
 }
 
 function MenuCheio({
-  home, principais, ajustes, soltos, aberta, setAberta, secaoAtiva, fav, titulo, pathname,
-  podeRecolher, onRecolher, todasAbertas, onAlternarSecoes, flutuante = false, densa = false,
+  home, principais, ajustes, soltos, secaoAtiva, fav, titulo, pathname,
+  podeRecolher, onRecolher, flutuante = false,
 }: MenuCheioProps) {
   // Favoritos vazio: aberto só nesta visita, não lembrado (some a dica de novo).
   const [vazioAberto, setVazioAberto] = useState(false);
-  // "Todas abertas": toda seção começa aberta; dá para fechar uma ou outra no
-  // clique (não lembrado: recarregou, volta tudo aberto).
+  // As seções do Aprimora são sempre as mesmas, então todas começam abertas;
+  // dá para recolher uma ou outra no clique (não lembrado: recarregou, volta
+  // tudo aberto).
   const [fechadas, setFechadas] = useState<Set<string>>(() => new Set());
   const alternarFechada = (t: string) =>
     setFechadas((f) => {
@@ -731,15 +710,15 @@ function MenuCheio({
       else n.add(t);
       return n;
     });
-  const d = DENS[todasAbertas || densa ? "compacto" : "normal"];
+  const d = DENS.compacto;
   const secao = (g: NavGroup) => (
     <SecaoAcordeao
       d={d}
       key={g.title}
       grupo={g}
-      aberta={todasAbertas ? !fechadas.has(g.title) : aberta === g.title}
+      aberta={!fechadas.has(g.title)}
       ativa={secaoAtiva === g.title}
-      onToggle={() => (todasAbertas ? alternarFechada(g.title) : setAberta(aberta === g.title ? null : g.title))}
+      onToggle={() => alternarFechada(g.title)}
       fav={fav}
       pathname={pathname}
     />
@@ -752,23 +731,6 @@ function MenuCheio({
         <span className="flex-1 truncate text-[11px] font-semibold uppercase tracking-[.06em] text-sidebar-muted">
           {titulo}
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            setFechadas(new Set());
-            onAlternarSecoes();
-          }}
-          title={todasAbertas ? "Uma seção aberta por vez" : "Abrir todas as seções"}
-          aria-label={todasAbertas ? "Uma seção aberta por vez" : "Abrir todas as seções"}
-          aria-pressed={todasAbertas}
-          className={cn("grid h-8 w-8 place-items-center rounded-lg text-sidebar-muted", HOV)}
-        >
-          {todasAbertas ? (
-            <ChevronsDownUp className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <ChevronsUpDown className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />
-          )}
-        </button>
         {podeRecolher && (
           <button
             type="button"

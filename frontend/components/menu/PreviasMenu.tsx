@@ -128,61 +128,6 @@ export function PreviaAutomatico() {
   );
 }
 
-function CabSecao({ aberta }: { aberta: boolean }) {
-  return (
-    <span className="flex items-center gap-1 px-0.5 py-[2px]">
-      <span className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-white/70" />
-      <span className="h-[3px] w-1/2 rounded-full bg-white/70" />
-      <span
-        className={`ml-auto h-1 w-1 shrink-0 border-b border-r border-white/70 ${aberta ? "rotate-[225deg]" : "rotate-45"}`}
-      />
-    </span>
-  );
-}
-
-function Subitens({ n }: { n: number }) {
-  return (
-    <span className="ml-1.5 flex flex-col gap-[3px] border-l border-white/20 py-[2px] pl-1">
-      {Array.from({ length: n }, (_, i) => (
-        <span key={i} className={`h-[3px] rounded-full ${i === 0 ? "w-3/5 bg-white/70" : "w-2/5 bg-white/35"}`} />
-      ))}
-    </span>
-  );
-}
-
-function MenuMini({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex h-[84px] w-full flex-col gap-[1px] overflow-hidden rounded-md bg-sidebar p-1.5">
-      {children}
-    </span>
-  );
-}
-
-export function PreviaUmaAberta() {
-  return (
-    <MenuMini>
-      <CabSecao aberta={false} />
-      <CabSecao aberta />
-      <Subitens n={3} />
-      <CabSecao aberta={false} />
-      <CabSecao aberta={false} />
-    </MenuMini>
-  );
-}
-
-export function PreviaTodasAbertas() {
-  return (
-    <MenuMini>
-      <CabSecao aberta />
-      <Subitens n={2} />
-      <CabSecao aberta />
-      <Subitens n={2} />
-      <CabSecao aberta />
-      <Subitens n={1} />
-    </MenuMini>
-  );
-}
-
 // ── Fundo do menu: do sólido ao vidro (slider) ──────────────────────────────
 // Prévia AO VIVO: o modo de menu que a pessoa usa por cima de uma página com
 // cores, pintado com o MESMO `estiloAcrilico` do menu de verdade. Onde nada

@@ -14,8 +14,6 @@ import {
   PreviaExpandido,
   PreviaFundoMenu,
   PreviaRecolhido,
-  PreviaTodasAbertas,
-  PreviaUmaAberta,
 } from "@/components/menu/PreviasMenu";
 import { GlassSlider } from "@/components/ui/glass-slider";
 import { estiloAcrilico, nomeDoAcrilico, useSemTransparencia } from "@/lib/menu-acrilico";
@@ -135,7 +133,6 @@ const MODOS_MENU: Array<{ value: ModoMenu; label: string; descricao: string; Pre
 function PreferenciasDoMenu() {
   const menu = usePreferenciasMenu();
   // A trilha de ícones não tem seções abertas: a escolha só vale com rótulos.
-  const comSecoes = menu.modo !== "recolhido";
   return (
     <div className="space-y-4 border-t border-border pt-5">
       <div>
@@ -160,29 +157,6 @@ function PreferenciasDoMenu() {
 
       <FundoDoMenu />
 
-      {comSecoes && (
-        <div>
-          <div className="mb-2 text-xs font-medium text-foreground">Seções do menu</div>
-          <div className="grid max-w-[400px] grid-cols-2 gap-3">
-            <OpcaoLayout
-              selecionada={menu.secoes !== "todas"}
-              onClick={() => menu.setSecoes("uma")}
-              titulo="Uma aberta por vez"
-              descricao="Abrir uma fecha a anterior; menu curto."
-            >
-              <PreviaUmaAberta />
-            </OpcaoLayout>
-            <OpcaoLayout
-              selecionada={menu.secoes === "todas"}
-              onClick={() => menu.setSecoes("todas")}
-              titulo="Todas abertas"
-              descricao="Todas as telas à mostra, numa lista compacta."
-            >
-              <PreviaTodasAbertas />
-            </OpcaoLayout>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

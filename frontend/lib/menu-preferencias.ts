@@ -12,7 +12,6 @@ import { useSyncExternalStore } from "react";
  *                      painel com as telas da seção;
  *   - `"automatico"` — cápsula flutuante só com ícones, que abre no menu
  *                      cheio, por cima da página, quando o mouse chega perto.
- * - `secoes`: uma seção aberta por vez (acordeão, padrão) ou todas abertas.
  * - `acrilico`: fundo do menu, de 0 (sólido, padrão) a 100 (o vidro mais
  *   claro). Vale para os três modos, só no desktop.
  *
@@ -23,11 +22,9 @@ import { useSyncExternalStore } from "react";
  */
 
 export type ModoMenu = "expandido" | "recolhido" | "automatico";
-export type SecoesMenu = "uma" | "todas";
 
 export interface PreferenciasMenu {
   modo: ModoMenu;
-  secoes: SecoesMenu;
   acrilico: number;
 }
 
@@ -37,7 +34,6 @@ export const STORAGE_SIDEBAR_COLAPSADA = "aprimora.sidebar.collapsed";
 
 export const PREFERENCIAS_MENU_PADRAO: PreferenciasMenu = {
   modo: "expandido",
-  secoes: "uma",
   acrilico: 0,
 };
 
@@ -60,7 +56,6 @@ export function lerPreferenciasMenu(): PreferenciasMenu {
     if (raw) {
       const salvo = JSON.parse(raw) as Partial<PreferenciasMenu>;
       if (modoValido(salvo.modo)) p.modo = salvo.modo;
-      if (salvo.secoes === "todas" || salvo.secoes === "uma") p.secoes = salvo.secoes;
       if (typeof salvo.acrilico === "number" && Number.isFinite(salvo.acrilico)) p.acrilico = limitar(salvo.acrilico);
     } else if (localStorage.getItem(STORAGE_SIDEBAR_COLAPSADA) === "1") {
       p.modo = "recolhido";
@@ -91,7 +86,8 @@ function marcarHtml(p: PreferenciasMenu) {
 }
 
 export function salvarPreferenciasMenu(parcial: Partial<PreferenciasMenu>) {
-  const novo: PreferenciasMenu = { ...snapshot(), ...parcial };
+  const { modo, acrilico } = { ...snapshot(), ...parcial };
+  const novo: PreferenciasMenu = { modo, acrilico };
   novo.acrilico = limitar(novo.acrilico);
   atual = novo;
   try {
@@ -132,7 +128,6 @@ export function usePreferenciasMenu() {
   return {
     ...prefs,
     setModo: (modo: ModoMenu) => salvarPreferenciasMenu({ modo }),
-    setSecoes: (secoes: SecoesMenu) => salvarPreferenciasMenu({ secoes }),
     setAcrilico: (acrilico: number) => salvarPreferenciasMenu({ acrilico }),
   };
 }
