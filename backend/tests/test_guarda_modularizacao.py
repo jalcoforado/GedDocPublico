@@ -243,6 +243,22 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     ("GET", "/api/v2/integracao/pagamentos/debitos"),
     ("GET", "/api/v2/integracao/pagamentos/ordens"),
     ("GET", "/api/v2/integracao/pagamentos/baixas"),
+    # -- Atendimento (0167, `routers/suporte.py`): pedir ajuda não pode
+    # depender de permissão nem de módulo contratado — o servidor sem nenhuma
+    # transação, ou num município sem o módulo da tela que quebrou, é
+    # justamente quem precisa abrir chamado. O acesso é decidido no service:
+    # quem abriu vê o seu, a equipe (`suporte_equipe`, mantida por CLI) vê
+    # todos, e o resto leva 404. `test_suporte_chamados.py` trava isso com
+    # usuários sem grupo nenhum e com o super-usuário fora da equipe.
+    ("GET", "/api/v2/suporte/contexto"),
+    ("GET", "/api/v2/suporte/chamados"),
+    ("POST", "/api/v2/suporte/chamados"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("POST", "/api/v2/suporte/chamados/{chamado_id}/mensagens"),
+    ("PATCH", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.md"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.zip"),
+    ("GET", "/api/v2/suporte/anexos/{anexo_id}"),
 }
 
 
@@ -322,6 +338,16 @@ LEITURA_SEM_PERMISSAO_DECIDIDA: frozenset[tuple[str, str]] = frozenset({
     # Resposta constante sobre a própria sessão (`is_platform_admin` é `false`
     # fixo desde SEC-01A). Não lê dado de ninguém.
     ("GET", "/api/v2/admin/me"),
+    # -- Atendimento (0167): mesma razão registrada em ENDPOINTS_TRANSVERSAIS.
+    # O sujeito é o próprio chamado do requisitante ou a fila da equipe, que
+    # não é transação (todo grupo é SU hoje: o SU passaria pelo gate e todo
+    # mundo seria equipe).
+    ("GET", "/api/v2/suporte/contexto"),
+    ("GET", "/api/v2/suporte/chamados"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.md"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.zip"),
+    ("GET", "/api/v2/suporte/anexos/{anexo_id}"),
 })
 
 

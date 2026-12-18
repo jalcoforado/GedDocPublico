@@ -124,6 +124,7 @@ from .transporte_regulado import (
 from .corresponsavel import ListaUnidades, ProcessoCorresponsavel
 from .marcador import Marcador, ProcessoFavorito, ProcessoMarcador
 from .relatorio_salvo import RelatorioSalvo
+from .suporte import SuporteAnexo, SuporteChamado, SuporteEquipe, SuporteMensagem
 from .unidade_trabalho import TipoUnidadeTrabalho, UnidadeTrabalho
 from .usuario import Usuario
 from .usuario_externo import UsuarioExterno
@@ -173,6 +174,10 @@ __all__ = [
     "Processo",
     "ProcessoApensamento",
     "ProcessoCorresponsavel",
+    "SuporteAnexo",
+    "SuporteChamado",
+    "SuporteEquipe",
+    "SuporteMensagem",
     "ListaUnidades",
     "ProcessoFavorito",
     "RelatorioSalvo",
