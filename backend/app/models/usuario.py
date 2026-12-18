@@ -48,3 +48,6 @@ class Usuario(Base):
     email_verificado_em: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, server_default=func.now()
     )
+    # 0167 — gravada a cada login (senha, 2FA, Google) por
+    # `services.acessos.registrar_acesso`. UTC sem fuso. NULL = nunca entrou.
+    ultimo_acesso_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

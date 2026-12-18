@@ -14,6 +14,7 @@ from ..schemas.grupo import (
     GrupoTransacoesUpdate,
     GrupoUpdate,
 )
+from ..services.acessos import gravar_transacoes_do_grupo
 from ..services.audit import log as audit_log
 from ..services.papeis import exigir_super_usuario, valor_do_nivel
 
@@ -160,22 +161,6 @@ async def list_grupo_transacoes(
     ]
 
 
-def _foto_transacoes(rows: list[GrupoTransacao]) -> list[dict]:
-    return sorted(
-        (
-            {
-                "id_transacao": gt.id_transacao,
-                "inserir": gt.inserir,
-                "atualizar": gt.atualizar,
-                "excluir": gt.excluir,
-            }
-            for gt in rows
-            if not gt.excluido
-        ),
-        key=lambda d: d["id_transacao"],
-    )
-
-
 @router.put("/{grupo_id}/transacoes", response_model=list[GrupoTransacaoOut])
 async def set_grupo_transacoes(
     grupo_id: int,
@@ -186,53 +171,19 @@ async def set_grupo_transacoes(
     db: AsyncSession = Depends(get_db),
 ) -> list[GrupoTransacaoOut]:
     await _get_grupo_or_404(db, grupo_id, tenant_id)
-
-    # SI-94 — antes era DELETE físico + INSERT, sem trilha. Agora atualiza no
-    # lugar (a unique `uk_grupo_transacao` é por grupo+transação, então cada
-    # par tem uma linha só), marca `excluido` no que saiu e audita antes/depois.
-    existentes = {
-        gt.id_transacao: gt
-        for gt in (
-            await db.execute(
-                select(GrupoTransacao).where(
-                    GrupoTransacao.id_grupo == grupo_id,
-                    GrupoTransacao.tenant_id == tenant_id,
-                )
-            )
-        ).scalars().all()
-    }
-    antes = _foto_transacoes(list(existentes.values()))
-
-    pedidas = {t.id_transacao: t for t in payload.transacoes}
-    for id_transacao, gt in existentes.items():
-        if id_transacao not in pedidas:
-            gt.excluido = True
-    for id_transacao, t in pedidas.items():
-        gt = existentes.get(id_transacao)
-        if gt is None:
-            gt = GrupoTransacao(
-                id_grupo=grupo_id, id_transacao=id_transacao, tenant_id=tenant_id
-            )
-            db.add(gt)
-            existentes[id_transacao] = gt
-        gt.inserir = t.inserir
-        gt.atualizar = t.atualizar
-        gt.excluir = t.excluir
-        gt.excluido = False
-
-    depois = _foto_transacoes(list(existentes.values()))
-    if depois != antes:
-        await audit_log(
-            db,
-            tenant_id=tenant_id,
-            id_usuario=current.id,
-            acao="grupo.permissoes_alteradas",
-            entidade="grupo",
-            id_entidade=grupo_id,
-            payload={"antes": antes, "depois": depois},
-            request=request,
-        )
-    await db.commit()
+    # SI-94 — antes era DELETE físico + INSERT, sem trilha. A gravação (no
+    # lugar, com `excluido` no que saiu e auditoria) mora no service desde a
+    # tela "Usuários e acessos", que grava pelo mesmo caminho.
+    if await gravar_transacoes_do_grupo(
+        db,
+        grupo_id=grupo_id,
+        tenant_id=tenant_id,
+        pedidas={t.id_transacao: (t.inserir, t.atualizar, t.excluir) for t in payload.transacoes},
+        ator_id=current.id,
+        request=request,
+        via="put_grupos",
+    ):
+        await db.commit()
 
     stmt = select(GrupoTransacao).where(
         GrupoTransacao.id_grupo == grupo_id,
