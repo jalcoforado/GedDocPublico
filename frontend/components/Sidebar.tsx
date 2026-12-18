@@ -282,7 +282,19 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
     if (!rolarPendente.current) return;
     const atual = navRef.current?.querySelector<HTMLElement>('a[aria-current="page"]');
     if (!atual || atual.getClientRects().length === 0) return; // ainda escondido
-    atual.scrollIntoView?.({ block: "nearest" });
+    // Rola SÓ a lista do menu, e só na vertical. `scrollIntoView` rolaria
+    // também a barra: no Automático o item atual mora na camada do menu
+    // cheio (264 px) dentro da cápsula de 68 px, e a cápsula, mesmo com
+    // overflow-hidden, rolava 24 px para o lado — os ícones nasciam colados
+    // na borda esquerda até o menu abrir e fechar uma vez.
+    const rol = atual.closest<HTMLElement>("[data-rolagem]");
+    if (rol) {
+      const a = atual.getBoundingClientRect();
+      const r = rol.getBoundingClientRect();
+      const folga = 16; // fora do esmaecido das bordas da lista
+      if (a.top < r.top + folga) rol.scrollTop -= r.top + folga - a.top;
+      else if (a.bottom > r.bottom - folga) rol.scrollTop += a.bottom - (r.bottom - folga);
+    }
     rolarPendente.current = false;
   });
   useEffect(() => {
