@@ -199,7 +199,7 @@ export function PerfilModal({
         <TabPanel value="aparencia" className={painel}>
           <SecaoPerfil
             titulo="Aparência"
-            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
+            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos. O menu lateral pode ficar expandido, recolhido ou automático, com fundo sólido ou de vidro.'}
           >
             <PreferenciasAparencia />
           </SecaoPerfil>

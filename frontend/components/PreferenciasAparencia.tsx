@@ -8,6 +8,18 @@ import {
 } from "lucide-react";
 import { useRef } from "react";
 
+import {
+  type ModoPrevia,
+  PreviaAutomatico,
+  PreviaExpandido,
+  PreviaFundoMenu,
+  PreviaLateral,
+  PreviaRecolhido,
+  PreviaTopo,
+} from "@/components/menu/PreviasMenu";
+import { GlassSlider } from "@/components/ui/glass-slider";
+import { estiloAcrilico, nomeDoAcrilico, useBarraClara, useSemTransparencia } from "@/lib/menu-acrilico";
+import { type ModoMenu, usePreferenciasMenu } from "@/lib/menu-preferencias";
 import { type Skin, SKINS } from "@/lib/skins";
 import { type Theme, useTheme, type ThemePreference } from "@/lib/theme";
 import { trocarModoComFade } from "@/lib/transicao-modo";
@@ -104,7 +116,184 @@ export function PreferenciasAparencia({ className }: { className?: string }) {
         <Radiogroup label="Modo" opts={THEME_OPTS} atual={preference} onChange={escolher} />
       </div>
       <EscolhaDeTema />
+      <PreferenciasDoMenu />
     </div>
+  );
+}
+
+const MODOS_MENU: Array<{ value: ModoMenu; label: string; descricao: string; Previa: () => React.ReactElement }> = [
+  { value: "expandido", label: "Expandido", descricao: "Sempre aberto, com o nome das telas.", Previa: PreviaExpandido },
+  { value: "recolhido", label: "Recolhido", descricao: "Só ícones; as telas aparecem ao passar o mouse.", Previa: PreviaRecolhido },
+  { value: "automatico", label: "Automático", descricao: "Só ícones; abre sozinho quando o mouse chega perto.", Previa: PreviaAutomatico },
+];
+
+/**
+ * O menu (dezembro de 2026, do IAnalisys): onde ele fica — à esquerda ou numa
+ * barra no topo —, o modo de cada um e o fundo, do sólido ao vidro. Muda na
+ * hora, sem salvar; vale para a pessoa, neste navegador.
+ */
+function PreferenciasDoMenu() {
+  const menu = usePreferenciasMenu();
+  const lateral = menu.posicao !== "topo";
+  return (
+    <div className="space-y-4 border-t border-border pt-5">
+      <div>
+        <div className="text-[10px] font-medium uppercase tracking-wider text-foreground-subtle">Onde fica o menu</div>
+        <p className="mt-0.5 text-xs text-foreground-muted">
+          Muda na hora, sem salvar. Vale só para você, neste navegador. No celular o menu abre pelo botão ☰.
+        </p>
+      </div>
+      <div className="grid max-w-[600px] grid-cols-2 gap-3">
+        <OpcaoLayout
+          selecionada={lateral}
+          onClick={() => menu.setPosicao("lateral")}
+          titulo="Menu lateral"
+          descricao="À esquerda, com as telas em seções."
+        >
+          <PreviaLateral />
+        </OpcaoLayout>
+        <OpcaoLayout
+          selecionada={!lateral}
+          onClick={() => menu.setPosicao("topo")}
+          titulo="Menu no topo"
+          descricao="Numa barra sob o cabeçalho; a página ganha largura."
+        >
+          <PreviaTopo />
+        </OpcaoLayout>
+      </div>
+
+      <div>
+        <div className="mb-2 text-xs font-medium text-foreground">{lateral ? "Menu lateral" : "Menu no topo"}</div>
+        {lateral ? (
+          <div className="grid max-w-[600px] grid-cols-2 gap-3 sm:grid-cols-3">
+            {MODOS_MENU.map(({ value, label, descricao, Previa }) => (
+              <OpcaoLayout
+                key={value}
+                selecionada={menu.modo === value}
+                onClick={() => menu.setModo(value)}
+                titulo={label}
+                descricao={descricao}
+              >
+                <Previa />
+              </OpcaoLayout>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Ao rolar a página">
+            <Chip selecionado={menu.topoFixo} onClick={() => menu.setTopoFixo(true)}>
+              Fixo
+            </Chip>
+            <Chip selecionado={!menu.topoFixo} onClick={() => menu.setTopoFixo(false)}>
+              Rola com a página
+            </Chip>
+          </div>
+        )}
+      </div>
+
+      <FundoDoMenu />
+    </div>
+  );
+}
+
+function Chip({ selecionado, onClick, children }: { selecionado: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selecionado}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-fast",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selecionado
+          ? "border-brand bg-brand/10 text-brand"
+          : "border-border text-foreground-muted hover:border-border-strong hover:text-foreground",
+      )}
+    >
+      {selecionado && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+      {children}
+    </button>
+  );
+}
+
+/** "Fundo do menu": slider do sólido (0) ao vidro (100), com a prévia ao vivo do modo em uso. */
+function FundoDoMenu() {
+  const menu = usePreferenciasMenu();
+  const semTransparencia = useSemTransparencia();
+  const barraClara = useBarraClara();
+  const n = menu.acrilico;
+  const modo: ModoPrevia = menu.posicao === "topo" ? "topo" : menu.modo;
+  const vidro = n > 0 && !semTransparencia;
+  const descricao = nomeDoAcrilico(n);
+  return (
+    <div className="max-w-[600px]">
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <label htmlFor="fundo-do-menu" className="text-xs font-medium text-foreground">
+          Fundo do menu
+        </label>
+        <span className="text-xs font-semibold tabular-nums text-brand">
+          {descricao}
+          {n > 0 ? ` · ${n}%` : ""}
+        </span>
+      </div>
+      <p className="mb-2 text-[11px] leading-snug text-foreground-muted">
+        Do sólido ao vidro: a página aparece desfocada por trás do menu. Vale para o menu lateral e o do topo.
+      </p>
+      <div className="flex items-center gap-3">
+        <span className="text-[11px] text-foreground-muted">Sólido</span>
+        <GlassSlider
+          id="fundo-do-menu"
+          className="flex-1"
+          min={0}
+          max={100}
+          step={5}
+          value={n}
+          onChange={menu.setAcrilico}
+          aria-valuetext={n === 0 ? "Sólido" : `${descricao}, ${n}%`}
+        />
+        <span className="text-[11px] text-foreground-muted">Vidro</span>
+      </div>
+      <div className="mt-3">
+        <PreviaFundoMenu modo={modo} fundo={vidro ? estiloAcrilico(n, { flutuante: modo === "automatico", barraClara }) : {}} />
+      </div>
+      {semTransparencia && n > 0 && (
+        <p className="mt-2 text-[11px] leading-snug text-foreground-muted">
+          Seu sistema está com “reduzir transparência” ligado: o menu fica sólido mesmo assim.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function OpcaoLayout({
+  selecionada,
+  onClick,
+  titulo,
+  descricao,
+  children,
+}: {
+  selecionada: boolean;
+  onClick: () => void;
+  titulo: string;
+  descricao?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selecionada}
+      className={cn(
+        "group/previa flex flex-col gap-2 rounded-lg border bg-surface-1 p-2 text-left text-xs font-medium transition-colors duration-fast",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selecionada ? "border-brand text-brand ring-2 ring-brand/20" : "border-border text-foreground hover:border-border-strong",
+      )}
+    >
+      {children}
+      <span className="flex flex-col gap-0.5 px-0.5">
+        <span>{titulo}</span>
+        {descricao && <span className="text-[11px] font-normal leading-snug text-foreground-muted">{descricao}</span>}
+      </span>
+    </button>
   );
 }
 

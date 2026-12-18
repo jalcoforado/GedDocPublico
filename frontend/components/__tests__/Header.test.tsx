@@ -63,3 +63,52 @@ describe("Header — alturas unificadas", () => {
     expect(screen.getByRole("button", { name: /^buscar$/i }).className).toContain("h-10");
   });
 });
+
+describe("Header — hambúrguer no desktop (menu novo, dezembro de 2026)", () => {
+  it("no desktop o hambúrguer alterna Expandido ↔ Recolhido", async () => {
+    const { lerPreferenciasMenu, zerarPreferenciasMenu } = await import("@/lib/menu-preferencias");
+    localStorage.clear();
+    zerarPreferenciasMenu();
+    render(<Header onOpenSidebar={() => {}} />);
+    const botao = screen.getByRole("button", { name: "Recolher menu" });
+    expect(botao.className).toContain("md:inline-flex");
+    fireEvent.click(botao);
+    expect(lerPreferenciasMenu().modo).toBe("recolhido");
+    fireEvent.click(screen.getByRole("button", { name: "Expandir menu" }));
+    expect(lerPreferenciasMenu().modo).toBe("expandido");
+  });
+
+  it("no Automático ele só abre/fecha a cápsula — não troca de modo", async () => {
+    const m = await import("@/lib/menu-preferencias");
+    localStorage.clear();
+    m.zerarPreferenciasMenu();
+    m.salvarPreferenciasMenu({ modo: "automatico" });
+    const ouvinte = vi.fn();
+    window.addEventListener(m.EVENTO_ALTERNAR_MENU_AUTOMATICO, ouvinte);
+    render(<Header onOpenSidebar={() => {}} />);
+    const desktop = screen.getAllByRole("button", { name: "Abrir menu" }).find((b) => b.className.includes("md:inline-flex"))!;
+    fireEvent.click(desktop);
+    expect(ouvinte).toHaveBeenCalledTimes(1);
+    expect(m.lerPreferenciasMenu().modo).toBe("automatico");
+    window.removeEventListener(m.EVENTO_ALTERNAR_MENU_AUTOMATICO, ouvinte);
+  });
+});
+
+describe("Header — tela cheia (topo do IAnalisys, dezembro de 2026)", () => {
+  it("o botão só aparece no desktop e entra/sai da tela cheia", () => {
+    const pedir = vi.fn(() => Promise.resolve());
+    const sair = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document.documentElement, "requestFullscreen", { value: pedir, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: sair, configurable: true });
+    render(<Header onOpenSidebar={() => {}} />);
+    const botao = screen.getByRole("button", { name: "Tela cheia" });
+    expect(botao.className).toContain("hidden");
+    expect(botao.className).toContain("md:inline-flex");
+    fireEvent.click(botao);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
+    fireEvent.click(botao);
+    expect(sair).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+  });
+});
