@@ -267,7 +267,7 @@ async def test_previa_diz_o_que_muda_sem_gravar(admin_engine, cenario, client):
         f"{BASE}/perfis/{c['grupo_op']}/previa", json={"acessos": {"frota": "operar"}}
     )
     assert r.status_code == 200, r.text
-    assert r.json()["ganha"] == ["Frota pública"]
+    assert r.json()["ganha"] == ["Frota pública: Sem acesso → Operar"]
     assert r.json()["perde"] == []
     assert r.json()["pessoas"] == 1
     assert await _flags(admin_engine, c["grupo_op"]) == {}

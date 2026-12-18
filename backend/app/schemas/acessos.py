@@ -77,6 +77,7 @@ class PessoaOut(BaseModel):
     administrador: bool
     situacao: Situacao
     ultimo_acesso_em: datetime | None
+    foto_url: str | None = None
 
 
 class PessoaPerfisIn(BaseModel):

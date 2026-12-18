@@ -175,6 +175,75 @@ export interface GrupoTransacao {
   excluir: boolean;
 }
 
+// ---- Usuários e acessos (`/api/v2/acessos`) --------------------------------
+// Espelham `backend/app/schemas/acessos.py`. Perfil = `utils.grupo`; o nível
+// de cada área é traduzido das flags de `grupo_transacao` pelo servidor.
+
+/** Nível de uma área. `personalizado` = combinação antiga de flags que nenhum
+ * nível descreve; o servidor a preserva até alguém escolher um nível. */
+export type NivelAcesso = "sem_acesso" | "consultar" | "operar" | "total" | "personalizado";
+
+/** `niveis`: Sem acesso → Total; `consulta`: só ver ou não; `poder`: sim/não
+ * (ligado grava `total`). */
+export type TipoAreaAcesso = "niveis" | "consulta" | "poder";
+
+export interface AreaAcesso {
+  chave: string;
+  modulo: string;
+  modulo_nome: string;
+  nome: string;
+  descricao: string;
+  tipo: TipoAreaAcesso;
+  /** Áreas que ganham pelo menos Consultar quando esta tem algum acesso. */
+  dependencias: string[];
+}
+
+export interface CatalogoAcessos {
+  areas: AreaAcesso[];
+  niveis: Record<string, string>;
+}
+
+export interface PerfilAcesso {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  cor: string | null;
+  administrador: boolean;
+  pessoas: number;
+  acessos: Record<string, NivelAcesso>;
+  resumo: string;
+}
+
+export interface PerfilAcessoInput {
+  nome?: string;
+  descricao?: string | null;
+  cor?: string | null;
+  administrador?: boolean;
+  acessos?: Record<string, NivelAcesso>;
+}
+
+export interface PreviaPerfil {
+  ganha: string[];
+  perde: string[];
+  pessoas: number;
+  resumo: string;
+}
+
+export type SituacaoPessoa = "ativo" | "convite_pendente" | "convite_expirado" | "inativo";
+
+export interface PessoaAcesso {
+  id: number;
+  nome: string;
+  email: string | null;
+  cargo: string | null;
+  lotacao: string | null;
+  perfis: number[];
+  administrador: boolean;
+  situacao: SituacaoPessoa;
+  ultimo_acesso_em: string | null;
+  foto_url: string | null;
+}
+
 export interface Nivel {
   id: number;
   nivel: string;
@@ -4595,6 +4664,32 @@ export const api = {
       request<GrupoTransacao[]>(`/grupos/${id}/transacoes`, {
         method: "PUT",
         body: JSON.stringify({ transacoes }),
+      }),
+  },
+
+  acessos: {
+    catalogo: () => request<CatalogoAcessos>("/acessos/catalogo"),
+    perfis: () => request<PerfilAcesso[]>("/acessos/perfis"),
+    criarPerfil: (data: PerfilAcessoInput & { nome: string }) =>
+      request<PerfilAcesso>("/acessos/perfis", { method: "POST", body: JSON.stringify(data) }),
+    alterarPerfil: (id: number, data: PerfilAcessoInput) =>
+      request<PerfilAcesso>(`/acessos/perfis/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    previa: (id: number, data: Pick<PerfilAcessoInput, "administrador" | "acessos">) =>
+      request<PreviaPerfil>(`/acessos/perfis/${id}/previa`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    /** Perfil com pessoas exige `moverPara` (o servidor responde 422 sem ele). */
+    excluirPerfil: (id: number, moverPara?: number) =>
+      request<void>(
+        `/acessos/perfis/${id}${moverPara ? `?mover_para=${moverPara}` : ""}`,
+        { method: "DELETE" },
+      ),
+    pessoas: () => request<PessoaAcesso[]>("/acessos/pessoas"),
+    definirPerfis: (usuarioId: number, perfis: number[]) =>
+      request<PessoaAcesso>(`/acessos/pessoas/${usuarioId}/perfis`, {
+        method: "PUT",
+        body: JSON.stringify({ perfis }),
       }),
   },
 
