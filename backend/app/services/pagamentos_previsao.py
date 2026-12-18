@@ -42,6 +42,7 @@ from ..schemas.pagamentos import (
 )
 from . import pagamentos_caixa as caixa
 from . import pagamentos_estados as est
+from ..utils.relogio import hoje_brasilia
 
 # Os horizontes do §10 do brief. Cumulativos: 30 dias inclui o que vence em 7.
 HORIZONTES = (7, 15, 30, 60, 90)
@@ -78,7 +79,7 @@ async def _vence_ate(db, *, tenant_id: int, limite: date,
 
 
 async def montar_previsao(db: AsyncSession, *, tenant_id: int) -> PrevisaoFinanceiraOut:
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     painel = await caixa.painel_caixa(db, tenant_id=tenant_id)
     saldo_atual = sum((c.saldo_atual for c in painel), Decimal("0"))
     bloqueado = sum((c.bloqueado for c in painel), Decimal("0"))
