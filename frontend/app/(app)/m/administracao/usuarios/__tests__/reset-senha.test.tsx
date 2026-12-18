@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
     },
     unidades: { list: vi.fn() },
     grupos: { list: vi.fn() },
+    acessos: { pessoas: vi.fn(), perfis: vi.fn(), catalogo: vi.fn(), definirPerfis: vi.fn() },
   },
   // O campo de unidade é o UnidadePicker, que lê a árvore do organograma.
   organogramaApi: { tree: vi.fn().mockResolvedValue([]) },
@@ -60,6 +61,9 @@ beforeEach(() => {
   });
   (api.unidades.list as ReturnType<typeof vi.fn>).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 200 });
   (api.grupos.list as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.pessoas as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 5, nome: "Maria", email: "m@x.gov.br", cargo: null, lotacao: null, perfis: [], administrador: false, situacao: "ativo", ultimo_acesso_em: null, foto_url: null }]);
+  (api.acessos.perfis as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.catalogo as ReturnType<typeof vi.fn>).mockResolvedValue({ areas: [], niveis: {} });
 });
 
 describe("UsuariosPage — reset de senha (PR 3b)", () => {
@@ -71,7 +75,8 @@ describe("UsuariosPage — reset de senha (PR 3b)", () => {
     });
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: /Resetar senha/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Mais ações/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Resetar senha/i }));
 
     await waitFor(() => expect(resetMock).toHaveBeenCalledWith(5));
     const senha = await screen.findByText("TempABC123xyz");

@@ -32,6 +32,7 @@ vi.mock("@/lib/api", () => ({
     },
     unidades: { list: vi.fn() },
     grupos: { list: vi.fn() },
+    acessos: { pessoas: vi.fn(), perfis: vi.fn(), catalogo: vi.fn(), definirPerfis: vi.fn() },
   },
   // O campo de unidade é o UnidadePicker, que lê a árvore do organograma.
   organogramaApi: { tree: vi.fn().mockResolvedValue([]) },
@@ -112,10 +113,14 @@ beforeEach(() => {
     page_size: 200,
   });
   (api.grupos.list as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.pessoas as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 5, nome: "Maria", email: "m@x.gov.br", cargo: null, lotacao: null, perfis: [], administrador: false, situacao: "ativo", ultimo_acesso_em: null, foto_url: null }]);
+  (api.acessos.perfis as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.catalogo as ReturnType<typeof vi.fn>).mockResolvedValue({ areas: [], niveis: {} });
 });
 
 async function abrirDialogEdicao() {
-  fireEvent.click(await screen.findByRole("button", { name: /Editar/i }));
+  // O nome da pessoa abre o cadastro (o "Editar" fica no ⋯).
+  fireEvent.click(await screen.findByRole("button", { name: "Maria" }));
   await waitFor(() => expect(getMock).toHaveBeenCalledWith(5));
   // Dialog renderizado após resolver get(5)
   await screen.findByRole("dialog");
@@ -166,5 +171,31 @@ describe("UsuariosPage — edição: copy e payload da senha (SEC-1 follow-up)",
     const [id, payload] = updateMock.mock.calls[0];
     expect(id).toBe(5);
     expect(payload).toMatchObject({ senha: "temp-admin-123" });
+  });
+
+  it("perfis vão pela API de acessos, e só quando mudam", async () => {
+    (api.acessos.perfis as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 1, nome: "Protocolo", descricao: null, cor: null, administrador: false, pessoas: 0, acessos: {}, resumo: "Opera Processos." },
+      { id: 2, nome: "Administradores", descricao: null, cor: null, administrador: true, pessoas: 1, acessos: {}, resumo: "Administrador." },
+    ]);
+    (api.acessos.definirPerfis as ReturnType<typeof vi.fn>).mockResolvedValue({});
+    renderPage();
+    await abrirDialogEdicao();
+    // Quem não é Administrador não marca perfil de Administrador.
+    expect(screen.getByLabelText("Administradores")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Protocolo"));
+    fireEvent.click(screen.getByRole("button", { name: /Salvar/i }));
+
+    await waitFor(() => expect(api.acessos.definirPerfis).toHaveBeenCalledWith(5, [1]));
+    expect(setGruposMock).not.toHaveBeenCalled();
+    expect(updateMock.mock.calls[0][1]).not.toHaveProperty("grupos");
+  });
+
+  it("salvar sem mexer nos perfis não chama a API de perfis", async () => {
+    renderPage();
+    await abrirDialogEdicao();
+    fireEvent.click(screen.getByRole("button", { name: /Salvar/i }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalled());
+    expect(api.acessos.definirPerfis).not.toHaveBeenCalled();
   });
 });

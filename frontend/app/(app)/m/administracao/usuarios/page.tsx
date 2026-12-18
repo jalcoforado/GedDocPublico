@@ -1,10 +1,32 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, ImageOff, KeyRound, Mail, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import {
+  Copy,
+  ImageOff,
+  KeyRound,
+  Mail,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { PerfilDialog } from "@/components/acessos/PerfilDialog";
+import {
+  SITUACAO,
+  contar,
+  corDoPerfil,
+  passaNoContador,
+  semAcento,
+  ultimoAcesso,
+  type FiltroContador,
+} from "@/components/acessos/niveis";
 import { CampoCpf } from "@/components/admin/CampoCpf";
 import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
 import { AcoesDaLinha } from "@/components/ui/acoes-da-linha";
@@ -26,8 +48,9 @@ import { UnidadePicker } from "@/components/UnidadePicker";
 import {
   api,
   NIVEL_SIGILO_LABEL,
-  type Grupo,
   type NivelSigilo,
+  type PerfilAcesso,
+  type PessoaAcesso,
   type ResetSenhaResponse,
   type UsuarioDetail,
   type UsuarioInput,
@@ -49,8 +72,8 @@ const NIVEIS_SIGILO: NivelSigilo[] = [
 /** Piso do backend para senha temporária (`UsuarioCreate.senha`, min_length=4). */
 const SENHA_TEMPORARIA_MINIMA = 4;
 
-/** Acima disso a lista de grupos ganha uma caixa de busca. */
-const GRUPOS_COM_BUSCA = 8;
+/** Acima disso a lista de perfis ganha uma caixa de busca. */
+const PERFIS_COM_BUSCA = 8;
 
 type CampoValidado = "nome" | "email" | "cpf" | "senha";
 
@@ -101,8 +124,12 @@ export default function UsuariosPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
+  // Filtros da lista: um perfil (coluna da esquerda) e um contador (topo).
+  const [perfilAtivo, setPerfilAtivo] = useState<number | null>(null);
+  const [contador, setContador] = useState<FiltroContador>("todas");
+  const [perfilAberto, setPerfilAberto] = useState<PerfilAcesso | null>(null);
+  const [perfilDialog, setPerfilDialog] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<UsuarioDetail | null>(null);
   const [form, setForm] = useState<UsuarioInput>(EMPTY_FORM);
@@ -115,11 +142,26 @@ export default function UsuariosPage() {
   const [resetNome, setResetNome] = useState("");
   const [senhaCopiada, setSenhaCopiada] = useState(false);
 
-  const usuariosQ = useQuery({
-    queryKey: ["usuarios", page, q],
-    queryFn: () => api.usuarios.list({ page, page_size: 20, q: q || undefined }),
-  });
-  const gruposQ = useQuery({ queryKey: ["grupos"], queryFn: api.grupos.list });
+  const pessoasQ = useQuery({ queryKey: ["acessos", "pessoas"], queryFn: api.acessos.pessoas });
+  const perfisQ = useQuery({ queryKey: ["acessos", "perfis"], queryFn: api.acessos.perfis });
+  const catalogoQ = useQuery({ queryKey: ["acessos", "catalogo"], queryFn: api.acessos.catalogo });
+  const perfis = useMemo(() => perfisQ.data ?? [], [perfisQ.data]);
+  const perfilPorId = useMemo(() => new Map(perfis.map((p) => [p.id, p])), [perfis]);
+  const pessoas = useMemo(() => pessoasQ.data ?? [], [pessoasQ.data]);
+  const contagem = useMemo(() => contar(pessoas), [pessoas]);
+  const filtradas = useMemo(() => {
+    const termo = semAcento(q.trim());
+    return pessoas.filter(
+      (p) =>
+        (perfilAtivo === null || p.perfis.includes(perfilAtivo)) &&
+        passaNoContador(p, contador) &&
+        (!termo ||
+          semAcento(p.nome).includes(termo) ||
+          semAcento(p.email ?? "").includes(termo) ||
+          semAcento(p.lotacao ?? "").includes(termo)),
+    );
+  }, [pessoas, perfilAtivo, contador, q]);
+  const perfilSelecionado = perfilAtivo === null ? null : (perfilPorId.get(perfilAtivo) ?? null);
 
   const exigeSenha = !editing && !contaPorEmail;
   const erros = validarUsuario(form, { emailOriginal: editing?.email ?? "", exigeSenha });
@@ -128,39 +170,58 @@ export default function UsuariosPage() {
   const tocar = (c: CampoValidado) => () =>
     setTocados((s) => (s.has(c) ? s : new Set(s).add(c)));
 
+  const invalidar = () => {
+    qc.invalidateQueries({ queryKey: ["acessos"] });
+    qc.invalidateQueries({ queryKey: ["usuarios"] });
+  };
+
   const createM = useMutation({
     mutationFn: (data: UsuarioInput) => api.usuarios.create(data),
     onSuccess: (criado) => {
-      qc.invalidateQueries({ queryKey: ["usuarios"] });
+      invalidar();
       toast.success(
-        contaPorEmail ? `Usuário criado. Enviamos o convite para ${criado.email}.` : "Usuário criado.",
+        contaPorEmail ? `Pessoa cadastrada. Enviamos o convite para ${criado.email}.` : "Pessoa cadastrada.",
       );
       closeDialog();
     },
     onError: (e: Error) => setErr(e.message),
   });
   const updateM = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<UsuarioInput> }) =>
-      api.usuarios.update(id, data),
-    onSuccess: async (_updated, { id, data }) => {
-      if (data.grupos) await api.usuarios.setGrupos(id, data.grupos);
-      qc.invalidateQueries({ queryKey: ["usuarios"] });
+    mutationFn: async ({ id, data }: { id: number; data: Partial<UsuarioInput> }) => {
+      const { grupos, ...dados } = data;
+      await api.usuarios.update(id, dados);
+      // Perfis pela API nova: valida, audita e recusa escalada (só um
+      // Administrador dá perfil de Administrador; ninguém mexe nos próprios).
+      const antes = editing?.grupos ?? [];
+      const mudou =
+        grupos !== undefined &&
+        (grupos.length !== antes.length || grupos.some((g) => !antes.includes(g)));
+      if (mudou) await api.acessos.definirPerfis(id, grupos);
+    },
+    onSuccess: () => {
+      invalidar();
       toast.success("Alterações salvas.");
       closeDialog();
     },
-    onError: (e: Error) => setErr(e.message),
+    onError: (e: Error) => {
+      invalidar();
+      setErr(e.message);
+    },
   });
   const deleteM = useMutation({
     mutationFn: (id: number) => api.usuarios.remove(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["usuarios"] });
-      toast.success("Usuário excluído.");
+      invalidar();
+      toast.success("Pessoa excluída.");
     },
     onError: (e: Error) => toast.error(e.message),
   });
   const conviteM = useMutation({
     mutationFn: (u: { id: number; email: string }) => api.usuarios.reenviarConvite(u.id),
-    onSuccess: (_r, u) => toast.success(`Convite reenviado para ${u.email}.`),
+    onSuccess: (_r, u) => {
+      invalidar();
+      toast.success(`Convite reenviado para ${u.email}.`);
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   // SI-93 — foto imprópria: o administrador tira (não troca) a foto de alguém.
@@ -168,7 +229,7 @@ export default function UsuariosPage() {
     mutationFn: (id: number) => api.usuarios.removerFoto(id),
     onSuccess: () => {
       toast.success("Foto removida.");
-      qc.invalidateQueries({ queryKey: ["usuarios"] });
+      invalidar();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -189,7 +250,8 @@ export default function UsuariosPage() {
 
   function openNew() {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    // Filtrando por um perfil, a pessoa nova já nasce nele.
+    setForm({ ...EMPTY_FORM, grupos: perfilAtivo !== null ? [perfilAtivo] : [] });
     limparValidacao();
     setDialogOpen(true);
   }
@@ -216,6 +278,11 @@ export default function UsuariosPage() {
     setDialogOpen(false);
     setEditing(null);
     setForm(EMPTY_FORM);
+  }
+
+  function abrirPerfil(p: PerfilAcesso | null) {
+    setPerfilAberto(p);
+    setPerfilDialog(true);
   }
 
   function submit(e: React.FormEvent) {
@@ -255,93 +322,146 @@ export default function UsuariosPage() {
     });
   }
 
+  const podeEditarAcessos = can("usuario", "atualizar");
+  const carregando = pessoasQ.isLoading;
+
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Users}
-        title="Usuários"
-        description="Quem acessa o sistema, em que unidade trabalha e de quais grupos faz parte."
+        title="Usuários e acessos"
+        description="O perfil define o que cada pessoa vê e faz. Uma pessoa pode ter mais de um perfil: vale a soma."
         actions={
-          can("usuario", "inserir") && (
-            <Button onClick={openNew}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Novo usuário
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {podeEditarAcessos && (
+              <Button variant="secondary" onClick={() => abrirPerfil(null)}>
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                Novo perfil
+              </Button>
+            )}
+            {can("usuario", "inserir") && (
+              <Button onClick={openNew}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Nova pessoa
+              </Button>
+            )}
+          </div>
         }
       />
 
-      <div className="relative w-full max-w-sm">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
-          aria-hidden="true"
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Filtrar pessoas">
+        <Contador
+          rotulo="Pessoas"
+          valor={contagem.todas}
+          ativo={contador === "todas"}
+          onClick={() => setContador("todas")}
         />
-        <Input
-          placeholder="Buscar por nome ou e-mail…"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-          className="pl-9"
+        <Contador
+          rotulo="Administradores"
+          valor={contagem.administradores}
+          ativo={contador === "administradores"}
+          onClick={() => setContador(contador === "administradores" ? "todas" : "administradores")}
+        />
+        <Contador
+          rotulo="Convites pendentes"
+          valor={contagem.convites}
+          ativo={contador === "convites"}
+          destaque={contagem.convites > 0}
+          onClick={() => setContador(contador === "convites" ? "todas" : "convites")}
+        />
+        <Contador
+          rotulo="Nunca acessaram"
+          valor={contagem.nunca}
+          ativo={contador === "nunca"}
+          onClick={() => setContador(contador === "nunca" ? "todas" : "nunca")}
         />
       </div>
 
-      <Table>
-        <THead>
-          <TR>
-            <TH>Nome</TH>
-            <TH>E-mail</TH>
-            <TH>CPF</TH>
-            <TH>Situação</TH>
-            <TH className="text-right">Ações</TH>
-          </TR>
-        </THead>
-        <TBody>
-          {usuariosQ.isLoading &&
-            Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} cols={5} />)}
-          {!usuariosQ.isLoading && usuariosQ.data?.items.length === 0 && (
-            <TR>
-              <TD colSpan={5} className="p-0">
-                <EmptyState
-                  icon={Users}
-                  title={q ? "Nenhum usuário encontrado" : "Nenhum usuário cadastrado"}
-                  description={
-                    q
-                      ? "Confira o nome ou o e-mail digitado na busca."
-                      : "Use “Novo usuário” para dar acesso ao primeiro servidor."
-                  }
-                  className="border-0 bg-transparent"
-                />
-              </TD>
-            </TR>
-          )}
-          {usuariosQ.data?.items.map((u) => (
-            <TR key={u.id}>
-              <TD className="font-medium">
-                <span className="flex items-center gap-2.5">
-                  <AvatarUsuario nome={u.nome} fotoUrl={u.foto_url} tamanho="sm" />
-                  {u.nome}
-                </span>
-              </TD>
-              <TD className="text-foreground-muted">{u.email}</TD>
-              {/* Gravado só com dígitos; a máscara é só da tela. */}
-              <TD className="whitespace-nowrap tabular-nums">
-                {u.cpf ? aplicarMascara("cpf", u.cpf).valor : "—"}
-              </TD>
-              <TD>
-                {u.email_verificado_em === null ? (
-                  <Badge intent="warning" title="O convite foi enviado e ainda não foi aceito.">
-                    Convite pendente
-                  </Badge>
-                ) : u.ativo ? (
-                  <Badge intent="success">Ativo</Badge>
-                ) : (
-                  <Badge intent="neutral">Inativo</Badge>
+      <div className="grid gap-4 min-[1440px]:grid-cols-[15rem_minmax(0,1fr)]">
+        <ListaPerfis
+          perfis={perfis}
+          carregando={perfisQ.isLoading}
+          total={pessoas.length}
+          ativo={perfilAtivo}
+          onEscolher={setPerfilAtivo}
+        />
+
+        <div className="min-w-0 space-y-3">
+          {perfilSelecionado && (
+            <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-1 p-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 font-medium text-foreground">
+                  <BolinhaCor cor={corDoPerfil(perfilSelecionado)} />
+                  {perfilSelecionado.nome}
+                  {perfilSelecionado.administrador && <Badge intent="warning">Administrador</Badge>}
+                </p>
+                {perfilSelecionado.descricao && (
+                  <p className="mt-0.5 text-sm text-foreground-muted">{perfilSelecionado.descricao}</p>
                 )}
-              </TD>
-              <TD className="text-right">
-                <AcoesDaLinha
+                <p className="mt-2 text-sm text-foreground">{perfilSelecionado.resumo}</p>
+              </div>
+              {podeEditarAcessos && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => abrirPerfil(perfilSelecionado)}
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  Editar perfil
+                </Button>
+              )}
+            </div>
+          )}
+
+          <div className="relative w-full max-w-sm">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
+              aria-hidden="true"
+            />
+            <Input
+              placeholder="Buscar por nome, e-mail ou lotação…"
+              aria-label="Buscar pessoas"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          <Table>
+            <THead>
+              <TR>
+                <TH>Pessoa</TH>
+                <TH>Perfis</TH>
+                <TH>Lotação</TH>
+                <TH>Situação</TH>
+                <TH className="text-right">Ações</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {carregando && Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} cols={5} />)}
+              {!carregando && filtradas.length === 0 && (
+                <TR>
+                  <TD colSpan={5} className="p-0">
+                    <EmptyState
+                      icon={Users}
+                      title={pessoas.length === 0 ? "Ninguém cadastrado ainda" : "Ninguém nesse filtro"}
+                      description={
+                        pessoas.length === 0
+                          ? "Use “Nova pessoa” para dar acesso ao primeiro servidor."
+                          : "Confira a busca, o perfil escolhido à esquerda ou o contador marcado no topo."
+                      }
+                      className="border-0 bg-transparent"
+                    />
+                  </TD>
+                </TR>
+              )}
+              {filtradas.map((u) => (
+                <LinhaPessoa
+                  key={u.id}
+                  pessoa={u}
+                  perfilPorId={perfilPorId}
+                  onAbrir={can("usuario", "atualizar") ? () => openEdit(u.id) : undefined}
                   acoes={[
                     {
                       label: "Editar",
@@ -355,10 +475,11 @@ export default function UsuariosPage() {
                       oculta: !(
                         can("usuario", "atualizar") &&
                         contaPorEmail &&
-                        u.email_verificado_em === null
+                        u.situacao.startsWith("convite_") &&
+                        !!u.email
                       ),
                       disabled: conviteM.isPending,
-                      onClick: () => conviteM.mutate({ id: u.id, email: u.email }),
+                      onClick: () => conviteM.mutate({ id: u.id, email: u.email ?? "" }),
                     },
                     // Sem e-mail, o "Resetar senha" é a saída de quem ficou com
                     // convite pendente: o reset também ativa a conta.
@@ -367,7 +488,7 @@ export default function UsuariosPage() {
                       icon: KeyRound,
                       oculta: !(
                         can("usuario", "atualizar") &&
-                        (u.email_verificado_em !== null || !contaPorEmail)
+                        (!u.situacao.startsWith("convite_") || !contaPorEmail)
                       ),
                       disabled: resetM.isPending,
                       onClick: async () => {
@@ -404,7 +525,7 @@ export default function UsuariosPage() {
                       oculta: !can("usuario", "excluir"),
                       onClick: async () => {
                         const ok = await confirm({
-                          title: "Excluir usuário",
+                          title: "Excluir pessoa",
                           message: `Excluir ${u.nome}? Esta ação não pode ser desfeita.`,
                           confirmLabel: "Excluir",
                           intent: "danger",
@@ -414,43 +535,36 @@ export default function UsuariosPage() {
                     },
                   ]}
                 />
-              </TD>
-            </TR>
-          ))}
-        </TBody>
-      </Table>
-
-      {usuariosQ.data && (
-        <div className="flex items-center justify-between text-sm text-foreground-muted">
-          <span>
-            {usuariosQ.data.total} usuários — página {page}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Anterior
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page * 20 >= usuariosQ.data.total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Próxima
-            </Button>
-          </div>
+              ))}
+            </TBody>
+          </Table>
+          {!carregando && pessoas.length > 0 && (
+            <p className="text-sm text-foreground-muted" aria-live="polite">
+              {filtradas.length === pessoas.length
+                ? `${pessoas.length} pessoas`
+                : `${filtradas.length} de ${pessoas.length} pessoas`}
+            </p>
+          )}
+          <p className="text-xs text-foreground-muted">
+            Ninguém consegue tirar o próprio acesso de Administrador nem deixar a prefeitura sem
+            Administrador ativo.
+          </p>
         </div>
-      )}
+      </div>
 
+      <PerfilDialog
+        open={perfilDialog}
+        perfil={perfilAberto}
+        catalogo={catalogoQ.data}
+        perfis={perfis}
+        souAdministrador={isSuper}
+        onClose={() => setPerfilDialog(false)}
+      />
 
       <Dialog
         open={dialogOpen}
         onClose={closeDialog}
-        title={editing ? "Editar usuário" : "Novo usuário"}
+        title={editing ? "Editar pessoa" : "Nova pessoa"}
         description={
           editing
             ? editing.nome
@@ -469,7 +583,7 @@ export default function UsuariosPage() {
                   ? "Salvar alterações"
                   : contaPorEmail
                     ? "Cadastrar e enviar convite"
-                    : "Cadastrar usuário"}
+                    : "Cadastrar pessoa"}
             </Button>
           </>
         }
@@ -549,11 +663,12 @@ export default function UsuariosPage() {
           </BlocoFormulario>
 
           <BlocoFormulario titulo="Acesso">
-            <EscolhaGrupos
-              grupos={gruposQ.data ?? []}
-              carregando={gruposQ.isLoading}
+            <EscolhaPerfis
+              perfis={perfis}
+              carregando={perfisQ.isLoading}
               selecionados={form.grupos ?? []}
               onAlternar={toggleGrupo}
+              souAdministrador={isSuper}
             />
 
             {editing && isSuper && (
@@ -699,49 +814,232 @@ function BlocoFormulario({ titulo, children }: { titulo: string; children: React
   );
 }
 
-/** Minúsculas e sem acento: "saude" acha "Saúde". */
-function semAcento(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Contador do topo: mostra um número e, clicado, filtra a lista por ele. */
+function Contador({
+  rotulo,
+  valor,
+  ativo,
+  destaque,
+  onClick,
+}: {
+  rotulo: string;
+  valor: number;
+  ativo: boolean;
+  destaque?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      onClick={onClick}
+      className={cn(
+        "rounded-card border bg-surface-1 px-4 py-3 text-left shadow-card transition-colors duration-fast",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        ativo ? "border-primary ring-1 ring-primary" : "border-border hover:border-border-strong",
+      )}
+    >
+      <span className="block text-[11px] font-medium uppercase tracking-wider text-foreground-muted">
+        {rotulo}
+      </span>
+      <span
+        className={cn(
+          "mt-1 block text-2xl font-semibold tabular-nums text-foreground",
+          destaque && "text-warning-soft-foreground",
+        )}
+      >
+        {valor}
+      </span>
+    </button>
+  );
+}
+
+function BolinhaCor({ cor }: { cor: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: cor }}
+    />
+  );
+}
+
+/** Coluna da esquerda: os perfis, cada um com quantas pessoas tem. */
+function ListaPerfis({
+  perfis,
+  carregando,
+  total,
+  ativo,
+  onEscolher,
+}: {
+  perfis: PerfilAcesso[];
+  carregando: boolean;
+  total: number;
+  ativo: number | null;
+  onEscolher: (id: number | null) => void;
+}) {
+  const item = (marcado: boolean) =>
+    cn(
+      "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-fast min-[1440px]:w-full",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      marcado ? "bg-primary/10 font-medium text-foreground" : "text-foreground-muted hover:bg-muted hover:text-foreground",
+    );
+  return (
+    <nav aria-label="Perfis" className="rounded-card border border-border bg-surface-1 p-2 min-[1440px]:self-start">
+      <p className="px-2.5 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-foreground-subtle">
+        Perfis
+      </p>
+      {/* Estreito: os perfis viram uma faixa de chips acima da tabela. */}
+      <ul className="flex flex-wrap gap-1 min-[1440px]:block min-[1440px]:space-y-0.5">
+        <li>
+          <button type="button" aria-current={ativo === null ? "true" : undefined} className={item(ativo === null)} onClick={() => onEscolher(null)}>
+            <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate min-[1440px]:flex-1">Todas as pessoas</span>
+            <span className="tabular-nums text-xs">{total}</span>
+          </button>
+        </li>
+        {carregando && <li className="px-2.5 py-1.5 text-sm text-foreground-muted">Carregando…</li>}
+        {perfis.map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              aria-current={ativo === p.id ? "true" : undefined}
+              className={item(ativo === p.id)}
+              onClick={() => onEscolher(ativo === p.id ? null : p.id)}
+              title={p.resumo}
+            >
+              <BolinhaCor cor={corDoPerfil(p)} />
+              <span className="max-w-[14rem] truncate min-[1440px]:max-w-none min-[1440px]:flex-1">{p.nome}</span>
+              {p.administrador && <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-warning-soft-foreground" aria-label="Administrador" />}
+              <span className="tabular-nums text-xs">{p.pessoas}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function LinhaPessoa({
+  pessoa: u,
+  perfilPorId,
+  acoes,
+  onAbrir,
+}: {
+  pessoa: PessoaAcesso;
+  perfilPorId: Map<number, PerfilAcesso>;
+  /** Clicar no nome abre o cadastro (o mesmo que "Editar" no ⋯). */
+  onAbrir?: () => void;
+  acoes: React.ComponentProps<typeof AcoesDaLinha>["acoes"];
+}) {
+  const sit = SITUACAO[u.situacao];
+  return (
+    <TR>
+      <TD>
+        <span className="flex items-center gap-2.5">
+          <AvatarUsuario nome={u.nome} fotoUrl={u.foto_url} tamanho="sm" />
+          <span className="min-w-0 max-w-[14rem]">
+            {onAbrir ? (
+              <button
+                type="button"
+                onClick={onAbrir}
+                className="block max-w-full truncate text-left font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {u.nome}
+              </button>
+            ) : (
+              <span className="block truncate font-medium">{u.nome}</span>
+            )}
+            <span className="block truncate text-xs text-foreground-muted" title={u.email ?? undefined}>
+              {u.email ?? "sem e-mail"}
+            </span>
+          </span>
+        </span>
+      </TD>
+      <TD>
+        {u.perfis.length === 0 ? (
+          <span className="text-sm text-foreground-muted" title="Sem perfil a pessoa entra, mas não vê nenhuma área.">
+            Nenhum perfil
+          </span>
+        ) : (
+          <span className="flex flex-wrap gap-1">
+            {u.perfis.map((id) => {
+              const p = perfilPorId.get(id);
+              if (!p) return null;
+              return (
+                <span
+                  key={id}
+                  title={p.resumo}
+                  className="inline-flex max-w-[11rem] items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-xs text-foreground"
+                >
+                  <BolinhaCor cor={corDoPerfil(p)} />
+                  <span className="truncate">{p.nome}</span>
+                </span>
+              );
+            })}
+          </span>
+        )}
+      </TD>
+      <TD className="text-sm text-foreground-muted">
+        <span className="block max-w-[10rem] truncate" title={u.lotacao ?? undefined}>
+          {u.lotacao ?? "—"}
+        </span>
+      </TD>
+      <TD>
+        <Badge intent={sit.intent} title={sit.dica}>
+          {sit.rotulo}
+        </Badge>
+        <span className="mt-1 block whitespace-nowrap text-xs text-foreground-muted">
+          Último acesso: {ultimoAcesso(u.ultimo_acesso_em).toLowerCase()}
+        </span>
+      </TD>
+      <TD className="text-right">
+        <AcoesDaLinha acoes={acoes} visiveis={0} />
+      </TD>
+    </TR>
+  );
 }
 
 /**
- * Grupos do usuário: lista de marcar com a contagem do que já foi escolhido
- * e, quando a lista é longa, uma busca — numa prefeitura com dezenas de
- * grupos, rolar uma caixa de 40 linhas atrás de um nome era o gargalo.
+ * Perfis da pessoa: lista de marcar com a frase de cada perfil (o que ele
+ * deixa ver) e, quando a lista é longa, uma busca. Perfil de Administrador só
+ * aparece habilitado para quem é Administrador — o servidor recusa o resto.
  */
-function EscolhaGrupos({
-  grupos,
+function EscolhaPerfis({
+  perfis,
   carregando,
   selecionados,
   onAlternar,
+  souAdministrador,
 }: {
-  grupos: Grupo[];
+  perfis: PerfilAcesso[];
   carregando: boolean;
   selecionados: number[];
   onAlternar: (id: number) => void;
+  souAdministrador: boolean;
 }) {
   const [busca, setBusca] = useState("");
   const ordenados = useMemo(
-    () => [...grupos].sort((a, b) => a.grupo.localeCompare(b.grupo, "pt-BR")),
-    [grupos],
+    () => [...perfis].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    [perfis],
   );
   const termo = semAcento(busca.trim());
-  const visiveis = termo ? ordenados.filter((g) => semAcento(g.grupo).includes(termo)) : ordenados;
+  const visiveis = termo ? ordenados.filter((g) => semAcento(g.nome).includes(termo)) : ordenados;
   const n = selecionados.length;
 
   return (
-    <fieldset aria-describedby="grupos-dica">
+    <fieldset aria-describedby="perfis-dica">
       <legend className="mb-1 flex w-full items-baseline justify-between gap-3 text-sm font-medium text-foreground">
-        Grupos
+        Perfis
         <span className="text-xs font-normal text-foreground-muted" aria-live="polite">
           {n === 0 ? "nenhum marcado" : n === 1 ? "1 marcado" : `${n} marcados`}
         </span>
       </legend>
-      <p id="grupos-dica" className="mb-2 text-xs text-foreground-muted">
-        O grupo decide o que a pessoa pode fazer. As permissões de cada grupo ficam em Grupos
-        &amp; Permissões.
+      <p id="perfis-dica" className="mb-2 text-xs text-foreground-muted">
+        O perfil decide o que a pessoa vê e faz. Com mais de um, vale a soma.
       </p>
-      {grupos.length > GRUPOS_COM_BUSCA && (
+      {perfis.length > PERFIS_COM_BUSCA && (
         <div className="relative mb-2">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-subtle"
@@ -750,34 +1048,46 @@ function EscolhaGrupos({
           <Input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Filtrar grupos…"
-            aria-label="Filtrar grupos"
+            placeholder="Filtrar perfis…"
+            aria-label="Filtrar perfis"
             className="pl-9"
           />
         </div>
       )}
-      <div className="grid max-h-48 grid-cols-1 gap-0.5 overflow-y-auto rounded-md border border-border p-1.5 sm:grid-cols-2">
-        {carregando && (
-          <p className="px-2 py-1.5 text-sm text-foreground-muted">Carregando grupos…</p>
+      <div className="max-h-64 space-y-0.5 overflow-y-auto rounded-md border border-border p-1.5">
+        {carregando && <p className="px-2 py-1.5 text-sm text-foreground-muted">Carregando perfis…</p>}
+        {!carregando && perfis.length === 0 && (
+          <p className="px-2 py-1.5 text-sm text-foreground-muted">Nenhum perfil cadastrado ainda.</p>
         )}
-        {!carregando && grupos.length === 0 && (
-          <p className="px-2 py-1.5 text-sm text-foreground-muted">Nenhum grupo cadastrado ainda.</p>
-        )}
-        {!carregando && grupos.length > 0 && visiveis.length === 0 && (
-          <p className="px-2 py-1.5 text-sm text-foreground-muted">Nenhum grupo com esse nome.</p>
+        {!carregando && perfis.length > 0 && visiveis.length === 0 && (
+          <p className="px-2 py-1.5 text-sm text-foreground-muted">Nenhum perfil com esse nome.</p>
         )}
         {visiveis.map((g) => {
           const marcado = selecionados.includes(g.id);
+          const travado = g.administrador && !souAdministrador;
           return (
             <label
               key={g.id}
+              title={travado ? "Só um Administrador dá ou tira o perfil de Administrador." : undefined}
               className={cn(
-                "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors duration-fast hover:bg-muted",
-                marcado && "font-medium text-foreground",
+                "flex items-start gap-2 rounded px-2 py-1.5 text-sm transition-colors duration-fast",
+                travado ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted",
               )}
             >
-              <Checkbox checked={marcado} onChange={() => onAlternar(g.id)} />
-              {g.grupo}
+              <Checkbox
+                checked={marcado}
+                disabled={travado}
+                onChange={() => onAlternar(g.id)}
+                className="mt-0.5"
+                aria-label={g.nome}
+              />
+              <span className="min-w-0">
+                <span className={cn("flex items-center gap-1.5", marcado && "font-medium text-foreground")}>
+                  <BolinhaCor cor={corDoPerfil(g)} />
+                  {g.nome}
+                </span>
+                <span className="block text-xs text-foreground-muted">{g.resumo}</span>
+              </span>
             </label>
           );
         })}

@@ -29,6 +29,8 @@ const IGNORAR_DIR = new Set(["node_modules", ".next", "coverage", "__tests__"]);
 export const ALLOWLIST = {
   "lib/chart-theme.ts":
     "ponte única entre tokens CSS e bibliotecas de gráfico (recharts/xyflow), que não leem CSS custom properties",
+  "components/acessos/niveis.ts":
+    "paleta de cor de PERFIL: é dado gravado no banco (utils.grupo.cor, CHECK #RRGGBB), não tema; só pinta a bolinha do perfil, o texto fica em token",
 };
 
 const PALETA =

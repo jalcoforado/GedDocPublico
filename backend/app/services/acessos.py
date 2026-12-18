@@ -45,12 +45,14 @@ from .acessos_catalogo import (
     AREAS,
     FLAGS_DO_NIVEL,
     NOME_MODULO,
+    ROTULO_NIVEL,
     Area,
     aplicar_dependencias,
     nivel_da_area,
     normalizar_nivel,
 )
 from .audit import log as audit_log
+from .foto_usuario import url_da_foto
 from .modulos import slugs_contratados
 from .papeis import MSG_PROPRIOS_GRUPOS, exigir_super_usuario, valor_do_nivel
 
@@ -710,7 +712,10 @@ async def previa(
             x, y = antes[a.chave], depois[a.chave]
             if x == y:
                 continue
-            (ganha if ordem[y] > ordem[x] else perde).append(a.nome)
+            # Poder é sim/não: o nome basta. Nas outras, o degrau diz o
+            # tamanho da mudança ("Processos: Operar → Consultar").
+            texto = a.nome if a.tipo == "poder" else f"{a.nome}: {ROTULO_NIVEL[x]} → {ROTULO_NIVEL[y]}"
+            (ganha if ordem[y] > ordem[x] else perde).append(texto)
     pessoas = int(
         (
             await db.execute(
@@ -805,6 +810,7 @@ async def listar_pessoas(db: AsyncSession, tenant_id: int) -> list[dict]:
                 "administrador": u.id in admins,
                 "situacao": situacao,
                 "ultimo_acesso_em": u.ultimo_acesso_em,
+                "foto_url": url_da_foto(u.id, u.foto_arquivo),
             }
         )
     return saida

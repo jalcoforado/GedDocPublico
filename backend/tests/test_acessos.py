@@ -267,7 +267,7 @@ async def test_previa_diz_o_que_muda_sem_gravar(admin_engine, cenario, client):
         f"{BASE}/perfis/{c['grupo_op']}/previa", json={"acessos": {"frota": "operar"}}
     )
     assert r.status_code == 200, r.text
-    assert r.json()["ganha"] == ["Frota pública"]
+    assert r.json()["ganha"] == ["Frota pública: Sem acesso → Operar"]
     assert r.json()["perde"] == []
     assert r.json()["pessoas"] == 1
     assert await _flags(admin_engine, c["grupo_op"]) == {}
@@ -396,12 +396,20 @@ async def test_login_grava_ultimo_acesso(admin_engine, cenario):
             await s.execute(text("SELECT email FROM utils.usuario WHERE id = :u"), {"u": c["alvo"]})
         ).scalar_one()
         await s.commit()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as cli:
-        r = await cli.post(
-            "/api/v2/auth/login",
-            json={"email": email, "senha": "senha-de-teste-123"},
-            headers={"Host": f"{c['slug']}.aprimora.local"},
-        )
+    from app.database import engine as app_engine
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as cli:
+            r = await cli.post(
+                "/api/v2/auth/login",
+                json={"email": email, "senha": "senha-de-teste-123"},
+                headers={"Host": f"{c['slug']}.aprimora.local"},
+            )
+    finally:
+        # O login passa pelo TenantMiddleware e pelo `get_db` reais: sem isto o
+        # pool do app sobrevive ao event loop deste teste e o próximo teste
+        # HTTP morre com "Event loop is closed" (ver conftest, §1.0.9).
+        await app_engine.dispose()
     assert r.status_code == 200, r.text
     async with _sm(admin_engine)() as s:
         quando = (
