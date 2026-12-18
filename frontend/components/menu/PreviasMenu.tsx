@@ -54,6 +54,42 @@ function LinhaMenu({ ativa = false, curta = false }: { ativa?: boolean; curta?: 
   );
 }
 
+// ── Onde fica o menu ─────────────────────────────────────────────────────
+
+export function PreviaLateral() {
+  return (
+    <Tela>
+      <Cabecalho />
+      <span className="flex min-h-0 flex-1">
+        <span className="flex w-[28%] shrink-0 flex-col gap-[1px] bg-sidebar p-1">
+          <LinhaMenu ativa />
+          <LinhaMenu curta />
+          <LinhaMenu />
+          <LinhaMenu curta />
+          <LinhaMenu />
+        </span>
+        <Conteudo />
+      </span>
+    </Tela>
+  );
+}
+
+export function PreviaTopo() {
+  return (
+    <Tela>
+      <Cabecalho />
+      <span className="flex h-3 shrink-0 items-center gap-1.5 bg-sidebar px-1.5">
+        <span className="h-[3px] w-4 rounded-full bg-white" />
+        <span className="h-[3px] w-5 rounded-full bg-white/50" />
+        <span className="h-[3px] w-3 rounded-full bg-white/50" />
+        <span className="h-[3px] w-5 rounded-full bg-white/50" />
+        <span className="ml-auto h-[3px] w-4 rounded-full bg-white/50" />
+      </span>
+      <Conteudo />
+    </Tela>
+  );
+}
+
 function Ponto({ ativo = false }: { ativo?: boolean }) {
   return <span className={`h-1.5 w-1.5 rounded-[2px] ${ativo ? "bg-white" : "bg-white/50"}`} />;
 }
@@ -134,7 +170,7 @@ export function PreviaAutomatico() {
 // passa por trás do menu (Expandido, Recolhido) o vidro só clareia o tom: a
 // prévia mostra isso honestamente.
 
-export type ModoPrevia = "expandido" | "recolhido" | "automatico";
+export type ModoPrevia = "expandido" | "recolhido" | "automatico" | "topo";
 
 // Cores de demonstração, fora dos tokens de propósito: são "a página de trás".
 const COR = {
@@ -200,6 +236,17 @@ export function PreviaFundoMenu({ modo, fundo }: { modo: ModoPrevia; fundo: CSSP
           style={{ borderColor: "rgba(255,255,255,.1)", ...fundo }}
         >
           <Itens rotulos />
+        </span>
+      )}
+      {modo === "topo" && (
+        // Menu no topo: a barra sob o cabeçalho, com as abas; a página passa por baixo.
+        <span className="absolute inset-x-0 top-5 z-10 flex h-6 items-center gap-2 bg-sidebar px-2" style={fundo}>
+          {[true, false, false, false].map((ativo, i) => (
+            <span key={i} className="flex items-center gap-1">
+              <span className={`h-2 w-2 shrink-0 rounded-[2px] ${ativo ? "bg-white" : "bg-white/60"}`} />
+              <span className={`h-[4px] w-8 rounded-full ${ativo ? "bg-white" : "bg-white/60"}`} />
+            </span>
+          ))}
         </span>
       )}
     </span>

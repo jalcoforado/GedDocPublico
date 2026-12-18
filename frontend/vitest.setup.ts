@@ -14,6 +14,7 @@ afterEach(() => esquecerSessao());
 afterEach(() => {
   zerarPreferenciasMenu();
   if (typeof document !== "undefined") delete document.documentElement.dataset.menuModo;
+  if (typeof document !== "undefined") delete document.documentElement.dataset.menuPosicao;
 });
 
 // jsdom não implementa ResizeObserver (o autoUpdate da Floating UI exige) nem

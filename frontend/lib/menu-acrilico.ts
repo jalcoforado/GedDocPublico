@@ -133,3 +133,16 @@ export function useSemTransparencia(): boolean {
   }, []);
   return sem;
 }
+
+/** O modo escuro está ligado? (classe `dark` no `<html>`.) Acompanha a troca. */
+export function useTemaEscuro(): boolean {
+  const [escuro, setEscuro] = useState(false);
+  useEffect(() => {
+    const ver = () => setEscuro(document.documentElement.classList.contains("dark"));
+    ver();
+    const mo = new MutationObserver(ver);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
+  return escuro;
+}

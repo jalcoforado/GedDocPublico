@@ -12,6 +12,11 @@ import { useSyncExternalStore } from "react";
  *                      painel com as telas da seção;
  *   - `"automatico"` — cápsula flutuante só com ícones, que abre no menu
  *                      cheio, por cima da página, quando o mouse chega perto.
+ * - `posicao`: onde fica o menu — `"lateral"` (padrão) ou `"topo"` (uma barra
+ *   sob o cabeçalho, com uma aba por seção; a página ganha a largura toda).
+ *   No celular é sempre a gaveta.
+ * - `topoFixo`: com o menu no topo, a barra gruda no alto ao rolar (padrão)
+ *   ou rola junto com a página.
  * - `acrilico`: fundo do menu, de 0 (sólido, padrão) a 100 (o vidro mais
  *   claro). Vale para os três modos, só no desktop.
  *
@@ -22,9 +27,12 @@ import { useSyncExternalStore } from "react";
  */
 
 export type ModoMenu = "expandido" | "recolhido" | "automatico";
+export type PosicaoMenu = "lateral" | "topo";
 
 export interface PreferenciasMenu {
   modo: ModoMenu;
+  posicao: PosicaoMenu;
+  topoFixo: boolean;
   acrilico: number;
 }
 
@@ -34,6 +42,8 @@ export const STORAGE_SIDEBAR_COLAPSADA = "aprimora.sidebar.collapsed";
 
 export const PREFERENCIAS_MENU_PADRAO: PreferenciasMenu = {
   modo: "expandido",
+  posicao: "lateral",
+  topoFixo: true,
   acrilico: 0,
 };
 
@@ -56,6 +66,8 @@ export function lerPreferenciasMenu(): PreferenciasMenu {
     if (raw) {
       const salvo = JSON.parse(raw) as Partial<PreferenciasMenu>;
       if (modoValido(salvo.modo)) p.modo = salvo.modo;
+      if (salvo.posicao === "topo" || salvo.posicao === "lateral") p.posicao = salvo.posicao;
+      if (typeof salvo.topoFixo === "boolean") p.topoFixo = salvo.topoFixo;
       if (typeof salvo.acrilico === "number" && Number.isFinite(salvo.acrilico)) p.acrilico = limitar(salvo.acrilico);
     } else if (localStorage.getItem(STORAGE_SIDEBAR_COLAPSADA) === "1") {
       p.modo = "recolhido";
@@ -65,6 +77,8 @@ export function lerPreferenciasMenu(): PreferenciasMenu {
   }
   const marcado = document.documentElement.dataset.menuModo;
   if (modoValido(marcado)) p.modo = marcado;
+  const posicao = document.documentElement.dataset.menuPosicao;
+  if (posicao === "topo" || posicao === "lateral") p.posicao = posicao;
   else if (document.documentElement.dataset.sidebarCollapsed === "1") p.modo = "recolhido";
   return p;
 }
@@ -81,13 +95,14 @@ function snapshot(): PreferenciasMenu {
 function marcarHtml(p: PreferenciasMenu) {
   const html = document.documentElement;
   html.dataset.menuModo = p.modo;
+  html.dataset.menuPosicao = p.posicao;
   if (p.modo === "recolhido") html.dataset.sidebarCollapsed = "1";
   else delete html.dataset.sidebarCollapsed;
 }
 
 export function salvarPreferenciasMenu(parcial: Partial<PreferenciasMenu>) {
-  const { modo, acrilico } = { ...snapshot(), ...parcial };
-  const novo: PreferenciasMenu = { modo, acrilico };
+  const { modo, posicao, topoFixo, acrilico } = { ...snapshot(), ...parcial };
+  const novo: PreferenciasMenu = { modo, posicao, topoFixo, acrilico };
   novo.acrilico = limitar(novo.acrilico);
   atual = novo;
   try {
@@ -128,6 +143,8 @@ export function usePreferenciasMenu() {
   return {
     ...prefs,
     setModo: (modo: ModoMenu) => salvarPreferenciasMenu({ modo }),
+    setPosicao: (posicao: PosicaoMenu) => salvarPreferenciasMenu({ posicao }),
+    setTopoFixo: (topoFixo: boolean) => salvarPreferenciasMenu({ topoFixo }),
     setAcrilico: (acrilico: number) => salvarPreferenciasMenu({ acrilico }),
   };
 }

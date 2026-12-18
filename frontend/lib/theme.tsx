@@ -161,7 +161,9 @@ export const THEME_INIT_SCRIPT = `
     }
     // Modo do menu lateral (Expandido/Recolhido/Automático, dezembro de 2026):
     // mesma razão — o 1º render já sai no modo certo. Só valor conhecido.
-    var m = JSON.parse(localStorage.getItem("aprimora.menu") || "{}").modo;
+    var menu = JSON.parse(localStorage.getItem("aprimora.menu") || "{}");
+    var m = menu.modo;
+    if (menu.posicao === "topo" || menu.posicao === "lateral") document.documentElement.dataset.menuPosicao = menu.posicao;
     if (m === "expandido" || m === "recolhido" || m === "automatico") {
       document.documentElement.dataset.menuModo = m;
       if (m === "recolhido") document.documentElement.dataset.sidebarCollapsed = "1";

@@ -85,7 +85,8 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           </button>
         ) : null}
         {/* No desktop o hambúrguer comanda o menu lateral: Expandido ↔
-            Recolhido, e no Automático só abre/fecha a cápsula. */}
+            Recolhido, e no Automático só abre/fecha a cápsula. Com o menu
+            no topo não há barra lateral para comandar: ele some. */}
         <button
           type="button"
           onClick={alternarMenuDesktop}
@@ -95,7 +96,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             hidden h-10 w-10 shrink-0 items-center justify-center rounded-md
             text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
-            md:inline-flex
+            md:inline-flex md:[[data-menu-posicao=topo]_&]:hidden
           "
         >
           <Menu className="h-5 w-5" aria-hidden="true" />

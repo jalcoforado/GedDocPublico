@@ -34,7 +34,7 @@ export function ShellCarregando({ comMenuLateral = false }: { comMenuLateral?: b
         {comMenuLateral && (
           <div
             aria-hidden="true"
-            className="hidden w-[264px] shrink-0 flex-col gap-2 [[data-menu-modo=recolhido]_&]:w-[68px] [[data-menu-modo=recolhido]_&]:px-2 [[data-menu-modo=automatico]_&]:w-[68px] [[data-menu-modo=automatico]_&]:px-2 border-r border-sidebar-border bg-sidebar px-4 pt-5 md:flex"
+            className="hidden w-[264px] shrink-0 flex-col gap-2 [[data-menu-modo=recolhido]_&]:w-[68px] [[data-menu-modo=recolhido]_&]:px-2 [[data-menu-modo=automatico]_&]:w-[68px] [[data-menu-modo=automatico]_&]:px-2 border-r border-sidebar-border bg-sidebar px-4 pt-5 md:flex md:[[data-menu-posicao=topo]_&]:hidden"
           >
             <div className="mb-4 h-11 rounded-button bg-sidebar-accent" />
             {Array.from({ length: 8 }).map((_, i) => (
