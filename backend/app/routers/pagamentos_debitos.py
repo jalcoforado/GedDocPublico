@@ -67,6 +67,7 @@ from ..services.anexos import AnexoError
 from ..services.html_pdf import html_to_pdf_bytes
 from ..services.relatorios_comum import hora_local
 from ..services.permissoes import load_permissions
+from ..utils.relogio import hoje_brasilia
 
 # Etapa do rito -> transação que representa aquela etapa. Compartilhado por
 # `solicitar-ajuste`, pedido adicional, responder e cancelar: em todos, "quem
@@ -1214,7 +1215,6 @@ async def minha_fila(unidade: int | None = None,
                      usuario: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                      tenant_id: int = Depends(require_tenant_id),
                      db: AsyncSession = Depends(get_db)):
-    from datetime import date as _date
     perms = await load_permissions(db, usuario.id, tenant_id=tenant_id)
     tem = (lambda c: True) if perms.is_super_usuario else \
         (lambda c: any(p.codigo == c for p in perms.items))
@@ -1272,7 +1272,7 @@ async def minha_fila(unidade: int | None = None,
                         parcelas_liberar.append(ParcelaFilaOut(
                             id=p.id, id_debito=d.id, numero=p.numero, valor=p.valor,
                             vencimento=p.vencimento, nome_fornecedor=nomes.get(d.id_fornecedor, "?"),
-                            descricao_debito=d.descricao, vencida=p.vencimento < _date.today()))
+                            descricao_debito=d.descricao, vencida=p.vencimento < hoje_brasilia()))
             fila.liberar = sorted(parcelas_liberar, key=lambda x: x.vencimento)
         if tem("pagamento_pagar"):
             parcelas_pagar = []
@@ -1282,6 +1282,6 @@ async def minha_fila(unidade: int | None = None,
                         parcelas_pagar.append(ParcelaFilaOut(
                             id=p.id, id_debito=d.id, numero=p.numero, valor=p.valor,
                             vencimento=p.vencimento, nome_fornecedor=nomes.get(d.id_fornecedor, "?"),
-                            descricao_debito=d.descricao, vencida=p.vencimento < _date.today()))
+                            descricao_debito=d.descricao, vencida=p.vencimento < hoje_brasilia()))
             fila.pagar = sorted(parcelas_pagar, key=lambda x: x.vencimento)
     return fila

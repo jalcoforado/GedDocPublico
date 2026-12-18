@@ -48,7 +48,7 @@ from ..schemas.relatorio_montado import (
     ResultadoMontado,
     TotaisMontado,
 )
-from ..utils.relogio import agora_utc
+from ..utils.relogio import agora_utc, hoje_brasilia
 from .relatorios import _base as recorte_da_lista
 from .relatorios import _pct
 from .relatorios_comum import (
@@ -160,7 +160,7 @@ def catalogo() -> CatalogoMontado:
 
 
 def hoje_local() -> date:
-    return hora_local(agora_utc()).date()
+    return hoje_brasilia()
 
 
 def resolver_periodo(p: PeriodoMontado, hoje: date) -> tuple[date | None, date | None]:

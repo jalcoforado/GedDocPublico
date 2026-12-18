@@ -23,6 +23,7 @@ from . import pagamentos_caixa as caixa
 from . import pagamentos_debitos as deb
 from . import pagamentos_estados as est
 from . import pagamentos_panorama as panorama
+from ..utils.relogio import dia_brasilia, hoje_brasilia
 
 # Traduções de status legado (§4.5) para as três dimensões — F5.
 # "Tem reserva na conta pagadora": autorizada e nem paga nem conciliada
@@ -63,7 +64,7 @@ def _mes_inicial(hoje: date, meses: int) -> date:
 async def montar_dashboard(db: AsyncSession, *, tenant_id: int, meses: int = 12,
                            filtros: dict[str, int] | None = None) -> DashboardOut:
     meses = _meses_validos(meses)
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     inicio = _mes_inicial(hoje, meses)
 
     fluxo_mensal = await _fluxo_mensal(db, tenant_id=tenant_id, inicio=inicio, meses=meses, hoje=hoje)
@@ -505,7 +506,7 @@ async def _alertas(db, *, tenant_id: int, hoje: date, limite: int = 10,
     contas_desatualizadas: list[ContaDesatualizadaItem] = []
     for c in painel:
         atualizado = await caixa.ultima_atualizacao_conta(db, tenant_id=tenant_id, conta_id=c.id_conta)
-        if atualizado is None or atualizado.date() < hoje:
+        if atualizado is None or dia_brasilia(atualizado) < hoje:
             contas_desatualizadas.append(ContaDesatualizadaItem(
                 id_conta=c.id_conta, nome=c.nome, atualizado_em=atualizado))
 
@@ -532,7 +533,7 @@ async def drill_parcelas(db: AsyncSession, *, tenant_id: int, tipo: str,
     # O comprometido é da conta: não aceita secretaria (o cartão não a aplica).
     if tipo == "comprometido":
         unidade = None
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     itens = await panorama.itens_de_parcela(
         db, tenant_id=tenant_id,
         filtro=filtro_parcelas(tenant_id, tipo, hoje, conta_id, unidade=unidade))
@@ -579,7 +580,7 @@ async def _itens_movimentacao(db: AsyncSession, filtro: tuple, *, tenant_id: int
 
 async def drill_pago_no_mes(db: AsyncSession, *, tenant_id: int,
                             unidade: int | None = None) -> ItensMovimentacaoOut:
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     itens = await _itens_movimentacao(db, (filtro_pago_no_mes(tenant_id, hoje, unidade),),
                                       tenant_id=tenant_id)
     return ItensMovimentacaoOut(chave="pago_no_mes", rotulo="Pago no mês", itens=itens)
@@ -589,7 +590,7 @@ async def drill_pago_no_periodo(db: AsyncSession, *, tenant_id: int, meses: int,
                                 filtros: dict[str, int] | None) -> ItensMovimentacaoOut:
     """Os pagamentos dos gráficos de despesa paga, com o recorte ativo: a soma
     é o "Pago no recorte" e o total de cada gráfico."""
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     inicio = _mes_inicial(hoje, _meses_validos(meses))
     filtros = {k: v for k, v in (filtros or {}).items() if v is not None}
     itens = await _itens_movimentacao(db, _filtro_pago(tenant_id, inicio, filtros), tenant_id=tenant_id)
@@ -601,7 +602,7 @@ async def drill_fluxo(db: AsyncSession, *, tenant_id: int, meses: int, mes: str,
     """Uma barra do "Fluxo de caixa mensal": as entradas ou saídas do mês."""
     if tipo not in ("ENTRADA", "SAIDA"):
         return None
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     inicio = _mes_inicial(hoje, _meses_validos(meses))
     itens = await _itens_movimentacao(
         db, (filtro_fluxo(tenant_id, inicio), _mes_de(MovimentacaoConta.data) == mes,

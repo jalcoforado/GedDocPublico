@@ -21,6 +21,7 @@ from ..schemas.pagamentos import (
     FornecedorCreate, FornecedorUpdate, DadosBancarios,
     FonteCreate, FonteUpdate, NaturezaCreate, NaturezaUpdate,
 )
+from ..utils.relogio import hoje_brasilia
 
 
 def _utcnow() -> datetime:
@@ -325,7 +326,7 @@ async def atualizar_conta(db: AsyncSession, *, tenant_id: int, conta_id: int,
         db.add(ContaFonteHistorico(
             tenant_id=tenant_id, id_conta=c.id, id_fonte_anterior=c.id_fonte_recursos,
             id_fonte_nova=nova_fonte, justificativa=justificativa.strip(),
-            vigencia=_utcnow().date(), id_usuario=usuario_id, criado_em=_utcnow()))
+            vigencia=hoje_brasilia(), id_usuario=usuario_id, criado_em=_utcnow()))
     for k, v in dados.items():
         setattr(c, k, v)
     c.atualizado_em = _utcnow(); await db.commit(); await db.refresh(c)

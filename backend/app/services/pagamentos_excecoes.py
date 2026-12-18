@@ -34,6 +34,7 @@ from ..models import (
     MovimentacaoConta, OrdemPagamento, OrdemPagamentoDebito,
 )
 from . import pagamentos_estados as est
+from ..utils.relogio import hoje_brasilia
 
 # Marcador que `pagamentos_autorizacao.autorizar_lote` ainda grava no texto do
 # histórico. NÃO é mais fonte de consulta (ver docstring); fica aqui porque o
@@ -211,7 +212,7 @@ async def _lancamentos_nao_conciliados(db: AsyncSession, tenant_id: int, limite:
         .order_by(LancamentoExtrato.data)
     )
     linhas, exc.total = await _colher(db, stmt, limite)
-    hoje = date.today()
+    hoje = hoje_brasilia()
     exc.itens = [
         _linha(id_lancamento=r[0], data=r[1], historico=r[2], valor=r[3], tipo=r[4],
                favorecido=r[5], dias_em_aberto=(hoje - r[1]).days if r[1] else None)
@@ -299,7 +300,7 @@ async def relatorio_excecoes(
         await _lancamentos_nao_conciliados(db, tenant_id, limite_por_regra),
     ]
     return {
-        "gerado_em": date.today().isoformat(),
+        "gerado_em": hoje_brasilia().isoformat(),
         "total_excecoes": sum(e.total for e in excecoes),
         "regras": [
             {

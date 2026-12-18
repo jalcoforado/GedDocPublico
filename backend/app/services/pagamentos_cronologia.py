@@ -29,6 +29,7 @@ from ..schemas.pagamentos import (
     ExcecaoCronologicaOut, FilaCronologicaGrupo, PosicaoDebitoOut, PosicaoFilaItem,
 )
 from . import pagamentos_estados as est
+from ..utils.relogio import hoje_brasilia
 
 CATEGORIAS = ("BENS", "LOCACOES", "SERVICOS", "OBRAS")
 
@@ -342,7 +343,7 @@ async def _fornecedor_regular(db: AsyncSession, *, tenant_id: int, fornecedor_id
 
 
 async def _tem_bloqueio(db: AsyncSession, *, tenant_id: int, id_conta_pagadora: int) -> bool:
-    hoje = date.today()
+    hoje = hoje_brasilia()
     stmt = select(func.count(BloqueioSaldo.id)).where(
         BloqueioSaldo.tenant_id == tenant_id, BloqueioSaldo.id_conta == id_conta_pagadora,
         BloqueioSaldo.ativo.is_(True), BloqueioSaldo.excluido.is_(False),

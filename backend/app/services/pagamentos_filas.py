@@ -22,6 +22,7 @@ from . import pagamentos_autorizacao as aut
 from . import pagamentos_caixa as caixa
 from . import pagamentos_estados as est
 from .pagamentos_debitos import nomes_fornecedores, nomes_usuarios
+from ..utils.relogio import hoje_brasilia
 
 
 async def _contas_by_id(db, *, tenant_id: int, ids: set[int]) -> dict[int, ContaBancaria]:
@@ -182,7 +183,7 @@ async def fila_liberacao(db: AsyncSession, *, tenant_id: int) -> list[FilaLibera
     nomes_f = await nomes_fornecedores(db, tenant_id=tenant_id, ids={d.id_fornecedor for d in debitos})
     ops = await _ops_recentes(db, tenant_id=tenant_id, debito_ids=set(debitos_por_id.keys()))
     qtds = await _qtd_parcelas_por_debito(db, tenant_id=tenant_id, debito_ids=set(debitos_por_id.keys()))
-    hoje = datetime.utcnow().date()
+    hoje = hoje_brasilia()
 
     por_conta: dict[int, list[Parcela]] = {}
     for p in parcelas:
@@ -243,7 +244,7 @@ async def fila_tesouraria(db: AsyncSession, *, tenant_id: int) -> FilaTesouraria
     qtds = await _qtd_parcelas_por_debito(db, tenant_id=tenant_id, debito_ids=debito_ids)
     liberadores = {p.id_usuario_liberacao for p in liberadas if p.id_usuario_liberacao}
     nomes_lib = await nomes_usuarios(db, tenant_id=tenant_id, ids=liberadores)
-    hoje = datetime.utcnow().date()
+    hoje = hoje_brasilia()
 
     def _item(p: Parcela, *, para_pagas: bool) -> ParcelaTesourariaItem:
         d = debitos_por_id[p.id_debito]

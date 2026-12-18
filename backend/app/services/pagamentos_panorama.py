@@ -31,6 +31,7 @@ from ..schemas.pagamentos import (
     ItensEtapaPanoramaOut, PanoramaVisaoGeralOut, SecretariaFiltroItem,
 )
 from . import pagamentos_estados as est
+from ..utils.relogio import FUSO_BRASILIA, hoje_brasilia, inicio_do_dia_utc
 
 _ABERTAS = ("A_PAGAR", "LIBERADA")
 _TEM_RESERVA = and_(Debito.situacao_tramitacao == est.AUTORIZADA,
@@ -118,8 +119,13 @@ def _faixa(dias: int) -> int:
 
 
 def _semana_de(coluna):
-    """Segunda-feira da semana da data, como texto 'AAAA-MM-DD'."""
-    return func.to_char(func.date_trunc("week", coluna), "YYYY-MM-DD")
+    """Segunda-feira da semana da data, como texto 'AAAA-MM-DD'.
+
+    `coluna` guarda o instante em UTC sem fuso: converte para Brasília antes
+    de truncar, senão o que entra domingo depois das 21h cai na semana
+    seguinte (SI-101)."""
+    local = func.timezone(FUSO_BRASILIA.key, func.timezone("UTC", coluna))
+    return func.to_char(func.date_trunc("week", local), "YYYY-MM-DD")
 
 
 def _filtro_entraram(tenant_id: int, unidade: int | None = None):
@@ -156,7 +162,7 @@ async def secretarias_com_despesa(db: AsyncSession, *,
 async def montar_panorama(db: AsyncSession, *, tenant_id: int,
                           unidade: int | None = None) -> PanoramaVisaoGeralOut:
     agora = _utcnow()
-    hoje = agora.date()
+    hoje = hoje_brasilia()
 
     # ---------------------------------------------------- valor por etapa
     etapas: list[EtapaValorItem] = []
@@ -194,13 +200,13 @@ async def montar_panorama(db: AsyncSession, *, tenant_id: int,
     semana = _semana_de(Debito.criado_em)
     criados = dict((await db.execute(
         select(semana, func.count(Debito.id))
-        .where(_filtro_entraram(tenant_id, unidade), Debito.criado_em >= inicio)
+        .where(_filtro_entraram(tenant_id, unidade), Debito.criado_em >= inicio_do_dia_utc(inicio))
         .group_by(semana))).all())
 
     semana_h = _semana_de(DebitoHistorico.criado_em)
     autorizados = dict((await db.execute(
         select(semana_h, func.count(DebitoHistorico.id))
-        .where(_filtro_autorizadas(tenant_id, unidade), DebitoHistorico.criado_em >= inicio)
+        .where(_filtro_autorizadas(tenant_id, unidade), DebitoHistorico.criado_em >= inicio_do_dia_utc(inicio))
         .group_by(semana_h))).all())
 
     fluxo: list[FluxoSemanalItem] = []
@@ -269,7 +275,7 @@ async def itens_de_parcela(db: AsyncSession, *, tenant_id: int, filtro) -> list[
     """Linhas de drill-down de PARCELA para um filtro sobre `Parcela` + `Debito`
     (o join já vem feito). Quem chama passa o MESMO filtro do número que o
     drill explica — etapa do panorama, comprometido da conta (SI-85)."""
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     qtd_parcelas = (select(func.count(Parcela.id))
                     .where(Parcela.tenant_id == tenant_id,
                            Parcela.id_debito == Debito.id,

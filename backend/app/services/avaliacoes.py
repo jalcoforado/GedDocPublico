@@ -48,6 +48,7 @@ from .sigilo import (
     pode_acessar,
     tem_vinculo,
 )
+from ..utils.relogio import hoje_brasilia
 
 log = logging.getLogger(__name__)
 
@@ -151,7 +152,7 @@ def devolvido_sem_reenvio():
 def pedido_com_prazo_vencido():
     """Pedido pendente com prazo antes de hoje — o filtro "prazo vencido" das
     caixas e o indicador do Panorama (SI-81): uma regra só para os dois."""
-    return and_(AvaliacaoPedido.situacao == "pendente", AvaliacaoPedido.prazo < date.today())
+    return and_(AvaliacaoPedido.situacao == "pendente", AvaliacaoPedido.prazo < hoje_brasilia())
 
 
 async def _devolvido_sem_reenvio_da_cadeia(
@@ -341,7 +342,7 @@ async def criar_pedido(
         raise AvaliacaoNaoEncontrada("Processo não encontrado")
     if processo.situacao == "rascunho":
         raise AvaliacaoConflito("Processo em rascunho: protocole-o antes de pedir avaliação.")
-    if dados.prazo is not None and dados.prazo < date.today():
+    if dados.prazo is not None and dados.prazo < hoje_brasilia():
         raise AvaliacaoInvalida("O prazo não pode ser uma data passada.")
 
     avaliador = await _validar_avaliador(

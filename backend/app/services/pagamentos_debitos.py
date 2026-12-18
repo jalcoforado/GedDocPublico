@@ -18,6 +18,7 @@ from . import pagamentos_cronologia as cron
 from . import pagamentos_estados as est
 from . import pagamentos_guardas as grd
 from . import pagamentos_versionamento as pv
+from ..utils.relogio import hoje_brasilia
 
 
 def _utcnow() -> datetime:
@@ -792,7 +793,7 @@ async def confirmar_liquidacao(db: AsyncSession, *, tenant_id: int, debito_id: i
     que regrava o marco e deixa histórico `MARCO_REGRAVADO`."""
     d = await obter_debito(db, tenant_id=tenant_id, debito_id=debito_id)
     _exigir_pre_autorizacao(d)
-    data_liquidacao = data_liquidacao or _utcnow().date()
+    data_liquidacao = data_liquidacao or hoje_brasilia()
 
     contrato = await cron.obter_contrato(db, tenant_id=tenant_id, id_contrato=d.id_contrato)
     if cron.categoria_do_debito(d, contrato) is None:
