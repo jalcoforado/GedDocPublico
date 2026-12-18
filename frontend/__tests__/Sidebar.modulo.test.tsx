@@ -107,28 +107,38 @@ describe("menu único", () => {
     expect(cadastros.map((a) => a.getAttribute("href"))).toEqual(["/cadastros"]);
   });
 
-  it("seções por ÁREA (não por módulo), Administração por último e fechada", async () => {
+  // O botão da seção traz o nome e o contador de telas ("Mobilidade7").
+  const secoes = () =>
+    screen
+      .getAllByRole("button")
+      .filter((b) => b.hasAttribute("aria-expanded"))
+      .map((b) => ({ b, nome: (b.textContent ?? "").trim().replace(/\d+$/, "") }))
+      .filter(({ nome }) => /^(Atendimento|Financeiro|Mobilidade|Protocolo|Pagamentos|Frota|Transporte Regulado|Administração)$/.test(nome));
+
+  it("seções por ÁREA (não por módulo), Administração por último; só a da tela atual aberta", async () => {
+    // Acordeão do menu novo (dezembro de 2026): uma seção aberta por vez — a
+    // da tela atual (Veículos → Mobilidade).
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
-    const botoes = screen
-      .getAllByRole("button")
-      .filter((b) => b.hasAttribute("aria-expanded") && /^(Atendimento|Financeiro|Mobilidade|Protocolo|Pagamentos|Frota|Transporte Regulado|Administração)$/.test(b.textContent?.trim() ?? ""));
-    expect(botoes.map((b) => b.textContent?.trim())).toEqual([
-      "Atendimento",
-      "Financeiro",
-      "Mobilidade",
-      "Administração",
-    ]);
-    const adm = botoes[botoes.length - 1];
-    expect(adm.getAttribute("aria-expanded")).toBe("false");
-    for (const b of botoes.slice(0, -1)) expect(b.getAttribute("aria-expanded")).toBe("true");
+    const lista = secoes();
+    expect(lista.map((s) => s.nome)).toEqual(["Atendimento", "Financeiro", "Mobilidade", "Administração"]);
+    expect(lista.map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["false", "false", "true", "false"]);
+  });
+
+  it("com 'Todas abertas', toda seção nasce aberta", async () => {
+    window.localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "expandido", secoes: "todas", acrilico: 0 }));
+    renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
+    await screen.findByRole("link", { name: "Caixas de trabalho" });
+    expect(secoes().every((s) => s.b.getAttribute("aria-expanded") === "true")).toBe(true);
   });
 
   it("dentro da Administração, ela abre sozinha (o item atual nunca fica escondido)", async () => {
     onde.pathname = "/m/administracao/usuarios";
     renderSidebar({ modulo: "administracao", open: true, onClose: () => {} });
-    const usuarios = await screen.findByRole("link", { name: "Usuários" });
-    await waitFor(() => expect(usuarios.closest("[id^='nav-group-']")?.className).not.toMatch(/\bhidden\b/));
+    await screen.findByRole("link", { name: "Usuários" });
+    await waitFor(() =>
+      expect(secoes().find((s) => s.nome === "Administração")?.b.getAttribute("aria-expanded")).toBe("true"),
+    );
   });
 
   it("o cabeçalho de troca de módulo saiu — a barra já é a troca", async () => {

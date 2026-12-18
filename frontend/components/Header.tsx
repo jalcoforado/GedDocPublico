@@ -11,6 +11,7 @@ import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { NotificacoesBell } from "@/components/NotificacoesBell";
 import { UnidadeAtiva } from "@/components/UnidadeAtiva";
 import { useAuth } from "@/lib/auth";
+import { EVENTO_ALTERNAR_MENU_AUTOMATICO, usePreferenciasMenu } from "@/lib/menu-preferencias";
 
 interface HeaderProps {
   /** Abre a barra lateral em gaveta (abaixo de md). */
@@ -29,10 +30,22 @@ interface HeaderProps {
  * a faixa clara a marca entra direto, em PNG transparente, e os controles
  * (feitos para fundo claro) ficam soltos. A cor do produto fica com a barra
  * lateral, logo abaixo.
+ *
+ * Dezembro de 2026, no padrão da barra do topo do IAnalisys: 64 px de altura,
+ * o hambúrguer também no desktop (recolhe/expande o menu lateral, ou abre a
+ * cápsula do menu Automático sem trocar de modo) e um fio separando a pessoa
+ * dos ícones.
  */
 export function Header({ onOpenSidebar }: HeaderProps) {
   const cmd = useCommandPalette();
   const { user } = useAuth();
+  const menu = usePreferenciasMenu();
+  const rotuloMenuDesktop =
+    menu.modo === "automatico" ? "Abrir menu" : menu.modo === "recolhido" ? "Expandir menu" : "Recolher menu";
+  function alternarMenuDesktop() {
+    if (menu.modo === "automatico") window.dispatchEvent(new Event(EVENTO_ALTERNAR_MENU_AUTOMATICO));
+    else menu.setModo(menu.modo === "recolhido" ? "expandido" : "recolhido");
+  }
   // `flex-wrap` só abaixo de sm, e só a unidade ativa quebra: ela vai para
   // uma segunda linha (`order-last basis-full`). Na mesma linha não cabia —
   // marca, hambúrguer e os controles já ocupam quase os 390px de um celular
@@ -45,7 +58,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       className="
         sticky top-0 z-sticky
         flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-1
-        px-4 py-3 pt-safe
+        px-4 py-2 pt-safe
         sm:flex-nowrap sm:gap-6 sm:px-6
       "
     >
@@ -65,6 +78,22 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
         ) : null}
+        {/* No desktop o hambúrguer comanda o menu lateral: Expandido ↔
+            Recolhido, e no Automático só abre/fecha a cápsula. */}
+        <button
+          type="button"
+          onClick={alternarMenuDesktop}
+          aria-label={rotuloMenuDesktop}
+          title={rotuloMenuDesktop}
+          className="
+            hidden h-10 w-10 shrink-0 items-center justify-center rounded-md
+            text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
+            md:inline-flex
+          "
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </button>
 
         {/* As duas marcas lado a lado, "APRIMORA | PREFEITURA" (2026-12-02):
             o produto primeiro, um fio apagado, e o município. No celular só
@@ -102,14 +131,6 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-        {user ? (
-          <div className="hidden min-w-0 border-l border-border pl-4 text-right lg:block">
-            <div className="truncate font-display text-sm font-semibold leading-tight text-foreground">
-              {user.nome}
-            </div>
-            <div className="truncate text-xs leading-tight text-foreground-muted">{user.email}</div>
-          </div>
-        ) : null}
         {/* Busca no mobile (fatia 3.4): abaixo de md o campo some — este
             ícone mantém o palette a um toque. */}
         <button
@@ -121,6 +142,17 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <Search className="h-5 w-5" aria-hidden="true" />
         </button>
         <NotificacoesBell />
+        {/* A pessoa à direita, depois de um fio (como no IAnalisys): nome e
+            e-mail ao lado da foto, a partir de lg. */}
+        <span aria-hidden="true" className="mx-1 hidden h-6 w-px shrink-0 bg-border md:block" />
+        {user ? (
+          <div className="hidden min-w-0 text-right lg:block">
+            <div className="truncate font-display text-sm font-semibold leading-tight text-foreground">
+              {user.nome}
+            </div>
+            <div className="truncate text-xs leading-tight text-foreground-muted">{user.email}</div>
+          </div>
+        ) : null}
         <AvatarPerfil />
       </div>
     </header>

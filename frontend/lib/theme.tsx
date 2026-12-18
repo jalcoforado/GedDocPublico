@@ -159,6 +159,14 @@ export const THEME_INIT_SCRIPT = `
     if (localStorage.getItem("aprimora.sidebar.collapsed") === "1") {
       document.documentElement.dataset.sidebarCollapsed = "1";
     }
+    // Modo do menu lateral (Expandido/Recolhido/Automático, dezembro de 2026):
+    // mesma razão — o 1º render já sai no modo certo. Só valor conhecido.
+    var m = JSON.parse(localStorage.getItem("aprimora.menu") || "{}").modo;
+    if (m === "expandido" || m === "recolhido" || m === "automatico") {
+      document.documentElement.dataset.menuModo = m;
+      if (m === "recolhido") document.documentElement.dataset.sidebarCollapsed = "1";
+      else delete document.documentElement.dataset.sidebarCollapsed;
+    }
   } catch (e) {}
 })();
 `.trim();
