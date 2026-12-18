@@ -30,20 +30,55 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * um brilho claro no alto e sombra no texto para o claro seguir legível sobre
  * a página clara.
  */
-export function estiloAcrilico(intensidade: number): CSSProperties {
+export function estiloAcrilico(
+  intensidade: number,
+  { flutuante = false, barraClara = false }: { flutuante?: boolean; barraClara?: boolean } = {},
+): CSSProperties {
   const t = (Math.min(100, Math.max(0, intensidade)) / 100) * ESCALA_MAX;
   if (t <= 0) return {};
-  const alto = Math.max(0.15, 1 - 0.94 * t);
-  const baixo = Math.max(0.28, 1 - 0.8 * t);
-  const filtro = "blur(5px) saturate(170%) brightness(.8)";
+  // Flutuante (a cápsula do Automático) passa POR CIMA do conteúdo, não só do
+  // fundo da página: com a tinta fina do IAnalisys, no tema claro, o texto
+  // claro do menu ficava sobre um cinza médio (texto, tabelas, cartões por
+  // trás). Ali a tinta tem piso alto — o vidro segue aparecendo no desfoque
+  // e nas bordas, mas o contraste do texto fica perto do sólido.
+  const alto = Math.max(flutuante ? 0.8 : 0.15, 1 - 0.94 * t);
+  const baixo = Math.max(flutuante ? 0.86 : 0.28, 1 - 0.8 * t);
+  // Barra clara (tema Glacial): escurecer o que está atrás deixava o vidro
+  // cinzento sob texto escuro; ali o vidro clareia em vez de escurecer.
+  const filtro = `blur(${flutuante ? 8 : 5}px) saturate(170%) brightness(${barraClara ? 1.05 : 0.8})`;
   return {
     backgroundColor: "transparent",
     backgroundImage: `${GRAO_ACRILICO}, linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 14%), linear-gradient(165deg, hsl(var(--sidebar-active) / ${r2(alto)}) 0%, hsl(var(--sidebar) / ${r2(baixo)}) 100%)`,
     backdropFilter: filtro,
     WebkitBackdropFilter: filtro,
-    borderColor: "rgba(255, 255, 255, 0.3)",
-    textShadow: t >= 0.3 ? "0 1px 2px rgba(0, 10, 32, 0.4)" : undefined,
+    borderColor: barraClara ? "rgba(15, 23, 42, 0.14)" : "rgba(255, 255, 255, 0.3)",
+    // A sombra ajuda texto CLARO sobre fundo claro; em texto escuro ela borra.
+    textShadow: !barraClara && t >= 0.3 ? "0 1px 2px rgba(0, 10, 32, 0.4)" : undefined,
   };
+}
+
+/**
+ * A barra lateral do tema atual é clara? (Glacial no modo claro é a única
+ * hoje; todas as outras são escuras.) Lê a luminosidade de `--sidebar` no
+ * `<html>` e acompanha troca de tema e de modo.
+ */
+export function barraEhClara(): boolean {
+  if (typeof window === "undefined") return false;
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--sidebar");
+  const l = /([\d.]+)%\s*$/.exec(v.trim().replace(/!important/, "").trim());
+  return !!l && Number(l[1]) > 60;
+}
+
+export function useBarraClara(): boolean {
+  const [clara, setClara] = useState(false);
+  useEffect(() => {
+    const ver = () => setClara(barraEhClara());
+    ver();
+    const mo = new MutationObserver(ver);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-skin"] });
+    return () => mo.disconnect();
+  }, []);
+  return clara;
 }
 
 // Granulado ESCURO (preto a 5%) do vidro claro dos painéis.

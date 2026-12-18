@@ -16,7 +16,7 @@ import {
   PreviaRecolhido,
 } from "@/components/menu/PreviasMenu";
 import { GlassSlider } from "@/components/ui/glass-slider";
-import { estiloAcrilico, nomeDoAcrilico, useSemTransparencia } from "@/lib/menu-acrilico";
+import { estiloAcrilico, nomeDoAcrilico, useBarraClara, useSemTransparencia } from "@/lib/menu-acrilico";
 import { type ModoMenu, usePreferenciasMenu } from "@/lib/menu-preferencias";
 import { type Skin, SKINS } from "@/lib/skins";
 import { type Theme, useTheme, type ThemePreference } from "@/lib/theme";
@@ -165,6 +165,7 @@ function PreferenciasDoMenu() {
 function FundoDoMenu() {
   const menu = usePreferenciasMenu();
   const semTransparencia = useSemTransparencia();
+  const barraClara = useBarraClara();
   const n = menu.acrilico;
   const modo: ModoPrevia = menu.modo;
   const vidro = n > 0 && !semTransparencia;
@@ -198,7 +199,7 @@ function FundoDoMenu() {
         <span className="text-[11px] text-foreground-muted">Vidro</span>
       </div>
       <div className="mt-3">
-        <PreviaFundoMenu modo={modo} fundo={vidro ? estiloAcrilico(n) : {}} />
+        <PreviaFundoMenu modo={modo} fundo={vidro ? estiloAcrilico(n, { flutuante: modo === "automatico", barraClara }) : {}} />
       </div>
       {semTransparencia && n > 0 && (
         <p className="mt-2 text-[11px] leading-snug text-foreground-muted">

@@ -100,6 +100,20 @@ describe("estiloAcrilico", () => {
     expect(alfa(60)).toBeGreaterThan(alfa(100));
   });
 
+  it("flutuante (cápsula do Automático, por cima do conteúdo): tinta com piso alto mesmo no vidro máximo", () => {
+    const alfas = (e: ReturnType<typeof estiloAcrilico>) =>
+      Array.from(String(e.backgroundImage).matchAll(/hsl\(var\(--sidebar(?:-active)?\) \/ ([\d.]+)\)/g)).map((m) => Number(m[1]));
+    expect(Math.min(...alfas(estiloAcrilico(100, { flutuante: true })))).toBeGreaterThanOrEqual(0.8);
+    expect(Math.min(...alfas(estiloAcrilico(100)))).toBeLessThan(0.5);
+  });
+
+  it("barra clara: o vidro clareia em vez de escurecer, e sem sombra no texto (escuro)", () => {
+    const e = estiloAcrilico(100, { barraClara: true });
+    expect(e.backdropFilter).toContain("brightness(1.05)");
+    expect(e.textShadow).toBeUndefined();
+    expect(estiloAcrilico(100).textShadow).toBeDefined();
+  });
+
   it("o rótulo do slider acompanha o nível", () => {
     expect([0, 20, 60, 90].map(nomeDoAcrilico)).toEqual(["Sólido", "Vidro leve", "Acrílico", "Vidro claro"]);
   });

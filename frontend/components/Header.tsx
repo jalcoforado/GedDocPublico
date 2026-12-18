@@ -61,12 +61,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     <header
       aria-label="Cabeçalho do sistema"
       data-topo-fixo
-      // Véu da cor da marca (como o `accentRamp[50]` do IAnalisys): 5% do
-      // --brand por cima da superfície, então segue a skin e o modo escuro.
-      style={{ backgroundImage: "linear-gradient(hsl(var(--brand) / .05), hsl(var(--brand) / .05))" }}
       className="
         sticky top-0 z-sticky
-        flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-1
+        topo-veu flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-1
         px-4 py-2 pt-safe
         sm:flex-nowrap sm:gap-6 sm:px-6
       "

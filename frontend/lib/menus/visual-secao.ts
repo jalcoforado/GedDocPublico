@@ -30,6 +30,17 @@ export const TONS_SECAO: Record<TomSecao, [string, string]> = {
   violet: ["rgba(196, 181, 253, 0.18)", "rgb(207, 195, 254)"],
 };
 
+/** [fundo, ícone] do azulejo sobre barra CLARA (Glacial no modo claro): o ícone
+ *  claro de cima sumia; aqui o tom é escuro (Tailwind 700) sobre véu do mesmo tom. */
+export const TONS_SECAO_CLARA: Record<TomSecao, [string, string]> = {
+  teal: ["rgba(13, 148, 136, 0.14)", "rgb(15, 118, 110)"],
+  blue: ["rgba(37, 99, 235, 0.12)", "rgb(29, 78, 216)"],
+  orange: ["rgba(234, 88, 12, 0.12)", "rgb(194, 65, 12)"],
+  slate: ["rgba(15, 23, 42, 0.08)", "rgb(51, 65, 85)"],
+  amber: ["rgba(217, 119, 6, 0.14)", "rgb(180, 83, 9)"],
+  violet: ["rgba(124, 58, 237, 0.12)", "rgb(109, 40, 217)"],
+};
+
 /** Âmbar da estrela de favoritos. */
 export const AMBAR = "rgb(251, 191, 36)";
 

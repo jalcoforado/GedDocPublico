@@ -107,39 +107,38 @@ describe("menu único", () => {
     expect(cadastros.map((a) => a.getAttribute("href"))).toEqual(["/cadastros"]);
   });
 
-  // O botão da seção traz o nome e o contador de telas ("Mobilidade7").
-  const secoes = () =>
-    screen
-      .getAllByRole("button")
-      .filter((b) => b.hasAttribute("aria-expanded"))
-      .map((b) => ({ b, nome: (b.textContent ?? "").trim().replace(/\d+$/, "") }))
-      .filter(({ nome }) => /^(Atendimento|Financeiro|Mobilidade|Protocolo|Pagamentos|Frota|Transporte Regulado|Administração)$/.test(nome));
+  // O cabeçalho da seção traz o nome e o contador de telas ("Mobilidade7").
+  const nome = (el: Element) => (el.textContent ?? "").trim().replace(/\d+$/, "");
+  const fixas = () => Array.from(document.querySelectorAll("[data-secao-fixa]")).map(nome);
+  const administracao = () =>
+    screen.getAllByRole("button").find((b) => b.hasAttribute("aria-expanded") && nome(b) === "Administração")!;
 
-  it("seções por ÁREA (não por módulo), Administração por último; todas abertas", async () => {
-    // As seções do Aprimora são sempre as mesmas: todas nascem abertas.
+  it("seções por ÁREA (não por módulo); as três principais sempre abertas, Administração por último e fechada", async () => {
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
-    const lista = secoes();
-    expect(lista.map((s) => s.nome)).toEqual(["Atendimento", "Financeiro", "Mobilidade", "Administração"]);
-    expect(lista.map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
+    expect(fixas()).toEqual(["Atendimento", "Financeiro", "Mobilidade"]);
+    // Sempre abertas = sem botão de recolher.
+    expect(
+      screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-expanded") && ["Atendimento", "Financeiro", "Mobilidade"].includes(nome(b))),
+    ).toEqual([]);
+    expect(administracao().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("clicar numa seção recolhe só ela", async () => {
+  it("Administração abre e fecha no clique", async () => {
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
-    fireEvent.click(secoes().find((s) => s.nome === "Financeiro")!.b);
-    expect(secoes().map((s) => s.b.getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
-    fireEvent.click(secoes().find((s) => s.nome === "Financeiro")!.b);
-    expect(secoes().every((s) => s.b.getAttribute("aria-expanded") === "true")).toBe(true);
+    fireEvent.click(administracao());
+    expect(administracao().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(administracao());
+    expect(administracao().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("dentro da Administração, ela abre sozinha (o item atual nunca fica escondido)", async () => {
+  it("dentro da Administração ela continua fechada, com o ponto 'você está aqui'", async () => {
     onde.pathname = "/m/administracao/usuarios";
     renderSidebar({ modulo: "administracao", open: true, onClose: () => {} });
-    await screen.findByRole("link", { name: "Usuários" });
-    await waitFor(() =>
-      expect(secoes().find((s) => s.nome === "Administração")?.b.getAttribute("aria-expanded")).toBe("true"),
-    );
+    await screen.findByRole("link", { name: "Caixas de trabalho" });
+    await waitFor(() => expect(administracao().getAttribute("aria-expanded")).toBe("false"));
+    expect(within(administracao()).getByTitle("Você está aqui")).toBeTruthy();
   });
 
   it("o cabeçalho de troca de módulo saiu — a barra já é a troca", async () => {

@@ -14,7 +14,9 @@ import { usePathname } from "next/navigation";
 import {
   type CSSProperties,
   type ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -27,7 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EstrelaMenu } from "@/components/menu/EstrelaMenu";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { estiloAcrilico, useSemTransparencia, VIDRO_CLARO } from "@/lib/menu-acrilico";
+import { estiloAcrilico, useBarraClara, useSemTransparencia, VIDRO_CLARO } from "@/lib/menu-acrilico";
 import {
   EVENTO_ALTERNAR_MENU_AUTOMATICO,
   type ModoMenu,
@@ -36,7 +38,7 @@ import {
 import { canSeeItem, MENUS, type NavGroup, type NavItem } from "@/lib/menus";
 import { navPorArea } from "@/lib/menus/areas";
 import { type FavoritosMenu, useFavoritosMenu } from "@/lib/menus/favoritos";
-import { AMBAR, TONS_SECAO, visualDaSecao } from "@/lib/menus/visual-secao";
+import { AMBAR, TONS_SECAO, TONS_SECAO_CLARA, visualDaSecao } from "@/lib/menus/visual-secao";
 import { nomeDoModulo } from "@/lib/modulos";
 import { cn } from "@/lib/utils";
 import { MarcaDoMunicipio } from "./MarcaDoMunicipio";
@@ -104,10 +106,14 @@ interface SidebarProps {
 
 type IconeMenu = React.ComponentType<{ className?: string; strokeWidth?: number }>;
 
+/** A barra do tema é clara (Glacial no claro)? Escolhe o tom dos azulejos. */
+const BarraClaraCtx = createContext(false);
+
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-/** Branco translúcido: linhas e hover leem igual sobre o sólido e sobre o vidro. */
-const LINHA = "rgba(255, 255, 255, 0.12)";
-const HOV = "transition-colors duration-fast hover:bg-white/[.09]";
+// Fios, hover e item ativo tingidos com a cor do TEXTO da barra (e não com
+// branco): na barra escura dá no mesmo; na clara (Glacial) branco sumia.
+const LINHA = "hsl(var(--sidebar-foreground) / 0.12)";
+const HOV = "transition-colors duration-fast hover:bg-sidebar-foreground/[.09]";
 const LARGURA = 264;
 const TRILHA = 68;
 /** Automático: distância (px) da cápsula em que o mouse abre o menu. */
@@ -228,6 +234,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
   const rail = modo === "recolhido";
   const auto = modo === "automatico";
   const semTransparencia = useSemTransparencia();
+  const barraClara = useBarraClara();
   // Fundo acrílico: todos os modos, só no desktop (a gaveta do celular fica
   // sólida) e nunca com "reduzir transparência" ligado no sistema.
   const acrilico = isDesktop && prefs.acrilico > 0 && !semTransparencia;
@@ -571,7 +578,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
     : cn("md:static md:translate-x-0", rail ? "md:w-[68px]" : "md:w-[264px]", !acrilico && "md:border-r");
 
   return (
-    <>
+    <BarraClaraCtx.Provider value={barraClara}>
       {/* Camadas da gaveta, pela escala `--z-*`: o Header é `z-sticky`, o
           overlay fica acima dele (`z-modal-backdrop`) e o painel acima do
           overlay (`z-modal`). Ordem travada em __tests__/z-index-camadas.test.ts. */}
@@ -608,7 +615,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
         data-collapsed={rail}
         data-menu-modo={modo}
         data-acrilico={acrilico ? "" : undefined}
-        style={{ ...estiloAuto, ...(acrilico ? estiloAcrilico(prefs.acrilico) : {}) }}
+        style={{ ...estiloAuto, ...(acrilico ? estiloAcrilico(prefs.acrilico, { flutuante: auto, barraClara }) : {}) }}
         className={cn(
           "fixed inset-y-0 left-0 z-modal flex w-72 shrink-0 flex-col overflow-hidden",
           "border-sidebar-border bg-sidebar text-sidebar-foreground pt-safe",
@@ -633,7 +640,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
             type="button"
             onClick={onClose}
             aria-label="Fechar menu"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-white/[.09] hover:text-sidebar-foreground md:hidden"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-foreground/[.09] hover:text-sidebar-foreground md:hidden"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -684,7 +691,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
           </div>
         )}
       </nav>
-    </>
+    </BarraClaraCtx.Provider>
   );
 }
 
@@ -711,12 +718,13 @@ function MenuCheio({
 }: MenuCheioProps) {
   // Favoritos vazio: aberto só nesta visita, não lembrado (some a dica de novo).
   const [vazioAberto, setVazioAberto] = useState(false);
-  // As seções do Aprimora são sempre as mesmas, então todas começam abertas;
-  // dá para recolher uma ou outra no clique (não lembrado: recarregou, volta
-  // tudo aberto).
-  const [fechadas, setFechadas] = useState<Set<string>>(() => new Set());
-  const alternarFechada = (t: string) =>
-    setFechadas((f) => {
+  // As seções do Aprimora são sempre as mesmas. As principais (Atendimento,
+  // Financeiro, Mobilidade) ficam SEMPRE abertas, sem botão; a de ajustes
+  // (Administração) nasce fechada — mesmo dentro dela: o ponto "você está
+  // aqui" marca a seção — e abre no clique (não lembrado entre visitas).
+  const [ajusteAberto, setAjusteAberto] = useState<Set<string>>(() => new Set());
+  const alternarAjuste = (t: string) =>
+    setAjusteAberto((f) => {
       const n = new Set(f);
       if (n.has(t)) n.delete(t);
       else n.add(t);
@@ -724,13 +732,16 @@ function MenuCheio({
     });
   const d = DENS.compacto;
   const secao = (g: NavGroup) => (
+    <SecaoAcordeao d={d} key={g.title} grupo={g} fixa ativa={secaoAtiva === g.title} fav={fav} pathname={pathname} />
+  );
+  const secaoDeAjuste = (g: NavGroup) => (
     <SecaoAcordeao
       d={d}
       key={g.title}
       grupo={g}
-      aberta={!fechadas.has(g.title)}
+      aberta={ajusteAberto.has(g.title)}
       ativa={secaoAtiva === g.title}
-      onToggle={() => alternarFechada(g.title)}
+      onToggle={() => alternarAjuste(g.title)}
       fav={fav}
       pathname={pathname}
     />
@@ -826,7 +837,7 @@ function MenuCheio({
           {soltos.map(({ item, Icon }) => (
             <LinhaItem key={item.href} item={item} Icon={Icon} pathname={pathname} irmaos={[item]} topo d={d} />
           ))}
-          {ajustes.map(secao)}
+          {ajustes.map(secaoDeAjuste)}
         </div>
       </div>
     </div>
@@ -856,43 +867,58 @@ function Acordeao({ aberto, children }: { aberto: boolean; children: ReactNode }
 }
 
 function SecaoAcordeao({
-  d, grupo, aberta, ativa, onToggle, fav, pathname,
+  d, grupo, fixa = false, aberta: abertaProp = false, ativa, onToggle, fav, pathname,
 }: {
   d: Dens;
   grupo: NavGroup;
-  aberta: boolean;
+  /** Sempre aberta: cabeçalho sem botão nem seta. */
+  fixa?: boolean;
+  aberta?: boolean;
   ativa: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   fav: FavoritosMenu;
   pathname: string;
 }) {
   const { Icon, tom } = visualDaSecao(grupo.title, grupo.items[0]?.icon);
-  const [bg, fg] = TONS_SECAO[tom];
+  const [bg, fg] = (useContext(BarraClaraCtx) ? TONS_SECAO_CLARA : TONS_SECAO)[tom];
+  const aberta = fixa || abertaProp;
+  const miolo = (
+    <>
+      <span className={cn("grid shrink-0 place-items-center", d.tile)} style={{ background: bg, color: fg }}>
+        <Icon className={d.icone} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-sidebar-foreground">{grupo.title}</span>
+      {ativa && !aberta && (
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sidebar-foreground" title="Você está aqui" />
+      )}
+      <span className="min-w-[14px] text-right text-[11px] tabular-nums text-sidebar-muted">{contarTelas(grupo.items)}</span>
+    </>
+  );
   return (
     <div>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={aberta}
-        className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 text-left", d.linha, HOV)}
-      >
-        <span className={cn("grid shrink-0 place-items-center", d.tile)} style={{ background: bg, color: fg }}>
-          <Icon className={d.icone} strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-sidebar-foreground">{grupo.title}</span>
-        {ativa && !aberta && (
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sidebar-foreground" title="Você está aqui" />
-        )}
-        <span className="min-w-[14px] text-right text-[11px] tabular-nums text-sidebar-muted">{contarTelas(grupo.items)}</span>
-        <ChevronDown
-          className={cn(
-            "h-3.5 w-3.5 shrink-0 text-sidebar-muted transition-transform duration-200 motion-reduce:transition-none",
-            aberta && "rotate-180",
-          )}
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
-      </button>
+      {fixa ? (
+        // Seção sempre aberta: só o título (com o azulejo e o contador).
+        <div data-secao-fixa="" className={cn("flex w-full items-center gap-2.5 px-2 pr-8", d.linha)}>
+          {miolo}
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={aberta}
+          className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 text-left", d.linha, HOV)}
+        >
+          {miolo}
+          <ChevronDown
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-sidebar-muted transition-transform duration-200 motion-reduce:transition-none",
+              aberta && "rotate-180",
+            )}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </button>
+      )}
       <Acordeao aberto={aberta}>
         <div className={cn("border-l pl-2", d.guia)} style={{ borderColor: LINHA }}>
           {grupo.items.map((it) =>
@@ -994,7 +1020,7 @@ function LinhaItem({
           estrela && "pr-8",
           // No Automático o realce da tela atual é quase só o negrito (como no IAnalisys).
           ativo
-            ? "bg-white/[.16] font-semibold text-sidebar-foreground [[data-menu-modo=automatico]_&]:bg-white/[.05]"
+            ? "bg-sidebar-foreground/[.16] font-semibold text-sidebar-foreground [[data-menu-modo=automatico]_&]:bg-sidebar-foreground/[.05]"
             : "text-sidebar-foreground/[.82]",
         )}
       >
@@ -1044,10 +1070,11 @@ function Trilha({
   flutuante?: boolean;
   vidro: boolean;
 }) {
+  const tons = useContext(BarraClaraCtx) ? TONS_SECAO_CLARA : TONS_SECAO;
   const sep = <div className="my-1.5 h-px w-7 shrink-0" style={{ background: LINHA }} />;
   const bloco = (g: NavGroup) => {
     const { Icon, tom } = visualDaSecao(g.title, g.items[0]?.icon);
-    const [bg, fg] = TONS_SECAO[tom];
+    const [bg, fg] = tons[tom];
     const ativa = secaoAtiva === g.title;
     const n = contarTelas(g.items);
     return (
@@ -1096,7 +1123,7 @@ function Trilha({
         className={cn(
           "grid h-9 w-10 shrink-0 place-items-center rounded-[9px]",
           HOV,
-          ativo ? "bg-white/[.16] text-sidebar-foreground" : "text-sidebar-foreground/[.82]",
+          ativo ? "bg-sidebar-foreground/[.16] text-sidebar-foreground" : "text-sidebar-foreground/[.82]",
         )}
       >
         <Icon className="h-[17px] w-[17px]" strokeWidth={1.75} aria-hidden="true" />

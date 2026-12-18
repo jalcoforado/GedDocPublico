@@ -1551,3 +1551,13 @@
 @media (prefers-reduced-motion: reduce) {
   .glass-slider__thumb { transition: none; }
 }
+
+/* Véu da cor da marca na barra do topo — o `accentRamp[50]` do IAnalisys.
+   Com 5% a barra se confundia com a página (Heitor, 18/12/2026); 10% no
+   claro a destaca sem pesar, 8% no escuro. Segue a skin pelo --brand. */
+.topo-veu {
+  background-image: linear-gradient(hsl(var(--brand) / 0.1), hsl(var(--brand) / 0.1));
+}
+.dark .topo-veu {
+  background-image: linear-gradient(hsl(var(--brand) / 0.08), hsl(var(--brand) / 0.08));
+}
