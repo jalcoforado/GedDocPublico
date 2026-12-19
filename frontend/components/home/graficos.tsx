@@ -399,7 +399,7 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
             />
           ))}
       </div>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-1">
         {segmentos.map((s) => {
           const linha = (
             <>

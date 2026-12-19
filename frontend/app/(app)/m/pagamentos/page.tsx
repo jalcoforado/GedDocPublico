@@ -499,7 +499,7 @@ export default function PagamentosHomePage() {
                       aria-haspopup="dialog"
                       aria-label={`Comprometido em ${c.nome}: ${fmtMoeda(c.comprometido)}. Ver as parcelas`}
                       onClick={() => drillCaixa.abrir(c)}
-                      className="rounded underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded underline decoration-brand decoration-dotted decoration-2 underline-offset-2 dark:decoration-brand-light hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {fmtMoeda(c.comprometido)}
                     </button>

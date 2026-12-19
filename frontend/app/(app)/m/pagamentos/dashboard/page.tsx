@@ -507,7 +507,7 @@ export default function PagamentosDashboardPage() {
                 onClick={() =>
                   drill.abrir({ tipo: "pago_no_periodo", valor: Number(d.total_filtrado), origem: "o recorte" })
                 }
-                className="rounded font-semibold tabular-nums text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded font-semibold tabular-nums text-foreground underline decoration-brand decoration-dotted decoration-2 underline-offset-2 dark:decoration-brand-light hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {fmtBRL(d.total_filtrado)}
               </button>

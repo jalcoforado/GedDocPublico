@@ -441,7 +441,7 @@ export function DisponibilidadeContas({
                     onClick={() =>
                       aoAbrirComprometido({ id_conta: l.id_conta, nome: l.nome, comprometido: l.comprometido })
                     }
-                    className="-mt-1 mb-2 ml-1 rounded text-xs text-foreground-muted underline decoration-dotted underline-offset-2 hover:text-foreground hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="-mt-1 mb-2 ml-1 rounded text-xs text-foreground-muted underline decoration-brand decoration-dotted decoration-2 underline-offset-2 dark:decoration-brand-light hover:text-foreground hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     Comprometido: {fmtBRL(l.comprometido)} · ver parcelas
                   </button>

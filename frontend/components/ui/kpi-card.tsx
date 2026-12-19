@@ -161,9 +161,11 @@ export function KpiCard({
         ? { type: "button" as const, onClick: aoAbrir, "aria-haspopup": "dialog" as const }
         : {})}
       className={cn(
-        "group relative overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
+        // Coluna: botão esticado pela grade centraliza o conteúdo, e o card mais
+        // curto da linha ficava com rótulo e número fora de alinhamento.
+        "group relative flex flex-col overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
         aoAbrir &&
-          "block w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         // Só o card clicável reage ao mouse: card parado que levanta parece botão (SI-110).
         sinal && [
           "transition-all duration-base hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover",
@@ -220,7 +222,11 @@ export function KpiCard({
         {value}
       </div>
       {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
-      {sinal && <SinalClique className="mt-2">{sinal}</SinalClique>}
+      {sinal && (
+        <span className="mt-auto pt-2">
+          <SinalClique>{sinal}</SinalClique>
+        </span>
+      )}
     </Raiz>
   );
 }

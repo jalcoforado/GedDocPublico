@@ -464,19 +464,29 @@ function Notificacoes() {
       ) : (
         <ul className="divide-y divide-border rounded-card border border-border bg-surface-1">
           {itens.map((n) => (
-            <li key={n.id} className="px-5 py-3.5 text-sm">
-              {n.link_url ? (
-                <Link
-                  href={n.link_url}
-                  onClick={() => marcarLida.mutate(n.id)}
-                  className="font-medium text-foreground underline-offset-2 hover:underline"
-                >
-                  {n.titulo}
-                </Link>
-              ) : (
-                <span className="font-medium text-foreground">{n.titulo}</span>
+            <li
+              key={n.id}
+              className={cn(
+                "flex items-center justify-between gap-3 px-5 py-3.5 text-sm",
+                n.link_url && "group relative transition-colors duration-fast hover:bg-muted/60",
               )}
-              <p className="mt-0.5 text-foreground-muted">{n.mensagem}</p>
+            >
+              <div className="min-w-0">
+                {n.link_url ? (
+                  <Link
+                    href={n.link_url}
+                    onClick={() => marcarLida.mutate(n.id)}
+                    // `after:inset-0`: a linha inteira é o alvo, não só o título.
+                    className="font-medium text-foreground underline-offset-2 after:absolute after:inset-0 hover:underline"
+                  >
+                    {n.titulo}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-foreground">{n.titulo}</span>
+                )}
+                <p className="mt-0.5 text-foreground-muted">{n.mensagem}</p>
+              </div>
+              {n.link_url && <SetaClique />}
             </li>
           ))}
         </ul>
