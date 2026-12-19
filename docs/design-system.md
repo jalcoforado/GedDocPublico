@@ -162,7 +162,7 @@ quem não clica por curiosidade. Um desenho só, em `components/ui/sinal-clique.
 
 | Onde | O que usar |
 |---|---|
-| Gráfico | `sinal={<SinalClique>Clique nas barras para ver …</SinalClique>}` no `GraficoCard`/`QuadroGrafico` |
+| Gráfico | `sinal={<SinalClique discreto>Clique nas barras para ver …</SinalClique>}` no `GraficoCard`/`QuadroGrafico` |
 | Gráfico que recorta a própria tela | o mesmo, com `acao="filtrar"` |
 | Cartão de número | automático com `aoAbrir`/`href`; `KpiCard` dentro de link usa `sinal="Ver detalhe"` |
 | Linha de lista (link) | `<SetaClique />` no fim, com `group` no link |

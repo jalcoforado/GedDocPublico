@@ -269,7 +269,7 @@ export function QuadroGrafico({
   pergunta: string;
   resposta?: React.ReactNode;
   acao?: { href: string; label: string };
-  /** `<SinalClique>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
+  /** `<SinalClique discreto>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
   sinal?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -283,6 +283,7 @@ export function QuadroGrafico({
         <div className="min-w-0">
           <h3 className="font-display text-sm font-semibold text-foreground">{pergunta}</h3>
           {resposta && <p className="mt-0.5 text-xs text-foreground-muted">{resposta}</p>}
+          {sinal && <div className="mt-1 flex">{sinal}</div>}
         </div>
         {acao && (
           <Link
@@ -294,7 +295,6 @@ export function QuadroGrafico({
           </Link>
         )}
       </header>
-      {sinal && <div className="flex justify-end px-5 pt-2">{sinal}</div>}
       <div className="flex-1 px-5 pb-4 pt-3">{children}</div>
     </section>
   );

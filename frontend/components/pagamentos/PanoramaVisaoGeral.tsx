@@ -363,7 +363,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
       <Quadro
         pergunta="Despesas por etapa do processo"
         acao={{ href: "/m/pagamentos/solicitacoes", label: "Ver despesas" }}
-        sinal={<SinalClique>Clique nas barras para ver os processos da etapa</SinalClique>}
+        sinal={<SinalClique discreto>Clique nas barras para ver os processos da etapa</SinalClique>}
         resposta={`${fmtBRL(totalParado)} em ${qtdEmAndamento} ${qtdEmAndamento === 1 ? "processo de pagamento" : "processos de pagamento"} em andamento, do pedido ao pagamento`}
         leitura={
           maiorEtapa && maiorEtapa.valor > 0 ? (
@@ -458,7 +458,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
         <Quadro
           pergunta="Há quanto tempo as despesas esperam?"
           resposta="Despesas em tramitação, desde a última movimentação"
-          sinal={idades.some((e) => e.qtd > 0) && <SinalClique>Clique nas barras para ver as despesas</SinalClique>}
+          sinal={idades.some((e) => e.qtd > 0) && <SinalClique discreto>Clique nas barras para ver as despesas</SinalClique>}
           leitura={
             velhos.qtd > 0 ? (
               <>
@@ -541,7 +541,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
           resposta="Por semana: despesas que entraram ao lado das despesas autorizadas"
           sinal={
             totalEntraram + totalAutorizadas > 0 && (
-              <SinalClique>Clique nas barras para ver as despesas da semana</SinalClique>
+              <SinalClique discreto>Clique nas barras para ver as despesas da semana</SinalClique>
             )
           }
           leitura={

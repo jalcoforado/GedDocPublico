@@ -16,10 +16,13 @@ const ICONE: Record<"abrir" | "filtrar", LucideIcon> = { abrir: MousePointerClic
  */
 export function SinalClique({
   acao = "abrir",
+  discreto = false,
   className,
   children,
 }: {
   acao?: "abrir" | "filtrar";
+  /** Sem caixa, do tamanho do subtítulo: para o cabeçalho de gráfico. */
+  discreto?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -28,13 +31,18 @@ export function SinalClique({
     <span
       data-sinal-clique={acao}
       className={cn(
-        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-1 text-xs font-medium leading-tight text-brand",
-        "transition-colors duration-fast group-hover:border-brand group-hover:bg-brand group-hover:text-primary-foreground",
-        "dark:border-brand-light/40 dark:bg-brand/20 dark:text-brand-light",
+        "inline-flex w-fit max-w-full items-center text-xs leading-tight",
+        discreto
+          ? "gap-1 text-foreground-muted"
+          : [
+              "gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-1 font-medium text-brand",
+              "transition-colors duration-fast group-hover:border-brand group-hover:bg-brand group-hover:text-primary-foreground",
+              "dark:border-brand-light/40 dark:bg-brand/20 dark:text-brand-light",
+            ],
         className,
       )}
     >
-      <Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Icone className={cn("shrink-0", discreto ? "h-3 w-3 text-brand dark:text-brand-light" : "h-3.5 w-3.5")} aria-hidden="true" />
       <span>{children}</span>
     </span>
   );

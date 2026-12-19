@@ -42,7 +42,7 @@ export function GraficoCard({
   acao?: ReactNode;
   /** Leitura curta do que o gráfico mostra. Derive do dado; não escreva frase pronta. */
   insight?: ReactNode;
-  /** `<SinalClique>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
+  /** `<SinalClique discreto>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
   sinal?: ReactNode;
   vazio?: boolean;
   vazioTitulo?: string;
@@ -66,11 +66,10 @@ export function GraficoCard({
           {subtitulo && (
             <p className="mt-0.5 text-xs leading-relaxed text-foreground-subtle">{subtitulo}</p>
           )}
+          {sinal && !vazio && <div className="mt-1 flex">{sinal}</div>}
         </div>
         {acao && <div className="shrink-0">{acao}</div>}
       </div>
-
-      {sinal && !vazio && <div className="flex justify-end px-5 pb-2">{sinal}</div>}
 
       <div className="px-5 pb-4">
         {vazio ? (

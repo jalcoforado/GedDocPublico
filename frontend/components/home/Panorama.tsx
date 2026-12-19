@@ -657,7 +657,7 @@ function FluxoDeCaixa({
           : undefined
       }
       acao={{ href: "/m/pagamentos/caixa", label: "Caixa" }}
-      sinal={dados.length > 0 && !q.isError && <SinalClique>Clique no gráfico para abrir o caixa</SinalClique>}
+      sinal={dados.length > 0 && !q.isError && <SinalClique discreto>Clique no gráfico para abrir o caixa</SinalClique>}
     >
       {q.isLoading ? (
         <Esqueleto altura="h-60" />

@@ -216,7 +216,7 @@ function ComposicaoChart({
         ) : undefined
       }
       insight={insight ?? concentracao(itens)}
-      sinal={clicavel && <SinalClique acao="filtrar">Clique nas barras para filtrar o painel</SinalClique>}
+      sinal={clicavel && <SinalClique discreto acao="filtrar">Clique nas barras para filtrar o painel</SinalClique>}
       vazio={dados.length === 0}
       vazioDescricao="Nenhum pagamento lançado nesta categoria."
     >
@@ -615,9 +615,9 @@ export default function PagamentosDashboardPage() {
 
       {/* Linha 2 — fluxo de caixa mensal */}
       <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+        <CardHeader>
           <CardTitle>Fluxo de caixa mensal</CardTitle>
-          {fluxo.length > 0 && <SinalClique>Clique nas barras para ver as movimentações do mês</SinalClique>}
+          {fluxo.length > 0 && <SinalClique discreto>Clique nas barras para ver as movimentações do mês</SinalClique>}
         </CardHeader>
         <CardContent>
           {fluxo.length === 0 ? (
