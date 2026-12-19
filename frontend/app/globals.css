@@ -1496,3 +1496,12 @@
     transition: none;
   }
 }
+
+/* Barra de gráfico que se clica (SI-110): o mesmo destaque de `BARRA_ATIVA`,
+   em CSS, porque o `activeBar` do recharts troca o elemento e engole o toque. */
+.barra-clicavel .recharts-bar-rectangle:hover path {
+  fill-opacity: 1;
+  stroke: hsl(var(--foreground));
+  stroke-opacity: 0.45;
+  stroke-width: 1.5;
+}

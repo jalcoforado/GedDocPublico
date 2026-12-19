@@ -56,7 +56,7 @@ import { DrillAtalhos, indiceDaBarra, useDrillDown } from "@/components/ui/drill
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PAGAMENTO_ROTULO, TRAMITACAO_ROTULO } from "@/components/pagamentos/situacoes";
-import { BARRA_ATIVA, EIXO, GRAFICO } from "@/lib/chart-theme";
+import { EIXO, GRAFICO } from "@/lib/chart-theme";
 import { fmtData as fmtDataApi, fmtDataIntl } from "@/lib/datas";
 import { cn } from "@/lib/utils";
 
@@ -241,7 +241,7 @@ function ComposicaoChart({
                 />
                 <Tooltip content={<TooltipBRL />} cursor={false} />
                 <Bar
-                  activeBar={BARRA_ATIVA}
+                  className="barra-clicavel"
                   dataKey="valor"
                   fill={COR_BRAND}
                   radius={[0, 4, 4, 0]}
@@ -641,7 +641,7 @@ export default function PagamentosDashboardPage() {
                       do item clicado (`indiceDaBarra`): mês sem movimento não
                       é desenhado e deslocaria a posição. */}
                   <Bar
-                    activeBar={BARRA_ATIVA}
+                    className="barra-clicavel"
                     dataKey="entradas"
                     name="Entradas"
                     fill={COR_ENTRADAS}
@@ -651,7 +651,7 @@ export default function PagamentosDashboardPage() {
                     onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "ENTRADA")}
                   />
                   <Bar
-                    activeBar={BARRA_ATIVA}
+                    className="barra-clicavel"
                     dataKey="saidas"
                     name="Saídas"
                     fill={COR_SAIDAS}

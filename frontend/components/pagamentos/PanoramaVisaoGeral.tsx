@@ -20,7 +20,7 @@ import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagame
 import { DrillAtalhos, DrillBotaoNaFrase, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
 import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api } from "@/lib/api";
-import { BARRA_ATIVA, EIXO, GRAFICO } from "@/lib/chart-theme";
+import { EIXO, GRAFICO } from "@/lib/chart-theme";
 
 /**
  * Os três gráficos da Visão geral.
@@ -390,7 +390,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
               {/* Clicar na barra abre o drill-down (SI-85). Pelo teclado, o
                   mesmo drill abre pelas contagens logo abaixo do gráfico. */}
               <Bar
-                activeBar={BARRA_ATIVA}
+                className="barra-clicavel"
                 dataKey="valor"
                 radius={[6, 6, 0, 0]}
                 barSize={46}
@@ -507,7 +507,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                 />
                 <Tooltip content={<TooltipValor />} cursor={false} />
                 <Bar
-                  activeBar={BARRA_ATIVA}
+                  className="barra-clicavel"
                   dataKey="qtd"
                   radius={[0, 5, 5, 0]}
                   barSize={20}
@@ -580,7 +580,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                     (alfabética), o que punha "Autorizadas" antes de "Entraram". */}
                 <Legend wrapperStyle={{ fontSize: 12 }} itemSorter={null} />
                 <Bar
-                  activeBar={BARRA_ATIVA}
+                  className="barra-clicavel"
                   dataKey="entraram"
                   name={SERIES_FLUXO.entraram.nome}
                   fill={SERIES_FLUXO.entraram.cor}
@@ -590,7 +590,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                   onClick={(b) => abrirSemana(indiceDaBarra(fluxo, b), "entraram")}
                 />
                 <Bar
-                  activeBar={BARRA_ATIVA}
+                  className="barra-clicavel"
                   dataKey="autorizadas"
                   name={SERIES_FLUXO.autorizadas.nome}
                   fill={SERIES_FLUXO.autorizadas.cor}

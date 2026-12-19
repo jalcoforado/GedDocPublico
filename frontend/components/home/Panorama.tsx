@@ -49,7 +49,7 @@ import {
 } from "@/components/home/graficos";
 import { SinalClique } from "@/components/ui/sinal-clique";
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
-import { BARRA_ATIVA, EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
+import { EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 import { fmtDataIntl, hojeEmBrasilia } from "@/lib/datas";
 
@@ -696,10 +696,10 @@ function FluxoDeCaixa({
                   }}
                 />
                 {!ocultas.has("entradas") && (
-                  <Bar activeBar={BARRA_ATIVA} dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saidas") && (
-                  <Bar activeBar={BARRA_ATIVA} dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saldo") && (
                   <Line

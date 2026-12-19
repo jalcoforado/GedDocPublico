@@ -2,6 +2,9 @@
  * SI-110 — o sinal de "clique aqui": aparece onde o clique funciona, não
  * aparece onde não funciona, e a moldura do gráfico o esconde quando vazia.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -51,5 +54,27 @@ describe("sinal de clique (SI-110)", () => {
     );
     expect(sinais(container)).toHaveLength(1);
     expect(screen.getByRole("link", { name: /Com lista/ }).querySelector("[data-sinal-clique]")).not.toBeNull();
+  });
+});
+
+/** O `activeBar` do recharts muda a barra de camada ao destacá-la: no toque, o
+ *  elemento some entre o apertar e o soltar, e o clique não acontece. */
+describe("barra que se clica (SI-110)", () => {
+  it("não usa activeBar, que engole o toque", () => {
+    const arquivos = ["app", "components"].flatMap((d) =>
+      readdirSync(join(process.cwd(), d), { recursive: true, encoding: "utf8" })
+        .filter((f) => f.endsWith(".tsx") && !f.includes("__tests__"))
+        .map((f) => join(process.cwd(), d, f)),
+    );
+    const barras = arquivos.flatMap((f) =>
+      readFileSync(f, "utf8")
+        .split(/<Bar\s/)
+        .slice(1)
+        .map((b) => ({ f, props: b.split(/<\w/)[0] })),
+    );
+    const clicaveis = barras.filter((b) => b.props.includes("onClick="));
+    expect(clicaveis.length).toBeGreaterThan(0);
+    expect(clicaveis.filter((b) => b.props.includes("activeBar")).map((b) => b.f)).toEqual([]);
+    expect(clicaveis.filter((b) => !b.props.includes('className="barra-clicavel"')).map((b) => b.f)).toEqual([]);
   });
 });

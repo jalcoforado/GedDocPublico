@@ -171,6 +171,10 @@ quem não clica por curiosidade. Um desenho só, em `components/ui/sinal-clique.
 O texto diz **o que acontece** ("ver as despesas", "filtrar o painel"). Onde o
 clique não faz nada não há sinal, nem efeito de levantar ao passar o mouse.
 
+Barra de gráfico que se clica leva `className="barra-clicavel"` no `<Bar>`, e
+não `activeBar`: o destaque do recharts troca o elemento no meio do toque e o
+clique não acontece no celular. `activeBar={BARRA_ATIVA}` fica para as outras.
+
 ## Drill-down (desde 2026-12-10, SI-84)
 
 Número consolidado de cartão ou gráfico que a pessoa pode querer abrir
