@@ -115,7 +115,9 @@ export default function ConfiguracoesPage() {
         description="Identidade institucional, configuração inicial e ajustes administrativos da prefeitura."
       />
 
-      <OnboardingCard />
+      <div data-tutorial="checklist">
+        <OnboardingCard />
+      </div>
 
       <InstitucionalSection canEdit={canEdit} />
 

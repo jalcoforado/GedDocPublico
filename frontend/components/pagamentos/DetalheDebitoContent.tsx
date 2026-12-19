@@ -793,9 +793,11 @@ export function DetalheDebitoContent({ id }: { id: number }) {
       />
 
       {/* Stepper */}
-      <SectionCard title="Progresso do fluxo" icon={ClipboardList}>
-        <EtapasFluxo tramitacao={debito.situacao_tramitacao} />
-      </SectionCard>
+      <div data-tutorial="progresso">
+        <SectionCard title="Progresso do fluxo" icon={ClipboardList}>
+          <EtapasFluxo tramitacao={debito.situacao_tramitacao} />
+        </SectionCard>
+      </div>
 
       {/* Três dimensões */}
       <SituacoesDebito
@@ -1407,27 +1409,29 @@ export function DetalheDebitoContent({ id }: { id: number }) {
               Marcar como enviado ao banco
             </Button>
           )}
-          <ProximaAcao
-            tramitacao={debito.situacao_tramitacao}
-            perfis={perfis}
-            onAction={(acao, etapa) => {
-              setJustificativa("");
-              resetFormAjuste();
-              setContaPagadora("");
-              setSemSaldoAutorizado(false);
-              setJustificativaExcecao("");
-              // Quem ajusta: quase sempre a unidade que pediu — vem preenchido.
-              setAjusteTransacao("pagamento_solicitar");
-              vAcao.reiniciar();
-              setAcaoSelecionada(acao);
-              setEtapaSelecionada(
-                etapa === "GESTOR" || etapa === "VALIDACAO" || etapa === "AUTORIDADE"
-                  ? etapa
-                  : null,
-              );
-              setOpenDialog(true);
-            }}
-          />
+          <div data-tutorial="proxima-acao">
+            <ProximaAcao
+              tramitacao={debito.situacao_tramitacao}
+              perfis={perfis}
+              onAction={(acao, etapa) => {
+                setJustificativa("");
+                resetFormAjuste();
+                setContaPagadora("");
+                setSemSaldoAutorizado(false);
+                setJustificativaExcecao("");
+                // Quem ajusta: quase sempre a unidade que pediu — vem preenchido.
+                setAjusteTransacao("pagamento_solicitar");
+                vAcao.reiniciar();
+                setAcaoSelecionada(acao);
+                setEtapaSelecionada(
+                  etapa === "GESTOR" || etapa === "VALIDACAO" || etapa === "AUTORIDADE"
+                    ? etapa
+                    : null,
+                );
+                setOpenDialog(true);
+              }}
+            />
+          </div>
         </div>
       </div>
 

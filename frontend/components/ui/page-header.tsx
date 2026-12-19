@@ -171,7 +171,7 @@ export function PageHeader({
           </div>
         </div>
         {actions && (
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
+          <div data-tutorial="acoes" className="flex shrink-0 items-center gap-2">{actions}</div>
         )}
       </div>
 

@@ -68,6 +68,8 @@ export interface MeResponse {
   must_change_password: boolean;
   /** SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais). */
   foto_url?: string | null;
+  /** SI-112 — false = o tutorial inicial abre sozinho nesta entrada. */
+  tutorial_visto: boolean;
   is_super_usuario: boolean;
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
@@ -4334,6 +4336,8 @@ export const api = {
     return request<{ foto_url: string | null }>("/auth/me/foto", { method: "PUT", body: fd });
   },
   removerFoto: () => request<void>("/auth/me/foto", { method: "DELETE" }),
+  /** SI-112 — terminou ou pulou o tutorial inicial: não abre mais sozinho. */
+  marcarTutorialVisto: () => request<void>("/auth/me/tutorial-visto", { method: "PUT" }),
   alterarSenha: (senha_atual: string, nova_senha: string) =>
     request<void>("/auth/alterar-senha", {
       method: "POST",

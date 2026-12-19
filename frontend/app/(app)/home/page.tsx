@@ -105,7 +105,7 @@ export default function HomePage() {
         }
       />
 
-      <section aria-labelledby="pendencias-titulo" className="space-y-4">
+      <section data-tutorial="pendencias" aria-labelledby="pendencias-titulo" className="space-y-4">
         <h2 id="pendencias-titulo" className="font-display text-base font-semibold text-foreground">
           O que precisa de você hoje
         </h2>

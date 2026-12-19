@@ -14,6 +14,7 @@ export function BuscaGlobal() {
       type="button"
       onClick={() => cmd?.open()}
       aria-label="Buscar (Ctrl+K)"
+      data-tutorial="busca"
       className={cn(
         // Pílula centralizada, sobre a faixa clara do cabeçalho.
         "group relative mx-auto flex h-10 w-full max-w-lg items-center gap-2 rounded-full border border-border bg-surface-2 px-4 text-sm",

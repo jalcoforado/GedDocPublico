@@ -648,6 +648,7 @@ export default function ProcessoDetailPage() {
           trajeto, e a pergunta "o que eu faço com este processo?" exigia
           rolar a página. Valem para todas as abas. */}
       <section
+        data-tutorial="acoes-do-processo"
         aria-label="Ações do processo"
         className="rounded-lg border border-border bg-surface-1 px-3 py-2.5"
       >

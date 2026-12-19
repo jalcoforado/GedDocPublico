@@ -18,6 +18,8 @@ interface AuthContextValue {
   /** SI-93 — envia (Blob) ou tira (null) a foto de perfil e atualiza o
    * `user`, para o avatar trocar na hora em todo lugar. */
   atualizarFoto: (foto: Blob | null) => Promise<void>;
+  /** SI-112 — terminou ou pulou o tutorial inicial. */
+  marcarTutorialVisto: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -85,9 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPerms(atualizado);
   }
 
-  async function atualizarFoto(foto: Blob | null) {
-    const foto_url = foto ? (await api.enviarFoto(foto)).foto_url : (await api.removerFoto(), null);
-    const aplicar = (u: MeResponse | null) => (u ? { ...u, foto_url } : u);
+  function mudarSessao(mudanca: Partial<MeResponse>) {
+    const aplicar = (u: MeResponse | null) => (u ? { ...u, ...mudanca } : u);
     setUser((u) => {
       const novo = aplicar(u);
       if (novo) guardarSessao(novo);
@@ -96,9 +97,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPerms(aplicar);
   }
 
+  async function atualizarFoto(foto: Blob | null) {
+    const foto_url = foto ? (await api.enviarFoto(foto)).foto_url : (await api.removerFoto(), null);
+    mudarSessao({ foto_url });
+  }
+
+  function marcarTutorialVisto() {
+    mudarSessao({ tutorial_visto: true });
+    // Se a gravação falhar, o tutorial só aparece de novo na próxima entrada.
+    api.marcarTutorialVisto().catch(() => {});
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, perms, loading, logout, can, trocarLotacao, atualizarFoto }}
+      value={{ user, perms, loading, logout, can, trocarLotacao, atualizarFoto, marcarTutorialVisto }}
     >
       {children}
     </AuthContext.Provider>

@@ -8,12 +8,15 @@ import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
 import { abrirSeletorDeFoto, FotoPerfil, MAX_FOTO_MB } from "@/components/perfil/FotoPerfil";
 import { PreferenciasNotificacoes } from "@/components/perfil/PreferenciasNotificacoes";
 import { SecaoPerfil } from "@/components/perfil/SecaoPerfil";
+import { useTutorial } from "@/components/tutorial/TutorialGuiado";
 import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenhaCard";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { useBranding } from "@/lib/branding";
+import { TUTORIAL_INICIAL } from "@/lib/tutoriais";
 
 /*
  * SI-92 — "Meu perfil" deixou de ser página e virou um modal que abre por
@@ -194,7 +197,7 @@ export function PerfilModal({
         </div>
 
         <TabPanel value="conta" className={painel}>
-          <AbaConta />
+          <AbaConta onFechar={onFechar} />
         </TabPanel>
         <TabPanel value="aparencia" className={painel}>
           <SecaoPerfil
@@ -220,8 +223,9 @@ export function PerfilModal({
   );
 }
 
-function AbaConta() {
+function AbaConta({ onFechar }: { onFechar: () => void }) {
   const { user } = useAuth();
+  const tutorial = useTutorial();
   if (!user) return null;
   // A sessão já traz as lotações com nome; a principal é a unidade do cadastro.
   // Sem ela na lista, o número cru é melhor que nada.
@@ -258,6 +262,23 @@ function AbaConta() {
         ))}
       </dl>
     </SecaoPerfil>
+    {tutorial && (
+      <SecaoPerfil
+        titulo="Tutorial"
+        descricao={'Mostra de novo onde fica o principal do sistema. As telas de trabalho também têm o seu, no botão "Como usar esta tela".'}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onFechar();
+            tutorial.abrir(TUTORIAL_INICIAL);
+          }}
+        >
+          Rever o tutorial inicial
+        </Button>
+      </SecaoPerfil>
+    )}
     </>
   );
 }

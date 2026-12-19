@@ -295,6 +295,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
       <nav
         ref={navRef}
         aria-label="Navegação principal"
+        data-tutorial="menu"
         onClick={fechaAoClicarLink}
         data-collapsed={colapsada}
         className={cn(

@@ -55,6 +55,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             type="button"
             onClick={onOpenSidebar}
             aria-label="Abrir menu"
+            data-tutorial="menu"
             className="
               inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md
               text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground

@@ -25,6 +25,9 @@ class Usuario(Base):
     cargo: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # SI-93 — nome do arquivo da foto de perfil (`services/foto_usuario.py`).
     foto_arquivo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # SI-112 — quando a pessoa viu (ou pulou) o tutorial inicial. Nulo = ele
+    # abre sozinho na próxima entrada.
+    tutorial_visto_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     app: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Fase 16 — necessário pra canal whatsapp. Formato livre (sugerido E.164).
     telefone: Mapped[str | None] = mapped_column(String(20), nullable=True)

@@ -418,6 +418,7 @@ export default function PagamentosHomePage() {
           {pendencias.length > 0 && <Pendencias itens={pendencias} />}
 
           <section
+            data-tutorial="na-sua-mesa"
             aria-labelledby="na-sua-mesa"
             className="overflow-hidden rounded-card border border-border bg-surface-1 shadow-card"
           >

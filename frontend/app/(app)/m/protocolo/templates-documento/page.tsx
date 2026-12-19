@@ -120,7 +120,7 @@ export default function TemplatesDocumentoPage() {
           }
         />
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border bg-card">
+        <ul data-tutorial="lista" className="divide-y divide-border rounded-md border border-border bg-card">
           {templates.map((t: TemplateDocumento) => (
             <li
               key={t.id}

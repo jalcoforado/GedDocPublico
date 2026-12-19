@@ -155,7 +155,7 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
 
   return (
     <div className="space-y-4 pb-24">
-      <div className="max-w-sm">
+      <div data-tutorial="conta-pagadora" className="max-w-sm">
         <FormField
           label="Conta pagadora"
           required

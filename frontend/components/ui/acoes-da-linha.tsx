@@ -74,7 +74,7 @@ export function AcoesDaLinha({ acoes, visiveis = 2, className }: AcoesDaLinhaPro
   const noMenu = destrutivasPorUltimo([...(cabe ? [] : ordenadas.slice(visiveis)), ...fixasNoMenu]);
 
   return (
-    <div className={cn("inline-flex flex-nowrap items-center justify-end gap-1.5", className)}>
+    <div data-tutorial="acoes-da-linha" className={cn("inline-flex flex-nowrap items-center justify-end gap-1.5", className)}>
       {aVista.map((a) => {
         const Icone = a.icon;
         const conteudo = (

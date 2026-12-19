@@ -84,7 +84,7 @@ function Conteudo({ d }: { d: NonNullable<Awaited<ReturnType<typeof api.pagament
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tutorial="quadros" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Em caixa hoje"
           value={fmtBRL(d.saldo_atual)}

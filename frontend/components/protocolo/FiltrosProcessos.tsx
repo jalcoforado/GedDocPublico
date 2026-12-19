@@ -109,7 +109,7 @@ export function FiltrosProcessos({ filtros, aoAplicar, aoLimpar, assuntos, unida
     chips.push({ chave: "ativos", rotulo: "Só ativos", remover: { ...filtros, apenas_ativos: false } });
 
   return (
-    <form onSubmit={aplicar} role="search" aria-label="Buscar processos" className="space-y-3">
+    <form data-tutorial="filtros" onSubmit={aplicar} role="search" aria-label="Buscar processos" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[16rem] flex-1">
           <Search

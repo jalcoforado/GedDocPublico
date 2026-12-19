@@ -12,6 +12,7 @@ import { RastreadorDeNavegacao } from "@/components/RastreadorDeNavegacao";
 import { ShellCarregando } from "@/components/ShellCarregando";
 import { Sidebar } from "@/components/Sidebar";
 import { TrilhaDoModulo } from "@/components/TrilhaDoModulo";
+import { BotaoTutorial, TutorialProvider } from "@/components/tutorial/TutorialGuiado";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { MENUS } from "@/lib/menus";
 import { ModuloAtualProvider } from "@/lib/modulo-atual";
@@ -77,7 +78,10 @@ function Shell({ children }: { children: React.ReactNode }) {
             >
               {/* No shell, e não no PageHeader: várias telas de módulo
                   desenham o próprio título sem ele, e ficavam sem trilha. */}
-              {moduloAtual ? <TrilhaDoModulo modulo={moduloAtual} /> : null}
+              <div className="flex flex-wrap items-start justify-between gap-x-4">
+                {moduloAtual ? <TrilhaDoModulo modulo={moduloAtual} /> : <span />}
+                <BotaoTutorial />
+              </div>
               {children}
             </div>
             {/* Layout de referência: a assinatura do produto fecha toda tela
@@ -95,12 +99,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <Providers>
       <AuthProvider>
-        {/* Fora da paleta: o Ctrl+K abre o modal Meu perfil (SI-92). */}
-        <PerfilModalProvider>
-          <CommandPaletteProvider>
-            <Shell>{children}</Shell>
-          </CommandPaletteProvider>
-        </PerfilModalProvider>
+        {/* Fora do Meu perfil, que tem o "Rever tutorial" (SI-112). */}
+        <TutorialProvider>
+          {/* Fora da paleta: o Ctrl+K abre o modal Meu perfil (SI-92). */}
+          <PerfilModalProvider>
+            <CommandPaletteProvider>
+              <Shell>{children}</Shell>
+            </CommandPaletteProvider>
+          </PerfilModalProvider>
+        </TutorialProvider>
       </AuthProvider>
     </Providers>
   );

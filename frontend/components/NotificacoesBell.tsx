@@ -79,6 +79,7 @@ export function NotificacoesBell() {
     <div className="relative" ref={popoverRef}>
       <button
         ref={botaoRef}
+        data-tutorial="avisos"
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={count > 0 ? `Notificações, ${count} não lidas` : "Notificações"}
