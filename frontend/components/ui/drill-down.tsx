@@ -72,7 +72,7 @@ export function contarItens(n: number, [um, varios]: Unidade) {
  * cada barra do gráfico chama `abrir({ etapa })` e o modal lê `pedido`.
  *
  *   const drill = useDrillDown<{ etapa: string }>();
- *   <Bar onClick={(b) => drill.abrir({ etapa: b.chave })} />
+ *   <Bar className="barra-clicavel" onClick={(b) => drill.abrir({ etapa: b.chave })} />
  *   <DrillDown aberto={drill.aberto} onFechar={drill.fechar} … />
  */
 export function useDrillDown<P = true>() {
