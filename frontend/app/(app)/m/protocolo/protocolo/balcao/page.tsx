@@ -51,6 +51,7 @@ import { useAssuntosAll } from "@/lib/assuntos";
 import { ativosOuEscolhido } from "@/lib/catalogo-ativo";
 import { useManifestantesBusca } from "@/lib/manifestantes";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { fmtHora } from "@/lib/datas";
 
 type FormState = {
@@ -752,6 +753,7 @@ export default function ProtocoloBalcaoPage() {
                         <span className="shrink-0 pt-0.5 text-xs tabular-nums text-foreground-subtle">
                           {fmtHora(r.data_recepcao)}
                         </span>
+                        <SetaClique />
                       </Link>
                     </li>
                   ))}

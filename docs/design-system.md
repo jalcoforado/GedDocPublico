@@ -154,6 +154,23 @@ Formulário bom é o que a pessoa preenche sem precisar perguntar nada.
     própria para o resto. Título do diálogo diz o que se edita ("Editar
     cidade").
 
+## Sinal de clique (desde 2026-12-19, SI-110)
+
+Tudo que abre algo ao clique **diz isso na tela**, sem depender do mouse: o
+cursor e o destaque ao passar não existem no toque e não são descobertos por
+quem não clica por curiosidade. Um desenho só, em `components/ui/sinal-clique.tsx`:
+
+| Onde | O que usar |
+|---|---|
+| Gráfico | `sinal={<SinalClique>Clique nas barras para ver …</SinalClique>}` no `GraficoCard`/`QuadroGrafico` |
+| Gráfico que recorta a própria tela | o mesmo, com `acao="filtrar"` |
+| Cartão de número | automático com `aoAbrir`/`href`; `KpiCard` dentro de link usa `sinal="Ver detalhe"` |
+| Linha de lista (link) | `<SetaClique />` no fim, com `group` no link |
+| Linha de tabela | automático em `TRLink` e `TR onClickRow` |
+
+O texto diz **o que acontece** ("ver as despesas", "filtrar o painel"). Onde o
+clique não faz nada não há sinal, nem efeito de levantar ao passar o mouse.
+
 ## Drill-down (desde 2026-12-10, SI-84)
 
 Número consolidado de cartão ou gráfico que a pessoa pode querer abrir

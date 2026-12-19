@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ui/page-header";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api } from "@/lib/api";
 
 const CARDS = [
@@ -105,7 +106,7 @@ export default function FrotaHubPage() {
       {temAlerta && (
         <Link
           href="/m/frota/veiculos"
-          className="flex items-center gap-3 rounded-lg border border-warning-soft bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground transition-opacity hover:opacity-90"
+          className="group flex items-center gap-3 rounded-lg border border-warning-soft bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground transition-opacity hover:opacity-90"
         >
           <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span>
@@ -113,6 +114,7 @@ export default function FrotaHubPage() {
             <strong>{aVencer}</strong> a vencer nos próximos 30 dias. Acesse os veículos
             para regularizar.
           </span>
+          <SetaClique className="ml-auto" />
         </Link>
       )}
 
@@ -130,6 +132,7 @@ export default function FrotaHubPage() {
               </div>
               <h2 className="font-semibold text-foreground">{c.title}</h2>
               <p className="mt-1 text-sm text-foreground-muted">{c.desc}</p>
+              <SinalClique className="mt-3">Abrir</SinalClique>
             </Link>
           );
         })}

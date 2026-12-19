@@ -11,6 +11,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus, type LucideIcon } from
 import Link from "next/link";
 import * as React from "react";
 
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { GRAFICO } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 
@@ -215,10 +216,7 @@ export function CartaoTendencia({
         </>
       )}
       {(href || aoAbrir) && (
-        <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-          Ver detalhe
-          <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
+        <SinalClique className="mt-auto">Ver detalhe</SinalClique>
       )}
     </>
   );
@@ -227,7 +225,7 @@ export function CartaoTendencia({
     "group",
     caixa,
     "transition-[box-shadow,border-color,transform] duration-fast ease-out",
-    "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
+    "hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover",
     "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
   );
   if (aoAbrir) {
@@ -264,12 +262,15 @@ export function QuadroGrafico({
   pergunta,
   resposta,
   acao,
+  sinal,
   children,
   className,
 }: {
   pergunta: string;
   resposta?: React.ReactNode;
   acao?: { href: string; label: string };
+  /** `<SinalClique>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
+  sinal?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -293,6 +294,7 @@ export function QuadroGrafico({
           </Link>
         )}
       </header>
+      {sinal && <div className="flex justify-end px-5 pt-2">{sinal}</div>}
       <div className="flex-1 px-5 pb-4 pt-3">{children}</div>
     </section>
   );
@@ -405,7 +407,10 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: s.cor }} aria-hidden="true" />
                 <span className="truncate">{s.rotulo}</span>
               </span>
-              <span className="text-sm font-semibold tabular-nums text-foreground">{s.valor}</span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums text-foreground">
+                {s.valor}
+                {s.href && s.valor > 0 && <SetaClique />}
+              </span>
             </>
           );
           const classe = cn(
@@ -416,7 +421,7 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
           return (
             <li key={s.rotulo} onMouseEnter={() => setAtivo(s.rotulo)} onMouseLeave={() => setAtivo(null)}>
               {s.href && s.valor > 0 ? (
-                <Link href={s.href} className={cn(classe, "hover:bg-muted")}>
+                <Link href={s.href} className={cn(classe, "group hover:bg-muted")}>
                   {linha}
                 </Link>
               ) : (

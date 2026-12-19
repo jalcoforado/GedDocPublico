@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useDrillDown } from "@/components/ui/drill-down";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { api, type ContaSaldoPainel, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
@@ -235,7 +236,7 @@ function Linha({
     <li>
       <Link
         href={href}
-        className="flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
+        className="group flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{titulo}</span>
@@ -245,6 +246,7 @@ function Linha({
           <span className="text-sm font-medium tabular-nums text-foreground">{valor}</span>
           {extra}
         </span>
+        <SetaClique />
       </Link>
     </li>
   );
@@ -322,7 +324,7 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
             <Link
               href={`/m/pagamentos/solicitacoes/${p.id_debito}`}
               title={p.motivo}
-              className="flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
+              className="group flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{p.descricao_debito}</span>
@@ -333,6 +335,7 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
                   até {fmtData(p.prazo)}
                 </span>
               )}
+              <SetaClique />
             </Link>
           </li>
         ))}

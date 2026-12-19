@@ -47,6 +47,7 @@ import {
   fmtBRLCurto,
   fmtNum,
 } from "@/components/home/graficos";
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
 import { BARRA_ATIVA, EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
@@ -652,10 +653,11 @@ function FluxoDeCaixa({
       pergunta="Como o dinheiro entrou e saiu?"
       resposta={
         q.data
-          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas. Clique num mês para abrir o caixa.`
+          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas.`
           : undefined
       }
       acao={{ href: "/m/pagamentos/caixa", label: "Caixa" }}
+      sinal={dados.length > 0 && !q.isError && <SinalClique>Clique no gráfico para abrir o caixa</SinalClique>}
     >
       {q.isLoading ? (
         <Esqueleto altura="h-60" />

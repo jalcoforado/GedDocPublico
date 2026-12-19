@@ -1,0 +1,60 @@
+import { ChevronRight, Filter, MousePointerClick, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
+
+const ICONE: Record<"abrir" | "filtrar", LucideIcon> = { abrir: MousePointerClick, filtrar: Filter };
+
+/**
+ * O sinal de "clique aqui" (SI-110), um só para o sistema inteiro: sempre
+ * visível, na cor da marca, dizendo O QUE o clique faz. Mudar só o cursor não
+ * basta: quem não passa o mouse não descobre, e no toque nem cursor existe.
+ *
+ * `acao="filtrar"` é para o clique que recorta a própria tela em vez de abrir
+ * algo. Só use onde o clique funciona: sinal sem ação é pior que sinal nenhum.
+ * Dentro de um alvo com `group`, acende junto com ele.
+ */
+export function SinalClique({
+  acao = "abrir",
+  className,
+  children,
+}: {
+  acao?: "abrir" | "filtrar";
+  className?: string;
+  children: ReactNode;
+}) {
+  const Icone = ICONE[acao];
+  return (
+    <span
+      data-sinal-clique={acao}
+      className={cn(
+        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-1 text-xs font-medium leading-tight text-brand",
+        "transition-colors duration-fast group-hover:border-brand group-hover:bg-brand group-hover:text-primary-foreground",
+        "dark:border-brand-light/40 dark:bg-brand/20 dark:text-brand-light",
+        className,
+      )}
+    >
+      <Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/** O mesmo sinal para linha de lista, onde não cabe texto: seta num círculo
+ *  da marca, no fim da linha. O link em volta precisa ter `group`. */
+export function SetaClique({ className }: { className?: string }) {
+  return (
+    <span
+      data-sinal-clique="seta"
+      aria-hidden="true"
+      className={cn(
+        "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand",
+        "transition-colors duration-fast group-hover:bg-brand group-hover:text-primary-foreground",
+        "dark:bg-brand/20 dark:text-brand-light",
+        className,
+      )}
+    >
+      <ChevronRight className="h-3.5 w-3.5" />
+    </span>
+  );
+}

@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertOctagon,
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   Info,
   ShieldAlert,
@@ -14,6 +13,7 @@ import Link from "next/link";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { PageHeader } from "@/components/ui/page-header";
 import type { AlertaItem } from "@/lib/api";
 import { api } from "@/lib/api";
@@ -178,10 +178,9 @@ function LinhaAlerta({ a }: { a: AlertaItem }) {
             {a.href && (
               <Link
                 href={a.href}
-                className="inline-flex shrink-0 items-center gap-1 rounded-badge text-xs font-medium text-brand hover:underline"
+                className="group shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Ver detalhe
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                <SinalClique>Ver detalhe</SinalClique>
               </Link>
             )}
           </div>

@@ -4,6 +4,7 @@ import { Bus } from "lucide-react";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ui/page-header";
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { CARDS } from "@/lib/transporte-hub";
 
 export default function TransporteReguladoHubPage() {
@@ -31,6 +32,7 @@ export default function TransporteReguladoHubPage() {
                 )}
               </div>
               <p className="mt-1 text-sm text-foreground-muted">{c.desc}</p>
+              {c.ready && c.href && <SinalClique className="mt-3">Abrir</SinalClique>}
             </>
           );
           return c.ready && c.href ? (

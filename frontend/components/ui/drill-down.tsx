@@ -477,7 +477,7 @@ export function DrillBotaoNaFrase({ onClick, children }: { onClick: () => void; 
       type="button"
       aria-haspopup="dialog"
       onClick={onClick}
-      className="rounded font-semibold text-foreground underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded font-semibold text-foreground underline decoration-brand decoration-dotted decoration-2 underline-offset-2 hover:decoration-solid dark:decoration-brand-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>

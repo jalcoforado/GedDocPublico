@@ -102,6 +102,18 @@ beforeEach(() => {
 });
 
 describe("drill-down da aba Indicadores (SI-85)", { timeout: 20000 }, () => {
+  it("SI-110: o sinal diz 'filtrar' nos gráficos que recortam e 'ver' no que abre detalhe", async () => {
+    m.dashboard.mockResolvedValue({
+      ...PAINEL,
+      // Só a linha agregada, sem id: a barra não filtra nada, então não há sinal.
+      por_fonte: [{ codigo: "Outras", descricao: "Outras", valor: "120.00", id: null }],
+    });
+    await abrir();
+    expect(screen.getByText("Clique nas barras para ver as movimentações do mês")).toBeInTheDocument();
+    // Secretaria e natureza; fonte (sem id), fornecedores e contratos (vazios) ficam de fora.
+    expect(screen.getAllByText("Clique nas barras para filtrar o painel")).toHaveLength(2);
+  });
+
   it("'Disponível' lista as contas ativas e o total soma a coluna Disponível", async () => {
     m.contas.mockResolvedValue({
       itens: [

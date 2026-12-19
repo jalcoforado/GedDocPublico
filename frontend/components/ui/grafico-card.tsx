@@ -28,6 +28,7 @@ export function GraficoCard({
   subtitulo,
   acao,
   insight,
+  sinal,
   vazio,
   vazioTitulo = "Sem dados no período",
   vazioDescricao = "Tente um período maior ou outros filtros.",
@@ -41,6 +42,8 @@ export function GraficoCard({
   acao?: ReactNode;
   /** Leitura curta do que o gráfico mostra. Derive do dado; não escreva frase pronta. */
   insight?: ReactNode;
+  /** `<SinalClique>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
+  sinal?: ReactNode;
   vazio?: boolean;
   vazioTitulo?: string;
   vazioDescricao?: string;
@@ -66,6 +69,8 @@ export function GraficoCard({
         </div>
         {acao && <div className="shrink-0">{acao}</div>}
       </div>
+
+      {sinal && !vazio && <div className="flex justify-end px-5 pb-2">{sinal}</div>}
 
       <div className="px-5 pb-4">
         {vazio ? (

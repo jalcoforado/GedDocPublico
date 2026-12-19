@@ -7,6 +7,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { Select } from "@/components/ui/select";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import type { ContaDisponibilidadeItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { GRAFICO } from "@/lib/chart-theme";
@@ -412,6 +413,7 @@ export function DisponibilidadeContas({
                         : `${fmtPct(livre)} livre de ${fmtBRL(l.saldo_atual)}`}
                     </span>
                   </span>
+                  {podeAbrirConta && <SetaClique className="self-center" />}
                 </div>
                 <div className="mt-2">
                   <BarraDaConta l={l} />
@@ -423,7 +425,7 @@ export function DisponibilidadeContas({
                 {podeAbrirConta ? (
                   <Link
                     href={`/m/pagamentos/caixa?conta=${l.id_conta}`}
-                    className="block rounded-card px-1 py-3 transition-colors duration-fast hover:bg-surface-2"
+                    className="group block rounded-card px-1 py-3 transition-colors duration-fast hover:bg-surface-2"
                   >
                     {conteudo}
                   </Link>

@@ -462,6 +462,7 @@ function Quadro({ def, dados }: { def: DefQuadro; dados: Dados }) {
         </>
       }
       icon={def.icon}
+      sinal={def.href && "Ver detalhe"}
       intent={def.alerta && temAlgo ? "danger" : intent}
       className={cn("h-full", def.alerta && temAlgo && "border-l-4 border-l-danger")}
     />

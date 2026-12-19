@@ -21,6 +21,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   LabelList,
   Legend,
   ResponsiveContainer,
@@ -36,6 +37,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import {
   api,
   type ComposicaoItem,
@@ -192,7 +194,7 @@ function ComposicaoChart({
     valor: Number(it.valor),
     id: it.id ?? null,
   }));
-  const clicavel = Boolean(dimensao && onFiltrar);
+  const clicavel = Boolean(dimensao && onFiltrar) && dados.some((d) => d.id != null);
   const aoClicar = (payload: { id: number | null; nome: string }) => {
     // A linha agregada não tem id: clicar nela seria aplicar vários recortes
     // ao mesmo tempo, o que não é um recorte.
@@ -214,6 +216,7 @@ function ComposicaoChart({
         ) : undefined
       }
       insight={insight ?? concentracao(itens)}
+      sinal={clicavel && <SinalClique acao="filtrar">Clique nas barras para filtrar o painel</SinalClique>}
       vazio={dados.length === 0}
       vazioDescricao="Nenhum pagamento lançado nesta categoria."
     >
@@ -243,9 +246,12 @@ function ComposicaoChart({
                   fill={COR_BRAND}
                   radius={[0, 4, 4, 0]}
                   barSize={16}
-                  cursor={clicavel ? "pointer" : undefined}
                   onClick={(p: unknown) => aoClicar(p as { id: number | null; nome: string })}
                 >
+                  {/* Só a barra que filtra ganha o cursor: "Outras" não tem id (SI-110). */}
+                  {dados.map((d) => (
+                    <Cell key={d.nome} cursor={clicavel && d.id != null ? "pointer" : undefined} />
+                  ))}
                   {/* Rótulo direto (BRL compacto) — texto em token de texto, não na cor da série. */}
                   <LabelList
                     dataKey="valor"
@@ -265,11 +271,14 @@ function ComposicaoChart({
                     <button
                       type="button"
                       onClick={() => aoClicar(d)}
-                      className="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2"
+                      className="group flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2"
                       aria-label={`Filtrar por ${d.nome}`}
                     >
                       <span className="truncate">{d.nome}</span>
-                      <span className="tabular-nums text-foreground">{fmtBRL(d.valor)}</span>
+                      <span className="inline-flex items-center gap-1.5 tabular-nums text-foreground">
+                        {fmtBRL(d.valor)}
+                        <Filter className="h-3 w-3 text-brand dark:text-brand-light" aria-hidden="true" />
+                      </span>
                     </button>
                   ) : (
                     <span className="flex items-center justify-between gap-2 px-1 py-0.5">
@@ -606,8 +615,9 @@ export default function PagamentosDashboardPage() {
 
       {/* Linha 2 — fluxo de caixa mensal */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Fluxo de caixa mensal</CardTitle>
+          {fluxo.length > 0 && <SinalClique>Clique nas barras para ver as movimentações do mês</SinalClique>}
         </CardHeader>
         <CardContent>
           {fluxo.length === 0 ? (
@@ -685,7 +695,7 @@ export default function PagamentosDashboardPage() {
           truncava nomes de secretaria, que são longos por natureza. */}
       <ComposicaoChart
         titulo="Despesa por secretaria"
-        subtitulo="Pago no período · clique numa barra para recortar o painel"
+        subtitulo="Pago no período"
         itens={por_secretaria}
         dimensao="unidade"
         onFiltrar={aplicarFiltro}
@@ -695,7 +705,7 @@ export default function PagamentosDashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <ComposicaoChart
           titulo="Despesa por natureza"
-          subtitulo="Top 6 no período · clique para recortar"
+          subtitulo="Top 6 no período"
           itens={por_natureza}
           dimensao="natureza"
           onFiltrar={aplicarFiltro}
@@ -703,7 +713,7 @@ export default function PagamentosDashboardPage() {
         />
         <ComposicaoChart
           titulo="Despesa por fonte de recursos"
-          subtitulo="Top 6 no período · clique para recortar"
+          subtitulo="Top 6 no período"
           itens={por_fonte}
           dimensao="fonte"
           onFiltrar={aplicarFiltro}
@@ -717,7 +727,7 @@ export default function PagamentosDashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <ComposicaoChart
           titulo="Maiores fornecedores"
-          subtitulo="Top 10 por valor pago · clique para recortar"
+          subtitulo="Top 10 por valor pago"
           itens={top_fornecedores}
           dimensao="fornecedor"
           onFiltrar={aplicarFiltro}
@@ -772,7 +782,7 @@ export default function PagamentosDashboardPage() {
                   <li key={deb.id}>
                     <Link
                       href={`/m/pagamentos/solicitacoes/${deb.id}`}
-                      className="flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
+                      className="group flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground" title={deb.nome_fornecedor}>
@@ -788,6 +798,7 @@ export default function PagamentosDashboardPage() {
                         </span>
                         <Badge intent={rotulo.intent} icon={rotulo.icon}>{rotulo.label}</Badge>
                       </span>
+                      <SetaClique />
                     </Link>
                   </li>
                 );
@@ -897,13 +908,14 @@ function Alerta({
         <span className="block text-xs text-foreground-muted">{detalhe}</span>
       </span>
       <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{valor}</span>
+      {href && <SetaClique />}
     </>
   );
   const classe = "flex items-center gap-3 px-5 py-3";
   return (
     <li>
       {href ? (
-        <Link href={href} className={cn(classe, "transition-colors duration-fast hover:bg-surface-2")}>
+        <Link href={href} className={cn(classe, "group transition-colors duration-fast hover:bg-surface-2")}>
           {corpo}
         </Link>
       ) : (

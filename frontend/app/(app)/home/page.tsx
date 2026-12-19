@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api, notificacoesApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { hrefDaCaixa } from "@/lib/caixas-processos";
@@ -233,6 +234,7 @@ function Cartao({
                 >
                   {carregando || l.valor === undefined ? "…" : l.valor}
                 </span>
+                {ativo && <SinalClique className="mt-auto">Abrir a lista</SinalClique>}
               </>
             );
             return (
@@ -241,7 +243,7 @@ function Cartao({
                   <Link
                     href={l.href}
                     aria-label={`${l.rotulo}: ${l.valor} — abrir a lista`}
-                    className="flex h-full flex-col gap-1.5 px-5 py-4 transition-colors duration-fast hover:bg-muted/60 focus-visible:bg-muted/60"
+                    className="group flex h-full flex-col gap-1.5 px-5 py-4 transition-colors duration-fast hover:bg-muted/60 focus-visible:bg-muted/60"
                   >
                     {conteudo}
                   </Link>
@@ -278,12 +280,7 @@ function Cartao({
                     >
                       {l.valor}
                     </span>
-                    {l.valor! > 0 && (
-                      <ArrowRight
-                        className="h-3.5 w-3.5 text-foreground-subtle transition-transform duration-fast group-hover:translate-x-0.5 group-hover:text-foreground"
-                        aria-hidden="true"
-                      />
-                    )}
+                    {l.valor! > 0 && <SetaClique />}
                   </span>
                 )}
               </>

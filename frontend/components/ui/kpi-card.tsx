@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, Info, LucideIcon, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { Info, LucideIcon, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import * as React from "react";
 
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { cn } from "@/lib/utils";
 
 type Intent = "default" | "success" | "warning" | "danger" | "info";
@@ -61,6 +62,9 @@ interface KpiCardProps {
   className?: string;
   /** Abre o drill-down do número (SI-85): o card vira botão e ganha "Ver detalhe". */
   aoAbrir?: () => void;
+  /** Texto do sinal de clique quando o card está dentro de um link (SI-110).
+   *  Com `aoAbrir` o sinal já aparece sozinho. */
+  sinal?: string;
 }
 
 interface DeltaInfo {
@@ -123,7 +127,7 @@ function TrendBadge({
 
 /**
  * Card de KPI premium pra dashboards. Diferenças vs antigo:
- * - Borda gradient sutil ao hover (brand→accent)
+ * - Borda gradient sutil ao hover (brand→accent), só no card clicável
  * - Número grande na fonte dos títulos (`font-display`), que é a do tema do
  *   município: padrão Montserrat, a do protótipo, e trocável em Aparência.
  *   Era `font-mono`: destoava do resto da tela e, por ser mais larga, cortava
@@ -144,6 +148,7 @@ export function KpiCard({
   lowerIsBetter = false,
   className,
   aoAbrir,
+  sinal = aoAbrir && "Ver detalhe",
 }: KpiCardProps) {
   const i = INTENT_CLASSES[intent];
   const delta = computeDelta(current, previous);
@@ -159,10 +164,13 @@ export function KpiCard({
         "group relative overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
         aoAbrir &&
           "block w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        "transition-all duration-base hover:-translate-y-0.5 hover:shadow-card-hover",
-        "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r",
-        "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
-        "hover:before:opacity-100 before:transition-opacity before:duration-base",
+        // Só o card clicável reage ao mouse: card parado que levanta parece botão (SI-110).
+        sinal && [
+          "transition-all duration-base hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover",
+          "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r",
+          "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
+          "hover:before:opacity-100 before:transition-opacity before:duration-base",
+        ],
         className,
       )}
     >
@@ -212,15 +220,7 @@ export function KpiCard({
         {value}
       </div>
       {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
-      {aoAbrir && (
-        <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-          Ver detalhe
-          <ArrowRight
-            className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </span>
-      )}
+      {sinal && <SinalClique className="mt-2">{sinal}</SinalClique>}
     </Raiz>
   );
 }

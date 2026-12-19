@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowRight, Lock, type LucideIcon } from "lucide-react";
+import { Lock, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { useAuth } from "@/lib/auth";
 import { MENUS, canSeeItem, type NavItem } from "@/lib/menus";
 
@@ -36,10 +37,7 @@ export function CartoesDoHub({ titulo, itens }: { titulo: string; itens: NavItem
                 <Icone className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{i.label}</span>
-              <ArrowRight
-                className="h-4 w-4 shrink-0 text-foreground-subtle transition-transform duration-fast group-hover:translate-x-0.5 group-hover:text-brand motion-reduce:group-hover:translate-x-0"
-                aria-hidden="true"
-              />
+              <SetaClique />
             </Link>
           );
         })}

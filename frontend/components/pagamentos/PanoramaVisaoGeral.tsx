@@ -18,6 +18,7 @@ import {
 import { QuadroGrafico } from "@/components/home/graficos";
 import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
 import { DrillAtalhos, DrillBotaoNaFrase, indiceDaBarra, useDrillDown } from "@/components/ui/drill-down";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api } from "@/lib/api";
 import { BARRA_ATIVA, EIXO, GRAFICO } from "@/lib/chart-theme";
 
@@ -362,6 +363,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
       <Quadro
         pergunta="Despesas por etapa do processo"
         acao={{ href: "/m/pagamentos/solicitacoes", label: "Ver despesas" }}
+        sinal={<SinalClique>Clique nas barras para ver os processos da etapa</SinalClique>}
         resposta={`${fmtBRL(totalParado)} em ${qtdEmAndamento} ${qtdEmAndamento === 1 ? "processo de pagamento" : "processos de pagamento"} em andamento, do pedido ao pagamento`}
         leitura={
           maiorEtapa && maiorEtapa.valor > 0 ? (
@@ -431,9 +433,12 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => drill.abrir({ tipo: "etapa", ...e })}
-                className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded px-1.5 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group -mx-1.5 block w-[calc(100%+0.75rem)] rounded px-1.5 py-0.5 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="block truncate text-foreground-subtle">{e.rotulo}</span>
+                <span className="flex items-center justify-between gap-1 text-foreground-subtle">
+                  <span className="truncate">{e.rotulo}</span>
+                  <SetaClique />
+                </span>
                 {/* SI-95: valor E quantidade, como o Ramom pediu ("R$ 206 mil ·
                     4 processos"). O valor exato fica no tooltip e no modal. */}
                 <span className="block text-foreground">
@@ -453,6 +458,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
         <Quadro
           pergunta="Há quanto tempo as despesas esperam?"
           resposta="Despesas em tramitação, desde a última movimentação"
+          sinal={idades.some((e) => e.qtd > 0) && <SinalClique>Clique nas barras para ver as despesas</SinalClique>}
           leitura={
             velhos.qtd > 0 ? (
               <>
@@ -533,6 +539,11 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
         <Quadro
           pergunta="A fila está crescendo ou encolhendo?"
           resposta="Por semana: despesas que entraram ao lado das despesas autorizadas"
+          sinal={
+            totalEntraram + totalAutorizadas > 0 && (
+              <SinalClique>Clique nas barras para ver as despesas da semana</SinalClique>
+            )
+          }
           leitura={
             saldoFila > 0 ? (
               <>
