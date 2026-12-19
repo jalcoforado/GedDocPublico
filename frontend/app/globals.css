@@ -896,6 +896,16 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+  /* Clique não desenha o contorno padrão do navegador (o retângulo azul nos
+     gráficos); o foco do teclado segue acima. `:where` deixa qualquer foco
+     próprio de componente vencer. */
+  :where(:focus:not(:focus-visible)) {
+    outline: none;
+  }
+  /* Camadas do recharts só recebem foco por clique ou script, nunca por Tab. */
+  .recharts-surface g[tabindex="-1"]:focus {
+    outline: none;
+  }
 
   /* Selection */
   ::selection {
