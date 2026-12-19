@@ -31,7 +31,13 @@ from ..database import get_db
 from ..models import Usuario
 from ..services import google_login
 from ..services.conta_email import mascarar_email
-from ..services.google_login import CAMINHO_COOKIE, COOKIE_ESTADO, GoogleLoginErro
+from ..services.google_login import (
+    CAMINHO_COOKIE,
+    COOKIE_ESTADO,
+    DESTINO_PADRAO,
+    GoogleLoginErro,
+)
+from ..services.tela_inicial import tela_inicial_do_login
 from .auth import _emitir_sessao
 
 router = APIRouter(prefix="/auth/google-login", tags=["auth"])
@@ -150,7 +156,13 @@ async def google_login_callback(
 
     # A troca obrigatória de senha (SEC-1) tem precedência sobre o `next`,
     # como no login por senha: o backend a exige em toda rota de qualquer jeito.
-    destino = "/alterar-senha-obrigatoria" if user.must_change_password else estado.destino
+    # Sem `next` (o estado guarda `/home`), vale a tela inicial do perfil (SI-111).
+    if user.must_change_password:
+        destino = "/alterar-senha-obrigatoria"
+    elif estado.destino != DESTINO_PADRAO:
+        destino = estado.destino
+    else:
+        destino = await tela_inicial_do_login(db, user) or DESTINO_PADRAO
     resp = RedirectResponse(destino, status_code=302)
     _emitir_sessao(resp, user, secret, tenant_id=tenant_id)
     resp.delete_cookie(COOKIE_ESTADO, path=CAMINHO_COOKIE)

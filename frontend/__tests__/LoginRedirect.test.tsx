@@ -45,10 +45,24 @@ describe("destino apos o login", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/home"));
   });
 
-  it("troca de senha obrigatoria tem precedencia sobre o launcher", async () => {
-    login.mockResolvedValue({ must_change_password: true });
+  it("vai para a tela inicial do perfil (SI-111)", async () => {
+    login.mockResolvedValue({ must_change_password: false, tela_inicial: "/m/pagamentos" });
+    await submeter();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/m/pagamentos"));
+  });
+
+  it("o next da URL vem antes da tela inicial do perfil", async () => {
+    window.history.replaceState({}, "", "/login?next=%2Fm%2Ffrota");
+    login.mockResolvedValue({ must_change_password: false, tela_inicial: "/m/pagamentos" });
+    await submeter();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/m/frota"));
+    window.history.replaceState({}, "", "/login");
+  });
+
+  it("troca de senha obrigatoria tem precedencia sobre a tela inicial", async () => {
+    login.mockResolvedValue({ must_change_password: true, tela_inicial: "/m/pagamentos" });
     await submeter();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/alterar-senha-obrigatoria"));
-    expect(push).not.toHaveBeenCalledWith("/home");
+    expect(push).toHaveBeenCalledTimes(1);
   });
 });

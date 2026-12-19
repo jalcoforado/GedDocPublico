@@ -270,6 +270,12 @@ institucionais** (gate de `PUT /tenants/me` e do `PUT /tenants/me/nup-config`):
   0023). Sem isso, o usuário não-SU vê a tela em modo leitura e recebe `403` ao
   salvar.
 
+**Tela inicial por perfil (SI-111):** em **Grupos & Permissões**, cada grupo pode ter a tela
+que abre depois do login, de uma lista fechada (`backend/app/services/tela_inicial.py`). A ordem
+do destino é: troca obrigatória de senha → `?next=` → tela inicial do grupo → `/home`. Com mais de
+um grupo, vale a do grupo de maior nível (menor `nivel.valor`) que tenha tela definida; empate, o
+grupo mais antigo. Sem o módulo contratado ou sem permissão de leitura na tela, cai em `/home`.
+
 > A transação NÃO é mapeada automaticamente a `sistema_transacao`/`grupo_transacao`
 > na migration (id de sistema é ambiente-dependente). É uma concessão operacional
 > via UI, por design.

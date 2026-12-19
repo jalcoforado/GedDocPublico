@@ -26,6 +26,8 @@ export interface LoginResponse {
   desafio?: string | null;
   /** Para onde o código foi, mascarado (`ad•••@prefeitura.gov.br`). */
   email_mascarado?: string | null;
+  /** SI-111 — caminho da tela inicial do perfil; nulo = `/home`. */
+  tela_inicial?: string | null;
 }
 
 /** Resposta das rotas de link por e-mail: para qual login mandar a pessoa. */
@@ -69,6 +71,8 @@ export interface MeResponse {
   /** SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais). */
   foto_url?: string | null;
   is_super_usuario: boolean;
+  /** SI-111 — caminho da tela inicial do perfil; nulo = `/home`. */
+  tela_inicial?: string | null;
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
    * `id_unidade_trabalho` depois de um "alterar setor"). */
@@ -160,6 +164,13 @@ export interface Grupo {
   grupo: string;
   id_nivel: number;
   id_sistema: number;
+  /** SI-111 — chave de uma `TelaInicial`; nulo = Início. */
+  tela_inicial: string | null;
+}
+
+export interface TelaInicial {
+  chave: string;
+  rotulo: string;
 }
 
 export interface Transacao {
@@ -4585,6 +4596,7 @@ export const api = {
 
   grupos: {
     list: () => request<Grupo[]>("/grupos"),
+    telasIniciais: () => request<TelaInicial[]>("/grupos/telas-iniciais"),
     get: (id: number) => request<Grupo>(`/grupos/${id}`),
     create: (data: Omit<Grupo, "id">) =>
       request<Grupo>("/grupos", { method: "POST", body: JSON.stringify(data) }),

@@ -13,6 +13,7 @@ vi.mock("@/lib/api", () => ({
   api: {
     grupos: {
       list: vi.fn(),
+      telasIniciais: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       transacoes: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock("@/components/ui/toast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 
-const GRUPO = { id: 3, grupo: "Atendimento", id_nivel: 2, id_sistema: 1 };
+const GRUPO = { id: 3, grupo: "Atendimento", id_nivel: 2, id_sistema: 1, tela_inicial: null };
 
 function renderPage() {
   const qc = new QueryClient({
@@ -44,6 +45,10 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   (api.grupos.list as ReturnType<typeof vi.fn>).mockResolvedValue([GRUPO]);
+  (api.grupos.telasIniciais as ReturnType<typeof vi.fn>).mockResolvedValue([
+    { chave: "despesa_visao_geral", rotulo: "Visão geral da Despesa" },
+  ]);
+  (api.grupos.update as ReturnType<typeof vi.fn>).mockResolvedValue(GRUPO);
   (api.niveis as ReturnType<typeof vi.fn>).mockResolvedValue([
     { id: 1, nivel: "Administrador geral", valor: 0 },
     { id: 2, nivel: "Operador", valor: 10 },
@@ -119,7 +124,47 @@ describe("GruposPage — novo grupo", () => {
     expect(within(dialog).getByText(/passa por cima de todas as permissões/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Criar grupo" }));
     await waitFor(() =>
-      expect(api.grupos.create).toHaveBeenCalledWith({ grupo: "Gestão", id_nivel: 1, id_sistema: 1 }),
+      expect(api.grupos.create).toHaveBeenCalledWith({
+        grupo: "Gestão",
+        id_nivel: 1,
+        id_sistema: 1,
+        tela_inicial: null,
+      }),
     );
+  });
+});
+
+describe("GruposPage — tela inicial (SI-111)", () => {
+  beforeEach(() => {
+    (api.grupos.transacoes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  });
+
+  it("escolher uma tela grava a chave e não mexe nas permissões (só leitura se perderia)", async () => {
+    (api.grupos.transacoes as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id_transacao: 10, inserir: false, atualizar: false, excluir: false },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Permissões/i }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Visão geral da Despesa" });
+    fireEvent.change(within(dialog).getByLabelText(/^Tela inicial/), {
+      target: { value: "despesa_visao_geral" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar permissões" }));
+    await waitFor(() =>
+      expect(api.grupos.update).toHaveBeenCalledWith(3, { tela_inicial: "despesa_visao_geral" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.grupos.setTransacoes).not.toHaveBeenCalled();
+  });
+
+  it("sem mudar a tela, salvar permissões não regrava o grupo", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Permissões/i }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByLabelText("Alterar em Processos"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar permissões" }));
+    await waitFor(() => expect(api.grupos.setTransacoes).toHaveBeenCalled());
+    expect(api.grupos.update).not.toHaveBeenCalled();
   });
 });

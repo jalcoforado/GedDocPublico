@@ -77,7 +77,12 @@ export function destinoDoCidadao(search: string): string {
   return seguro;
 }
 
-/** Lê e sanitiza o `next` de uma query string (`location.search`). */
-export function destinoDaQuery(search: string): string {
-  return destinoSeguro(new URLSearchParams(search).get("next"));
+/**
+ * Lê e sanitiza o `next` de uma query string (`location.search`). Sem `next`
+ * utilizável vale `telaInicial`, a do perfil (SI-111), que vem do backend. O
+ * middleware não grava `next` para `/home`, então `/home` conta como "sem".
+ */
+export function destinoDaQuery(search: string, telaInicial?: string | null): string {
+  const destino = destinoSeguro(new URLSearchParams(search).get("next"));
+  return destino === DESTINO_PADRAO ? (telaInicial ?? DESTINO_PADRAO) : destino;
 }

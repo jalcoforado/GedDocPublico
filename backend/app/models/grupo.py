@@ -15,6 +15,8 @@ class Grupo(Base):
     id_nivel: Mapped[int] = mapped_column(ForeignKey("utils.nivel.id"), nullable=False)
     id_sistema: Mapped[int] = mapped_column(ForeignKey("utils.sistema.id"), nullable=False)
     grupo: Mapped[str] = mapped_column(String(255), nullable=False)
+    # SI-111 — chave de `services/tela_inicial.py::TELAS`; nulo = Início.
+    tela_inicial: Mapped[str | None] = mapped_column(String(40), nullable=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 

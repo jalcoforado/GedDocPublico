@@ -13,9 +13,12 @@ from ..schemas.grupo import (
     GrupoTransacaoOut,
     GrupoTransacoesUpdate,
     GrupoUpdate,
+    TelaInicialOut,
 )
 from ..services.audit import log as audit_log
+from ..services.modulos import codigos_bloqueados
 from ..services.papeis import exigir_super_usuario, valor_do_nivel
+from ..services.tela_inicial import TELAS
 
 router = APIRouter(prefix="/grupos", tags=["grupos"])
 
@@ -50,6 +53,21 @@ async def list_grupos(
     return [GrupoOut.model_validate(g) for g in (await db.execute(stmt)).scalars().all()]
 
 
+# Literal antes da paramétrica: `/{grupo_id}` engoliria este caminho.
+@router.get(
+    "/telas-iniciais",
+    response_model=list[TelaInicialOut],
+    dependencies=[Depends(require_modulo("administracao")), Depends(require_permission("usuario"))],
+)
+async def list_telas_iniciais(
+    tenant_id: int = Depends(require_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[TelaInicialOut]:
+    """SI-111 — telas que um perfil pode ter como inicial, só dos módulos contratados."""
+    bloqueados = await codigos_bloqueados(db, tenant_id)
+    return [TelaInicialOut.model_validate(t) for t in TELAS if t.codigos - bloqueados]
+
+
 @router.get(
     "/{grupo_id}",
     response_model=GrupoOut,
@@ -66,7 +84,12 @@ async def get_grupo(
 
 
 def _foto_grupo(g: Grupo) -> dict:
-    return {"grupo": g.grupo, "id_nivel": g.id_nivel, "id_sistema": g.id_sistema}
+    return {
+        "grupo": g.grupo,
+        "id_nivel": g.id_nivel,
+        "id_sistema": g.id_sistema,
+        "tela_inicial": g.tela_inicial,
+    }
 
 
 @router.post("", response_model=GrupoOut, status_code=status.HTTP_201_CREATED)
