@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { MENUS } from "@/lib/menus";
+import { MENUS, itensNavegaveis } from "@/lib/menus";
 import {
   AREAS,
   acharItem,
@@ -71,12 +71,12 @@ describe("áreas do menu", () => {
   it("Mobilidade com os dois módulos: um subgrupo para cada (Frota pública, Transporte regulado)", () => {
     const mob = navPorArea(TODOS, nome).find((g) => g.title === "Mobilidade")!;
     expect(mob.items.map((i) => i.label)).toEqual(["Frota pública", "Transporte regulado"]);
-    expect(mob.items[0].children?.map((c) => c.href)).toEqual(["/m/frota", "/m/frota/veiculos", "/m/frota/solicitacoes"]);
+    expect(mob.items[0].children?.map((c) => c.href)).toEqual(["/m/frota", "/m/frota/solicitacoes", "/m/frota/veiculos"]);
   });
 
   it("Mobilidade com um módulo só: sem acordeão, as telas sobem direto", () => {
     const mob = navPorArea(["frota"], nome).find((g) => g.title === "Mobilidade")!;
-    expect(mob.items.map((i) => i.href)).toEqual(["/m/frota", "/m/frota/veiculos", "/m/frota/solicitacoes"]);
+    expect(mob.items.map((i) => i.href)).toEqual(["/m/frota", "/m/frota/solicitacoes", "/m/frota/veiculos"]);
     expect(mob.items.every((i) => !i.children)).toBe(true);
   });
 
@@ -87,6 +87,16 @@ describe("áreas do menu", () => {
 
   it("só Administração contratada: nem áreas nem a entrada de cadastros", () => {
     expect(navPorArea(["administracao"], nome).map((g) => g.title)).toEqual(["[administracao]"]);
+  });
+
+  it("a barra e o Ctrl+K mostram as telas na mesma ordem, com Início primeiro (SI-113)", () => {
+    const paleta = itensNavegaveis().map((x) => x.item.href);
+    expect(paleta[0]).toBe("/home");
+    const barra = navPorArea(TODOS, nome)
+      .flatMap((g) => g.items.flatMap((i) => i.children ?? [i]))
+      .map((i) => i.href)
+      .filter((h) => h !== "/cadastros");
+    expect(paleta.filter((h) => barra.includes(h))).toEqual(barra);
   });
 
   it("os itens da barra são os do menu do módulo (mesma permissão) — a área só reorganiza", () => {

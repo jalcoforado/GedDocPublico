@@ -93,33 +93,23 @@ export const menuPagamentos: MenuModulo = {
     {
       title: "Controle",
       items: [
-        // Mapa do processo inteiro, para quem opera entender o antes e o
-        // depois da própria mesa. As quantidades vêm de endpoints de leitura
-        // do módulo, daí o mesmo conjunto.
-        { label: "Fluxo do processo", href: "/m/pagamentos/fluxo", icon: Workflow,
+        // Central de alertas (§11). Mesma leitura ampla do router: o que precisa
+        // de atenção não é informação exclusiva de quem decide.
+        { label: "Alertas", href: "/m/pagamentos/alertas", icon: ShieldAlert,
           anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
         // Leitura espelha `PERMS_LEITURA` do router (`pagamentos_debitos.py`)
         // — o mesmo conjunto que gateia `GET /pagamentos/fila-cronologica`.
         { label: "Ordem cronológica", href: "/m/pagamentos/fila", icon: ListOrdered,
           anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
-        // Saldos, extrato e bloqueios por conta. Todo o router
-        // (`pagamentos_caixa.py`) exige `pagamento_cadastro`.
-        { label: "Caixa", href: "/m/pagamentos/caixa", icon: Wallet,
-          perm: "pagamento_cadastro", lugar: "hub" },
         // Projeção de saída 7/15/30/60/90. Leitura ampla, como o router
         // (`require_any_permission(*PERMS_LEITURA)`): se o caixa aguenta os
         // próximos vencimentos interessa a quem pede, valida, autoriza e paga.
         { label: "Previsão financeira", href: "/m/pagamentos/previsao", icon: CalendarClock,
           anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
-        // Central de alertas (§11). Mesma leitura ampla do router: o que precisa
-        // de atenção não é informação exclusiva de quem decide.
-        { label: "Alertas", href: "/m/pagamentos/alertas", icon: ShieldAlert,
-          anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
-        // Catálogo de indicadores (§12): definições, fórmulas e o que o
-        // sistema NÃO tem. Leitura ampla — quem lê um número do painel
-        // precisa poder conferir o que ele significa.
-        { label: "Catálogo de indicadores", href: "/m/pagamentos/catalogo", icon: BookOpen,
-          anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
+        // Saldos, extrato e bloqueios por conta. Todo o router
+        // (`pagamentos_caixa.py`) exige `pagamento_cadastro`.
+        { label: "Caixa", href: "/m/pagamentos/caixa", icon: Wallet,
+          perm: "pagamento_cadastro", lugar: "hub" },
         // Execução orçamentária (O1): dotação, créditos e empenhado.
         { label: "Execução orçamentária", href: "/m/pagamentos/orcamento", icon: Target,
           anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
@@ -135,18 +125,28 @@ export const menuPagamentos: MenuModulo = {
         // transação.
         { label: "Export contábil", href: "/m/pagamentos/contabil", icon: FileSpreadsheet,
           perm: "pagamento_cadastro", lugar: "hub" },
+        // Mapa do processo inteiro, para quem opera entender o antes e o
+        // depois da própria mesa. As quantidades vêm de endpoints de leitura
+        // do módulo, daí o mesmo conjunto.
+        { label: "Fluxo do processo", href: "/m/pagamentos/fluxo", icon: Workflow,
+          anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
+        // Catálogo de indicadores (§12): definições, fórmulas e o que o
+        // sistema NÃO tem. Leitura ampla — quem lê um número do painel
+        // precisa poder conferir o que ele significa.
+        { label: "Catálogo de indicadores", href: "/m/pagamentos/catalogo", icon: BookOpen,
+          anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
       ],
     },
     {
       title: "Cadastros",
       items: [
         { label: "Fornecedores", href: "/m/pagamentos/cadastros/fornecedores", icon: UserCircle, perm: "pagamento_cadastro", lugar: "hub" },
+        { label: "Contratos", href: "/m/pagamentos/cadastros/contratos", icon: FileText, perm: "pagamento_cadastro", lugar: "hub" },
+        { label: "Contas bancárias", href: "/m/pagamentos/cadastros/contas", icon: Building2, perm: "pagamento_cadastro", lugar: "hub" },
         { label: "Naturezas", href: "/m/pagamentos/cadastros/naturezas", icon: Layers, perm: "pagamento_cadastro", lugar: "hub" },
         { label: "Fontes de recursos", href: "/m/pagamentos/cadastros/fontes", icon: BookOpen, perm: "pagamento_cadastro", lugar: "hub" },
-        { label: "Contas bancárias", href: "/m/pagamentos/cadastros/contas", icon: Building2, perm: "pagamento_cadastro", lugar: "hub" },
-        { label: "Contratos", href: "/m/pagamentos/cadastros/contratos", icon: FileText, perm: "pagamento_cadastro", lugar: "hub" },
-        { label: "Alçadas", href: "/m/pagamentos/cadastros/alcadas", icon: Shield, perm: "pagamento_cadastro", lugar: "hub" },
         { label: "Checklist documental", href: "/m/pagamentos/cadastros/checklist", icon: ListChecks, perm: "pagamento_cadastro", lugar: "hub" },
+        { label: "Alçadas", href: "/m/pagamentos/cadastros/alcadas", icon: Shield, perm: "pagamento_cadastro", lugar: "hub" },
         { label: "Sistemas integrados", href: "/m/pagamentos/cadastros/integracoes", icon: KeyRound, perm: "pagamento_cadastro", lugar: "hub" },
       ],
     },
