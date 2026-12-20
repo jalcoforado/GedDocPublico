@@ -2869,6 +2869,8 @@ export interface ItemAguardandoTopo {
   valor: string | number;
   urgente: boolean;
   parado_desde: string | null;
+  /** O valor sozinho passa do não comprometido da fonte (SI-106). */
+  acima_do_nao_comprometido: boolean;
 }
 
 /** Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
@@ -5882,15 +5884,18 @@ export const api = {
       pagina: (params?: {
         situacao_tramitacao?: SituacaoTramitacao[]; q?: string;
         page?: number; page_size?: number;
+        /** Secretaria de origem da despesa (SI-106). */
+        unidade?: number;
       }) =>
         request<Paginated<DebitoOut>>(`/pagamentos/debitos/pagina${qs({
           situacao_tramitacao: params?.situacao_tramitacao, q: params?.q,
-          page: params?.page, page_size: params?.page_size,
+          page: params?.page, page_size: params?.page_size, unidade: params?.unidade,
         })}`),
-      /** Quantas solicitações há em cada situação, na mesma busca da página. */
-      contagemPorSituacao: (q?: string) =>
+      /** Quantas solicitações há em cada situação, na mesma busca da página
+       *  (e na mesma secretaria, SI-106). */
+      contagemPorSituacao: (q?: string, unidade?: number) =>
         request<Partial<Record<SituacaoTramitacao, number>>>(
-          `/pagamentos/debitos/contagem-por-situacao${qs({ q })}`),
+          `/pagamentos/debitos/contagem-por-situacao${qs({ q, unidade })}`),
       /** A listagem INTEIRA do recorte, sem página. Para fila limitada por
        *  natureza (as de etapa); a tela de Solicitações usa `pagina`. */
       list: (params?: {

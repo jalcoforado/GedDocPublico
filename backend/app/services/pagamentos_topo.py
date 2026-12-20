@@ -150,8 +150,27 @@ async def _autorizado_nao_pago(db: AsyncSession, *, tenant_id: int, hoje: date,
     return itens
 
 
-async def _aguardando(db: AsyncSession, *, tenant_id: int,
-                      unidade: int | None) -> list[ItemAguardandoTopo]:
+def _livre_por_fonte(contas: list[ContaTopoItem]) -> dict[int, Decimal]:
+    """O não comprometido somado por fonte. Conta sem fonte não entra: ela não
+    paga despesa de fonte nenhuma."""
+    livre: dict[int, Decimal] = {}
+    for c in contas:
+        if c.id_fonte is not None:
+            livre[c.id_fonte] = livre.get(c.id_fonte, _ZERO) + c.nao_comprometido
+    return livre
+
+
+def _acima_do_livre(valor: Decimal, livre: Decimal) -> bool:
+    """A mesma régua do aviso da fonte (card 3): livre negativo conta como zero."""
+    return valor > max(livre, _ZERO)
+
+
+async def _aguardando(db: AsyncSession, *, tenant_id: int, unidade: int | None,
+                      livre: dict[int, Decimal]) -> list[ItemAguardandoTopo]:
+    """`livre` é o não comprometido por fonte, consolidado (SI-106): a marca
+    "acima do saldo não comprometido" compara o valor da PRÓPRIA despesa com
+    ele, sem acumular (decisão do usuário, 2026-12-20). Despesa sem fonte, ou
+    de fonte sem conta ativa, tem livre zero e por isso marca, como o card 3."""
     sq = panorama._sq_parado_desde(tenant_id)
     linhas = (await db.execute(
         select(Debito, Fornecedor.nome, UnidadeTrabalho.unidade_trabalho,
@@ -165,20 +184,18 @@ async def _aguardando(db: AsyncSession, *, tenant_id: int,
     return [ItemAguardandoTopo(
         id=d.id, id_debito=d.id, nome_fornecedor=credor, descricao=d.descricao,
         secretaria=secretaria, fonte_codigo=f_cod, fonte_descricao=f_desc,
-        valor=d.valor_total, urgente=d.urgente, parado_desde=parado)
+        valor=d.valor_total, urgente=d.urgente, parado_desde=parado,
+        acima_do_nao_comprometido=_acima_do_livre(
+            d.valor_total, livre.get(d.id_fonte_recursos, _ZERO)))
         for d, credor, secretaria, f_cod, f_desc, parado in linhas]
 
 
 async def _fontes(db: AsyncSession, *, tenant_id: int,
-                  contas: list[ContaTopoItem]) -> list[FonteTopoItem]:
+                  livre: dict[int, Decimal]) -> list[FonteTopoItem]:
     """O não comprometido de cada fonte contra o que aguarda autorização nela.
     Sempre consolidado: compara com o saldo, que não se recorta por
     secretaria. Fonte sem conta ativa mas com despesa esperando aparece com
     não comprometido zero, e é justamente a que mais precisa do aviso."""
-    livre: dict[int, Decimal] = {}
-    for c in contas:
-        if c.id_fonte is not None:
-            livre[c.id_fonte] = livre.get(c.id_fonte, _ZERO) + c.nao_comprometido
     esperando = {
         id_fonte: (Decimal(total), int(qtd))
         for id_fonte, total, qtd in (await db.execute(
@@ -200,7 +217,7 @@ async def _fontes(db: AsyncSession, *, tenant_id: int,
             id_fonte=id_fonte, codigo=f.codigo if f else "—",
             descricao=f.descricao if f else "Fonte não encontrada",
             nao_comprometido=nao_comp, aguardando_autorizacao=total, qtd_aguardando=qtd,
-            excede=total > max(nao_comp, _ZERO)))
+            excede=_acima_do_livre(total, nao_comp)))
     # As fontes com aviso primeiro; depois pelo código.
     itens.sort(key=lambda i: (not i.excede, i.codigo))
     return itens
@@ -214,8 +231,9 @@ async def montar_topo(db: AsyncSession, *, tenant_id: int,
     contas = await _contas(db, tenant_id=tenant_id, hoje_local=hoje_local)
     autorizados = await _autorizado_nao_pago(db, tenant_id=tenant_id, hoje=hoje,
                                              hoje_local=hoje_local, unidade=unidade)
-    aguardando = await _aguardando(db, tenant_id=tenant_id, unidade=unidade)
-    fontes = await _fontes(db, tenant_id=tenant_id, contas=contas)
+    livre = _livre_por_fonte(contas)
+    aguardando = await _aguardando(db, tenant_id=tenant_id, unidade=unidade, livre=livre)
+    fontes = await _fontes(db, tenant_id=tenant_id, livre=livre)
     return TopoVisaoGeralOut(
         saldo_total=sum((c.saldo_atual for c in contas), _ZERO),
         autorizado_nao_pago_total=sum((i.valor for i in autorizados), _ZERO),

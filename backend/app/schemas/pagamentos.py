@@ -923,7 +923,9 @@ class ItemAutorizadoTopo(BaseModel):
 
 
 class ItemAguardandoTopo(BaseModel):
-    """Uma despesa aguardando autorização."""
+    """Uma despesa aguardando autorização. `acima_do_nao_comprometido`
+    (SI-106): o valor dela, sozinho, passa do não comprometido da fonte
+    (consolidado, o mesmo número do card 3)."""
     id: int; id_debito: int
     nome_fornecedor: str; descricao: str
     secretaria: str | None = None
@@ -931,6 +933,7 @@ class ItemAguardandoTopo(BaseModel):
     valor: Decimal
     urgente: bool = False
     parado_desde: datetime | None = None
+    acima_do_nao_comprometido: bool = False
 
 
 class TopoVisaoGeralOut(BaseModel):

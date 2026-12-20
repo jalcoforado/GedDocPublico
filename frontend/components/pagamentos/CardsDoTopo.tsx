@@ -2,11 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCheck, Hourglass, Landmark, PiggyBank } from "lucide-react";
+import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
+import { comSecretaria } from "@/components/pagamentos/FiltroSecretaria";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { type ColunaDrillDown, DrillDown, useDrillDown } from "@/components/ui/drill-down";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import {
@@ -148,8 +151,38 @@ const COLUNAS_AGUARDANDO: ColunaDrillDown<ItemAguardandoTopo>[] = [
       </>
     ),
   },
-  { titulo: "Valor", celula: (i) => fmtMoeda(i.valor), alinhar: "direita" },
+  {
+    titulo: "Valor",
+    alinhar: "direita",
+    // SI-106: o valor desta despesa, sozinho, passa do que está livre na
+    // fonte dela (o mesmo não comprometido do card 3, consolidado).
+    celula: (i) => (
+      <span className="inline-flex flex-col items-end gap-0.5">
+        <span className="tabular-nums">{fmtMoeda(i.valor)}</span>
+        {i.acima_do_nao_comprometido && (
+          <Badge intent="warning">acima do saldo não comprometido</Badge>
+        )}
+      </span>
+    ),
+  },
+  {
+    // SI-106: para autorizar uma só, direto. Abre a despesa (conta pagadora,
+    // documentos e a ação de autorizar estão lá), como o "Aprovar" da fila.
+    titulo: "Ação",
+    alinhar: "direita",
+    celula: (i) => (
+      <Button asChild size="sm" variant="secondary">
+        <Link href={hrefDespesa(i.id_debito)} aria-label={`Autorizar ${i.nome_fornecedor} — ${i.descricao}`}>
+          Autorizar
+        </Link>
+      </Button>
+    ),
+  },
 ];
+
+/** A fila de destino do "Abrir para autorizar" (SI-106), com a secretaria. */
+export const hrefAbrirParaAutorizar = (unidade?: number) =>
+  comSecretaria("/m/pagamentos/solicitacoes/autoridade", unidade);
 
 /** Card 3: as contas agrupadas por fonte, com o que aguarda autorização em
  *  cada fonte e o aviso quando isso passa do que está livre. */
@@ -245,11 +278,13 @@ function Detalhe({
   topo,
   onFechar,
   acaoAutorizado,
+  unidade,
 }: {
   card: Card;
   topo: TopoVisaoGeral;
   onFechar: () => void;
   acaoAutorizado?: (i: ItemAutorizadoTopo) => ReactNode;
+  unidade?: number;
 }) {
   const comum = { aberto: true, onFechar, tamanho: "xl" as const };
   if (card === "saldo") {
@@ -328,10 +363,16 @@ function Detalhe({
       unidade={["despesa", "despesas"]}
       destaque={(is) => {
         const urgentes = is.filter((i) => i.urgente).length;
-        return urgentes ? plural(urgentes, "urgente", "urgentes") : null;
+        const acima = is.filter((i) => i.acima_do_nao_comprometido).length;
+        const partes = [
+          urgentes ? plural(urgentes, "urgente", "urgentes") : null,
+          acima ? `${acima} acima do saldo não comprometido` : null,
+        ].filter(Boolean);
+        return partes.length ? partes.join(" · ") : null;
       }}
       conferencia={{ valorNoCartao: n(topo.aguardando_total), medida: "valor" }}
-      verTudo={{ href: "/m/pagamentos/solicitacoes/autoridade", rotulo: "Abrir a fila de autorização" }}
+      // SI-106: leva à fila (não autoriza aqui), já com a secretaria do painel.
+      verTudo={{ href: hrefAbrirParaAutorizar(unidade), rotulo: "Abrir para autorizar" }}
     />
   );
 }
@@ -449,7 +490,7 @@ export function CardsDoTopo({
         </p>
       )}
       {topo && drill.pedido && (
-        <Detalhe card={drill.pedido} topo={topo} onFechar={drill.fechar} acaoAutorizado={acaoAutorizado} />
+        <Detalhe card={drill.pedido} topo={topo} onFechar={drill.fechar} acaoAutorizado={acaoAutorizado} unidade={unidade} />
       )}
     </section>
   );

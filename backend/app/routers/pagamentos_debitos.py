@@ -161,26 +161,31 @@ async def pagina_debitos(situacao_tramitacao: list[str] | None = Query(None),
                          q: str | None = Query(None, max_length=120),
                          page: int = Query(1, ge=1),
                          page_size: int = Query(25, ge=1, le=100),
+                         unidade: int | None = Query(None, ge=1),
                          usuario: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                          tenant_id: int = Depends(require_tenant_id),
                          db: AsyncSession = Depends(get_db)):
-    """A listagem de solicitações, paginada no servidor, com busca por texto."""
+    """A listagem de solicitações, paginada no servidor, com busca por texto.
+    `unidade` é a secretaria de origem da despesa (SI-106): o "Abrir para
+    autorizar" da Visão geral leva a fila já recortada pela secretaria."""
     rows, total = await svc.pagina_de_debitos(
         db, tenant_id=tenant_id, page=page, page_size=page_size,
-        tramitacoes=situacao_tramitacao, q=q)
+        tramitacoes=situacao_tramitacao, q=q, id_unidade=unidade)
     return Paginated(items=await _out(db, tenant_id, rows), total=total,
                      page=page, page_size=page_size)
 
 
 @debitos_router.get("/contagem-por-situacao", response_model=dict[str, int])
 async def contagem_por_situacao(q: str | None = Query(None, max_length=120),
+                                unidade: int | None = Query(None, ge=1),
                                 usuario: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                                 tenant_id: int = Depends(require_tenant_id),
                                 db: AsyncSession = Depends(get_db)):
     """Quantas solicitações há em cada situação, na mesma busca da página. Não
     recebe filtro de situação de propósito: os cartões por etapa mostram o
-    quadro inteiro, e é clicando neles que se filtra."""
-    return await svc.contar_por_tramitacao(db, tenant_id=tenant_id, q=q)
+    quadro inteiro, e é clicando neles que se filtra. A secretaria (SI-106)
+    recorta, sim: os cartões têm de bater com a fila filtrada."""
+    return await svc.contar_por_tramitacao(db, tenant_id=tenant_id, q=q, id_unidade=unidade)
 
 
 # Onda C (C1.1). Precisa vir ANTES de `/{debito_id}`: registrada depois, a rota

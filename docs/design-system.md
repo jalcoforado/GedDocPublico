@@ -297,6 +297,15 @@ nosso.
   já é o cabeçalho de cada grupo.
 - **Secretaria** recorta os cards 2 e 4. Os cards 1 e 3 são da conta e ficam
   consolidados, e a tela avisa isso.
+- **Card 4, "Aguardando autorização" (SI-106)**: urgentes primeiro, com a
+  marca "urgente"; a marca **"acima do saldo não comprometido"** quando o
+  valor da própria despesa (não a soma) passa do não comprometido da fonte
+  dela, consolidado. Cada linha tem o botão **"Autorizar"**, que abre a
+  despesa (é lá que se escolhe a conta pagadora e se autoriza), para quem
+  quer decidir uma só. O detalhe termina no botão **"Abrir para autorizar"**,
+  que leva à fila da autoridade (não autoriza ali) com a mesma secretaria
+  (`?unidade=`). As quatro filas por etapa aceitam esse filtro e mostram o
+  seletor de secretaria no cabeçalho.
 
 ## Do / Don't
 

@@ -51,10 +51,10 @@ const TOPO: TopoVisaoGeral = {
   aguardando_autorizacao: [
     { id: 5, id_debito: 5, nome_fornecedor: "Posto Central", descricao: "Combustível",
       secretaria: "Secretaria de Saúde", fonte_codigo: "1500", fonte_descricao: "Recursos próprios",
-      valor: "700.00", urgente: true, parado_desde: null },
+      valor: "700.00", urgente: true, parado_desde: null, acima_do_nao_comprometido: false },
     { id: 6, id_debito: 6, nome_fornecedor: "Livraria Sol", descricao: "Livros didáticos",
       secretaria: "Secretaria de Educação", fonte_codigo: "1540", fonte_descricao: "FUNDEB",
-      valor: "9500.00", urgente: false, parado_desde: null },
+      valor: "9500.00", urgente: false, parado_desde: null, acima_do_nao_comprometido: true },
   ],
   apurado_em: "2026-12-19T15:00:00",
 };
@@ -173,12 +173,55 @@ describe("cards do topo da Visão geral (SI-105)", () => {
     const dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByText("Livros didáticos")).toBeInTheDocument();
     expect(within(dialogo).getByText("urgente")).toBeInTheDocument();
-    expect(within(dialogo).getByRole("link", { name: /Abrir a fila de autorização/ })).toBeInTheDocument();
+  });
+
+  it("SI-106: marca 'acima do saldo não comprometido' só na despesa cujo valor passa do livre", async () => {
+    await montar();
+    await userEvent.click(card("Aguardando autorização"));
+    const dialogo = await screen.findByRole("dialog");
+    const [marca] = within(dialogo).getAllByText("acima do saldo não comprometido");
+    expect(within(dialogo).getAllByText("acima do saldo não comprometido")).toHaveLength(1);
+    expect(marca.closest("tr")).toHaveTextContent("Livros didáticos");
+    // A urgente vem primeiro (ordem da API) e não tem a marca.
+    const linhas = within(dialogo).getAllByRole("row");
+    const primeira = linhas.find((l) => l.textContent?.includes("Combustível"));
+    expect(primeira).toHaveTextContent("urgente");
+    expect(primeira).not.toHaveTextContent("acima do saldo");
+    expect(within(dialogo).getByText(/1 urgente · 1 acima do saldo não comprometido/)).toBeInTheDocument();
+  });
+
+  it("SI-106: 'Abrir para autorizar' leva à fila da autoridade", async () => {
+    await montar();
+    await userEvent.click(card("Aguardando autorização"));
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByRole("link", { name: /Abrir para autorizar/ })).toHaveAttribute(
+      "href",
+      "/m/pagamentos/solicitacoes/autoridade",
+    );
+  });
+
+  it("SI-106: cada despesa tem o seu 'Autorizar', que abre a despesa", async () => {
+    await montar();
+    await userEvent.click(card("Aguardando autorização"));
+    const dialogo = await screen.findByRole("dialog");
+    const botoes = within(dialogo).getAllByRole("link", { name: /^Autorizar / });
+    expect(botoes.map((b) => b.getAttribute("href"))).toEqual([
+      "/m/pagamentos/solicitacoes/5",
+      "/m/pagamentos/solicitacoes/6",
+    ]);
+    expect(botoes[1]).toHaveAccessibleName("Autorizar Livraria Sol — Livros didáticos");
   });
 
   it("com secretaria: vai para a consulta e avisa que os saldos são consolidados", async () => {
     await montar(42);
     expect(topoMock).toHaveBeenCalledWith(42);
     expect(screen.getByText(/Os saldos são das contas bancárias/)).toBeInTheDocument();
+    // SI-106: o "Abrir para autorizar" leva a mesma secretaria para a fila.
+    await userEvent.click(card("Aguardando autorização"));
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByRole("link", { name: /Abrir para autorizar/ })).toHaveAttribute(
+      "href",
+      "/m/pagamentos/solicitacoes/autoridade?unidade=42",
+    );
   });
 });
