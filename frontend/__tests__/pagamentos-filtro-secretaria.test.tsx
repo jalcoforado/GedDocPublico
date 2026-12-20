@@ -11,6 +11,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TOPO_VAZIO } from "./apoio/topoVazio";
+
 const nav = vi.hoisted(() => ({ busca: "", pathname: "/m/pagamentos" }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.busca),
@@ -19,6 +21,7 @@ vi.mock("next/navigation", () => ({
 
 const m = vi.hoisted(() => ({
   minhaFila: vi.fn(),
+  panoramaTopo: vi.fn(),
   panorama: vi.fn(),
   itensDaEtapa: vi.fn(),
   secretarias: vi.fn(),
@@ -36,6 +39,7 @@ vi.mock("@/lib/api", async () => {
       pagamentos: {
         ...actual.api.pagamentos,
         minhaFila: m.minhaFila,
+        panoramaTopo: m.panoramaTopo,
         panorama: m.panorama,
         itensDaEtapa: m.itensDaEtapa,
         secretarias: m.secretarias,
@@ -89,6 +93,7 @@ beforeEach(() => {
     { id: 6, sigla: null, nome: "Secretaria de Saúde" },
   ]);
   m.panorama.mockResolvedValue(PANORAMA);
+  m.panoramaTopo.mockResolvedValue(TOPO_VAZIO);
   m.minhaFila.mockResolvedValue({
     solicitar: null, validar: null, encaminhar: null,
     autorizar: [debito(1, "200000.00"), debito(2, "6000.00")],
@@ -102,6 +107,7 @@ describe("Visão geral filtrada por secretaria (SI-95)", { timeout: 20000 }, () 
     renderizar(<Pagina />);
     await waitFor(() => expect(m.minhaFila).toHaveBeenCalledWith(undefined));
     expect(m.panorama).toHaveBeenCalledWith(undefined);
+    expect(m.panoramaTopo).toHaveBeenCalledWith(undefined);
     const etapas = await screen.findByRole("navigation", { name: "Etapas do pagamento" });
     // 200.000 + 6.000 = "R$ 206 mil · 2 processos", como o Ramom pediu.
     expect(within(etapas).getByText(/^R\$\s206\smil · 2 processos$/)).toBeInTheDocument();
@@ -114,6 +120,7 @@ describe("Visão geral filtrada por secretaria (SI-95)", { timeout: 20000 }, () 
     renderizar(<Pagina />);
     await waitFor(() => expect(m.minhaFila).toHaveBeenCalledWith(5));
     expect(m.panorama).toHaveBeenCalledWith(5);
+    expect(m.panoramaTopo).toHaveBeenCalledWith(5);
 
     const seletor = await screen.findByRole("combobox", { name: "Filtrar por secretaria" });
     await waitFor(() => expect(seletor).toHaveValue("5"));

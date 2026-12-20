@@ -181,6 +181,8 @@ export function CartaoTendencia({
   desenho,
   carregando,
   aoAbrir,
+  rotuloAcao = "Ver detalhe",
+  grande = false,
 }: {
   rotulo: string;
   valor: React.ReactNode;
@@ -193,13 +195,30 @@ export function CartaoTendencia({
   dica?: React.ReactNode;
   desenho?: React.ReactNode;
   carregando?: boolean;
+  /** O texto do convite ao detalhe (SI-105: "Ver detalhes"). */
+  rotuloAcao?: string;
+  /** SI-105: os cards do topo da Visão geral da Despesa — número maior e
+   *  mais respiro, mesmo desenho. */
+  grande?: boolean;
 }) {
   const conteudo = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">{rotulo}</span>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand/10 text-brand dark:bg-brand/20">
-          <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+        <span
+          className={cn(
+            "font-medium uppercase tracking-wide text-foreground-subtle",
+            grande ? "text-sm" : "text-xs",
+          )}
+        >
+          {rotulo}
+        </span>
+        <span
+          className={cn(
+            "flex items-center justify-center rounded-md bg-brand/10 text-brand dark:bg-brand/20",
+            grande ? "h-9 w-9" : "h-7 w-7",
+          )}
+        >
+          <Icone className={grande ? "h-4 w-4" : "h-3.5 w-3.5"} aria-hidden="true" />
         </span>
       </div>
       {carregando ? (
@@ -207,7 +226,14 @@ export function CartaoTendencia({
       ) : (
         <>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-display text-2xl font-semibold tabular-nums text-foreground">{valor}</span>
+            <span
+              className={cn(
+                "font-display font-semibold tabular-nums text-foreground",
+                grande ? "text-3xl" : "text-2xl",
+              )}
+            >
+              {valor}
+            </span>
             {variacao && <VariacaoPill {...variacao} />}
           </div>
           {desenho}
@@ -216,13 +242,16 @@ export function CartaoTendencia({
       )}
       {(href || aoAbrir) && (
         <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-          Ver detalhe
+          {rotuloAcao}
           <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
       )}
     </>
   );
-  const caixa = "flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  const caixa = cn(
+    "flex min-w-0 flex-col rounded-card border border-border bg-surface-1 shadow-card",
+    grande ? "gap-3 p-5" : "gap-2 p-4",
+  );
   const clicavel = cn(
     "group",
     caixa,

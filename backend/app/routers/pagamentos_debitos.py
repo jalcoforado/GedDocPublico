@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from ..schemas.common import Paginated
 from ..schemas.pagamentos import (
     ItensContasOut, ItensEtapaPanoramaOut, ItensMovimentacaoOut,
-    PanoramaVisaoGeralOut, SecretariaFiltroItem,
+    PanoramaVisaoGeralOut, SecretariaFiltroItem, TopoVisaoGeralOut,
     CreditoCreate,
     CreditoOut,
     DotacaoCreate,
@@ -61,6 +61,7 @@ from ..services import pagamentos_catalogo as catalogo
 from ..services import pagamentos_orcamento as orc
 from ..services import pagamentos_panorama as panorama
 from ..services import pagamentos_previsao as previsao
+from ..services import pagamentos_topo as topo
 from ..services import pagamentos_notificacoes as notif
 from ..services import audit
 from ..services.anexos import AnexoError
@@ -922,6 +923,17 @@ async def secretarias_do_painel(_: Usuario = Depends(require_any_permission(*PER
                                 db: AsyncSession = Depends(get_db)):
     """As opções do filtro por secretaria do painel de Despesa (SI-95)."""
     return await panorama.secretarias_com_despesa(db, tenant_id=tenant_id)
+
+
+@operacoes_router.get("/panorama/topo", response_model=TopoVisaoGeralOut)
+async def topo_visao_geral(unidade: int | None = None,
+                           _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                           tenant_id: int = Depends(require_tenant_id),
+                           db: AsyncSession = Depends(get_db)):
+    """Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
+    (SI-105). `unidade` recorta só os cards de despesa; os de saldo são da
+    conta bancária e ficam consolidados."""
+    return await topo.montar_topo(db, tenant_id=tenant_id, unidade=unidade)
 
 
 @operacoes_router.get("/panorama/etapas/{chave}", response_model=ItensEtapaPanoramaOut)

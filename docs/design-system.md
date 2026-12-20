@@ -264,6 +264,40 @@ Os cartões de etapa da Visão geral mostram o volume em R$ ao lado da
 quantidade ("R$ 206 mil · 4 processos"). A soma vem dos mesmos itens da fila
 que a quantidade conta.
 
+### Os 4 cards do topo da Visão geral de Despesa (SI-105)
+
+No topo de `/m/pagamentos` ficam os quatro números que o prefeito olha
+primeiro (`components/pagamentos/CardsDoTopo.tsx`, `CartaoTendencia` com
+`grande` e `rotuloAcao="Ver detalhes"`): **Saldo nas contas**, **Autorizado
+e não pago**, **Saldo não comprometido** e **Aguardando autorização**. A
+informação veio do protótipo "Painel do prefeito" do Ramom; o desenho é o
+nosso.
+
+- **Uma consulta traz os números e as linhas** (`GET
+  /pagamentos/panorama/topo`, `services/pagamentos_topo.py`). O total de cada
+  card é a soma das linhas do seu detalhe, por isso o "Ver detalhes" confere
+  por construção.
+- **As réguas são as que já existem.** "Autorizado e não pago" é o
+  Comprometido (parcelas em aberto de despesas autorizadas, nas contas
+  ativas). "Saldo não comprometido" é o Disponível do Caixa (saldo −
+  comprometido − bloqueado). O mesmo número não pode ter dois valores em
+  telas diferentes.
+- **O "passou do livre" é por fonte.** A despesa que aguarda autorização tem
+  fonte, mas ainda não tem conta pagadora. O detalhe do card 3 agrupa as
+  contas por fonte e põe ao lado quanto aguarda autorização nela, com um
+  aviso quando passa.
+- **Último extrato** = fim do período do extrato mais recente (ou o dia da
+  importação, no dia de Brasília). Ao lado vai a **hora da importação**, a
+  única que o arquivo tem, em hora de Brasília (`lib/datas.ts`); se a
+  importação foi noutro dia, aparece "importado em dd/mm/aa às hh:mm".
+  "Sem extrato" e mais de 7 dias aparecem destacados, assim como a
+  autorização parada há mais de 7 dias.
+- **A fonte é a primeira coluna** de todo detalhe em tabela, e a secretaria
+  vem logo depois (cards 2 e 4); no card 3 a fonte
+  já é o cabeçalho de cada grupo.
+- **Secretaria** recorta os cards 2 e 4. Os cards 1 e 3 são da conta e ficam
+  consolidados, e a tela avisa isso.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

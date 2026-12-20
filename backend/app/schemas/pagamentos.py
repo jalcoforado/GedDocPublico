@@ -880,6 +880,76 @@ class PanoramaVisaoGeralOut(BaseModel):
     apurado_em: datetime | None = None
 
 
+# ---------- os 4 cards grandes do topo da Visão geral (SI-105) ----------
+class ContaTopoItem(BaseModel):
+    """Uma conta ativa nos cards "Saldo nas contas" e "Saldo não comprometido".
+    `nao_comprometido` = saldo − comprometido − bloqueado (o "Disponível" do
+    Caixa). `conta` vem mascarada (só os 4 últimos dígitos)."""
+    id_conta: int; nome: str; banco: str; agencia: str; conta: str
+    id_fonte: int | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    #: Fim do período do último extrato importado (ou o dia da importação).
+    ultimo_extrato: date | None = None
+    #: Quando esse extrato foi importado (UTC sem fuso; a tela mostra em Brasília).
+    ultimo_extrato_importado_em: datetime | None = None
+    dias_sem_extrato: int | None = None
+    saldo_atual: Decimal; comprometido: Decimal; bloqueado: Decimal
+    nao_comprometido: Decimal
+
+
+class FonteTopoItem(BaseModel):
+    """O não comprometido das contas de uma fonte contra o que aguarda
+    autorização nela. `excede` quando o que aguarda passa do não comprometido."""
+    id_fonte: int; codigo: str; descricao: str
+    nao_comprometido: Decimal
+    aguardando_autorizacao: Decimal
+    qtd_aguardando: int
+    excede: bool
+
+
+class ItemAutorizadoTopo(BaseModel):
+    """Uma parcela autorizada e não paga. `id` é a parcela; `id_debito` leva
+    à despesa (e ao "Pedir prioridade", SI-109)."""
+    id: int; id_debito: int
+    nome_fornecedor: str; descricao: str
+    secretaria: str | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    valor: Decimal
+    parcela_numero: int; qtd_parcelas: int
+    vencimento: date
+    urgente: bool = False
+    autorizado_em: datetime | None = None
+    dias_autorizado: int | None = None
+
+
+class ItemAguardandoTopo(BaseModel):
+    """Uma despesa aguardando autorização."""
+    id: int; id_debito: int
+    nome_fornecedor: str; descricao: str
+    secretaria: str | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    valor: Decimal
+    urgente: bool = False
+    parado_desde: datetime | None = None
+
+
+class TopoVisaoGeralOut(BaseModel):
+    """Os 4 cards e o detalhe de cada um. Os totais são a soma das linhas, e
+    por isso o card bate com o detalhe por construção."""
+    saldo_total: Decimal
+    autorizado_nao_pago_total: Decimal
+    autorizado_nao_pago_qtd: int
+    nao_comprometido_total: Decimal
+    aguardando_total: Decimal
+    aguardando_qtd: int
+    fontes_excedidas: int
+    contas: list[ContaTopoItem] = []
+    fontes: list[FonteTopoItem] = []
+    autorizado_nao_pago: list[ItemAutorizadoTopo] = []
+    aguardando_autorizacao: list[ItemAguardandoTopo] = []
+    apurado_em: datetime
+
+
 # ---------- orçamento (O1, migration 0146) ----------
 class DotacaoCreate(BaseModel):
     exercicio: int = Field(ge=2000, le=2100)

@@ -10,6 +10,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TOPO_VAZIO } from "./apoio/topoVazio";
+
 const estado = { perms: [] as string[] };
 const painelMock = vi.fn(() =>
   Promise.resolve([
@@ -45,6 +47,7 @@ vi.mock("@/lib/api", async () => {
       pagamentos: {
         ...actual.api.pagamentos,
         minhaFila: filaMock,
+        panoramaTopo: () => Promise.resolve(TOPO_VAZIO),
         caixa: { ...actual.api.pagamentos.caixa, painel: painelMock, comprometido: comprometidoMock },
       },
     },

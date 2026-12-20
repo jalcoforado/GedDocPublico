@@ -2804,6 +2804,90 @@ export interface ItensMovimentacao {
   itens: ItemMovimentacao[];
 }
 
+/** Uma conta ativa nos cards "Saldo nas contas" e "Saldo não comprometido"
+ *  (SI-105). `conta` vem mascarada; `nao_comprometido` = saldo −
+ *  comprometido − bloqueado (o "Disponível" do Caixa). */
+export interface ContaTopo {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  agencia: string;
+  conta: string;
+  id_fonte: number | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  /** Fim do período do último extrato (ou o dia da importação). */
+  ultimo_extrato: string | null;
+  /** Quando esse extrato foi importado (instante da API, UTC sem fuso). */
+  ultimo_extrato_importado_em: string | null;
+  dias_sem_extrato: number | null;
+  saldo_atual: string | number;
+  comprometido: string | number;
+  bloqueado: string | number;
+  nao_comprometido: string | number;
+}
+
+/** O não comprometido das contas de uma fonte contra o que aguarda
+ *  autorização nela (SI-105). */
+export interface FonteTopo {
+  id_fonte: number;
+  codigo: string;
+  descricao: string;
+  nao_comprometido: string | number;
+  aguardando_autorizacao: string | number;
+  qtd_aguardando: number;
+  excede: boolean;
+}
+
+/** Uma parcela autorizada e não paga (SI-105). `id` é a parcela. */
+export interface ItemAutorizadoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  parcela_numero: number;
+  qtd_parcelas: number;
+  vencimento: string;
+  urgente: boolean;
+  autorizado_em: string | null;
+  dias_autorizado: number | null;
+}
+
+/** Uma despesa aguardando autorização (SI-105). */
+export interface ItemAguardandoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  urgente: boolean;
+  parado_desde: string | null;
+}
+
+/** Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
+ *  (SI-105). Os totais são a soma das listas. */
+export interface TopoVisaoGeral {
+  saldo_total: string | number;
+  autorizado_nao_pago_total: string | number;
+  autorizado_nao_pago_qtd: number;
+  nao_comprometido_total: string | number;
+  aguardando_total: string | number;
+  aguardando_qtd: number;
+  fontes_excedidas: number;
+  contas: ContaTopo[];
+  fontes: FonteTopo[];
+  autorizado_nao_pago: ItemAutorizadoTopo[];
+  aguardando_autorizacao: ItemAguardandoTopo[];
+  apurado_em: string;
+}
+
 export interface PanoramaVisaoGeral {
   etapas: EtapaValorItem[];
   envelhecimento: EnvelhecimentoItem[];
@@ -5986,6 +6070,10 @@ export const api = {
      *  e vale igual para os drills abaixo. */
     panorama: (unidade?: number) =>
       request<PanoramaVisaoGeral>(`/pagamentos/panorama${qs({ unidade })}`),
+    /** Os 4 cards grandes do topo e o detalhe de cada um (SI-105). `unidade`
+     *  recorta só os cards de despesa; os de saldo são da conta. */
+    panoramaTopo: (unidade?: number) =>
+      request<TopoVisaoGeral>(`/pagamentos/panorama/topo${qs({ unidade })}`),
     /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
     secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
     /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o

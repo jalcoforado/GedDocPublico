@@ -19,6 +19,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
+import { CardsDoTopo } from "@/components/pagamentos/CardsDoTopo";
 import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
 import { FiltroSecretaria, useSecretariaDaUrl } from "@/components/pagamentos/FiltroSecretaria";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
@@ -399,6 +400,11 @@ export default function PagamentosHomePage() {
         }
       />
       <NavVisaoFinanceiro />
+
+      {/* SI-105: os 4 números que o prefeito olha primeiro (saldo,
+          autorizado e não pago, não comprometido, aguardando autorização),
+          cada um com o seu "Ver detalhes". */}
+      <CardsDoTopo unidade={unidade} />
 
       {/* Os gráficos vêm ANTES das filas de propósito: quem abre esta tela
           quer saber "como está" em dois segundos, e as filas logo abaixo
