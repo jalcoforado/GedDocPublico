@@ -223,8 +223,8 @@ export function KpiCard({
       </div>
       {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
       {sinal && (
-        <span className="mt-auto pt-2">
-          <SinalClique>{sinal}</SinalClique>
+        <span className="mt-auto flex justify-end pt-2">
+          <SinalClique soIcone>{sinal}</SinalClique>
         </span>
       )}
     </Raiz>

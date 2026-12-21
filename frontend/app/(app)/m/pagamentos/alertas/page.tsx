@@ -180,7 +180,7 @@ function LinhaAlerta({ a }: { a: AlertaItem }) {
                 href={a.href}
                 className="group shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <SinalClique>Ver detalhe</SinalClique>
+                <SinalClique soIcone>Ver detalhe</SinalClique>
               </Link>
             )}
           </div>

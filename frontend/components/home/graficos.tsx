@@ -216,7 +216,7 @@ export function CartaoTendencia({
         </>
       )}
       {(href || aoAbrir) && (
-        <SinalClique className="mt-auto">Ver detalhe</SinalClique>
+        <SinalClique soIcone className="mt-auto self-end">Ver detalhe</SinalClique>
       )}
     </>
   );

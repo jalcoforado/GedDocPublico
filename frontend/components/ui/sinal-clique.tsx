@@ -17,16 +17,37 @@ const ICONE: Record<"abrir" | "filtrar", LucideIcon> = { abrir: MousePointerClic
 export function SinalClique({
   acao = "abrir",
   discreto = false,
+  soIcone = false,
   className,
   children,
 }: {
   acao?: "abrir" | "filtrar";
   /** Sem caixa, do tamanho do subtítulo: para o cabeçalho de gráfico. */
   discreto?: boolean;
+  /** Só o ícone, sem caixa e em tom apagado que acende com o alvo: para "Ver
+   *  detalhe", que se repete em todo card. O texto continua para leitor de tela. */
+  soIcone?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const Icone = ICONE[acao];
+  if (soIcone) {
+    return (
+      <span
+        data-sinal-clique={acao}
+        title={typeof children === "string" ? children : undefined}
+        className={cn(
+          "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground-subtle",
+          "transition-colors duration-fast group-hover:bg-brand/10 group-hover:text-brand",
+          "dark:group-hover:bg-brand/20 dark:group-hover:text-brand-light",
+          className,
+        )}
+      >
+        <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="sr-only">{children}</span>
+      </span>
+    );
+  }
   return (
     <span
       data-sinal-clique={acao}
