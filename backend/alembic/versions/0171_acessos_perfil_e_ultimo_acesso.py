@@ -1,7 +1,7 @@
 """Tela "Usuários e acessos": descrição e cor do perfil, último acesso, nível Operacional.
 
-Revision ID: 0167
-Revises: 0166
+Revision ID: 0171
+Revises: 0170
 Create Date: 2026-12-18
 
 Fatia backend (PR 1) da tela única que substitui Usuários + Grupos &
@@ -28,8 +28,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0167"
-down_revision: str | Sequence[str] | None = "0166"
+revision: str = "0171"
+down_revision: str | Sequence[str] | None = "0170"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

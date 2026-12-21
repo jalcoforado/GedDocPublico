@@ -1,7 +1,7 @@
 """Pedido de prioridade de pagamento à tesouraria (SI-109)
 
 Revision ID: 0168
-Revises: 0166
+Revises: 0167
 Create Date: 2026-12-20
 
 Quem autoriza vê o que autorizou e ainda não foi pago e pede prioridade à
@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0168"
-down_revision: str | Sequence[str] | None = "0166"
+down_revision: str | Sequence[str] | None = "0167"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

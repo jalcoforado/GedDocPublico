@@ -1,7 +1,7 @@
 """Tutorial inicial visto pelo usuário (SI-112).
 
-Revision ID: 0169
-Revises: 0166
+Revision ID: 0170
+Revises: 0169
 Create Date: 2026-12-19
 
 Uma coluna, `utils.usuario.tutorial_visto_em`: quando a pessoa terminou ou
@@ -19,8 +19,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0169"
-down_revision: str | Sequence[str] | None = "0166"
+revision: str = "0170"
+down_revision: str | Sequence[str] | None = "0169"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

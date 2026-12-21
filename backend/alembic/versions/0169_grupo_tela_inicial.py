@@ -1,7 +1,7 @@
 """Tela inicial por perfil (SI-111).
 
 Revision ID: 0169
-Revises: 0166
+Revises: 0168
 Create Date: 2026-12-19
 
 Uma coluna, `utils.grupo.tela_inicial`: a CHAVE da tela (ex.:
@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "0169"
-down_revision: str | Sequence[str] | None = "0166"
+down_revision: str | Sequence[str] | None = "0168"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
