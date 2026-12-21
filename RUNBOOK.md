@@ -713,6 +713,29 @@ Duas coisas que a operação precisa saber, e que não são técnicas:
 - **Nada da conversa é gravado** — nem pergunta, nem resposta. Sair da tela
   apaga. Decisão de LGPD registrada na spec da IA-1.
 
+## Equipe de suporte do Atendimento (chamados, 0167)
+
+O headset do cabeçalho abre chamado de qualquer tela; a resposta chega no sino.
+Quem atende é a **equipe de suporte**: a tabela `aprimora_py.suporte_equipe`,
+por município. Ela não é grupo nem transação de propósito — todo grupo é
+super-usuário hoje, e o SU passaria por cima de qualquer `require_permission`,
+tornando todo mundo "equipe". Quem está nela vê todos os chamados do município,
+as notas internas e o botão "Resolver com o Claude"; quem não está vê só os que
+abriu, e leva 404 nos outros (o SU também).
+
+Entra e sai **só por esta CLI** — o runtime (`aprimora_app`) tem só `SELECT` na
+tabela, e não há endpoint que a escreva:
+
+```bash
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe listar
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe adicionar fulano@municipio.gov.br outro@...
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe remover fulano@municipio.gov.br
+```
+
+`--tenant <slug>` escolhe o município (padrão: o tenant padrão). O e-mail tem de
+ser de usuário ativo daquele município. Sem ninguém na equipe o chamado abre
+normalmente, mas ninguém é avisado nem o vê além de quem abriu.
+
 ## Observabilidade
 
 ### Logs estruturados

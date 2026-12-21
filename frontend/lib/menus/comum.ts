@@ -1,4 +1,4 @@
-import { FolderTree, Home } from "lucide-react";
+import { FolderTree, Headset, Home } from "lucide-react";
 
 import type { MenuModulo } from "./tipos";
 
@@ -17,6 +17,11 @@ import type { MenuModulo } from "./tipos";
  * junta os índices de todos os módulos. Fica `lugar: "hub"` aqui para o
  * Ctrl+K achá-lo; quem o põe na barra, perto da Administração, é
  * `navPorArea` (`lib/menus/areas.ts`).
+ *
+ * "Atendimento" (`/suporte`, chamados de suporte, 0167) também é `hub`: quem
+ * o mostra é o headset do cabeçalho, ao lado do sino. A entrada aqui é para o
+ * Ctrl+K e para a guarda de página órfã. Sem `perm`: pedir ajuda não depende
+ * de permissão (ver `routers/suporte.py`).
  */
 export const menuComum: MenuModulo = {
   slug: "comum",
@@ -29,6 +34,7 @@ export const menuComum: MenuModulo = {
       items: [
         { label: "Início", href: "/home", icon: Home },
         { label: "Cadastros e configuração", href: "/cadastros", icon: FolderTree, lugar: "hub" },
+        { label: "Atendimento (chamados de suporte)", href: "/suporte", icon: Headset, lugar: "hub" },
       ],
     },
   ],

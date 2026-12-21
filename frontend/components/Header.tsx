@@ -10,6 +10,7 @@ import { BuscaGlobal } from "@/components/BuscaGlobal";
 import { useCommandPalette } from "@/components/CommandPalette";
 import { MarcaDoMunicipio } from "@/components/MarcaDoMunicipio";
 import { NotificacoesBell } from "@/components/NotificacoesBell";
+import { BotaoSuporte } from "@/components/suporte/BotaoSuporte";
 import { UnidadeAtiva } from "@/components/UnidadeAtiva";
 import { useAuth } from "@/lib/auth";
 import { EVENTO_ALTERNAR_MENU_AUTOMATICO, usePreferenciasMenu } from "@/lib/menu-preferencias";
@@ -158,6 +159,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Expand className="h-4 w-4" aria-hidden="true" />
         </button>
+        <BotaoSuporte />
         <NotificacoesBell />
         {/* A pessoa à direita, depois de um fio (como no IAnalisys): nome e
             e-mail ao lado da foto, a partir de xl. */}

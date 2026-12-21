@@ -10,6 +10,7 @@ from .observability.sentry import init_sentry
 from .services.transporte_workflow import registrar_providers as _registrar_providers_transporte_workflow
 from .routers import (
     admin_tenants,
+    suporte,
     anexos,
     avaliacoes,
     circular,
@@ -130,6 +131,7 @@ app.include_router(assinaturas.router, prefix="/api/v2")
 app.include_router(validacao_publica.router, prefix="/api/v2")
 app.include_router(admin_tenants.router, prefix="/api/v2")
 app.include_router(relatorios.router, prefix="/api/v2")
+app.include_router(suporte.router, prefix="/api/v2")
 app.include_router(jobs.router, prefix="/api/v2")
 app.include_router(notificacoes.router, prefix="/api/v2")
 app.include_router(dashboard.router, prefix="/api/v2")
