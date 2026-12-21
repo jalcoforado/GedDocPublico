@@ -372,6 +372,41 @@ Componente `components/pagamentos/SecretariasECredores.tsx`; serviço
   secretarias contam tudo.
 - **O filtro de secretaria vale para as duas** (a lista e a tabela).
 
+### "Pedir prioridade" à tesouraria (SI-109)
+
+Pedido do Ramom (17/12): o prefeito vê o que autorizou e ainda não foi pago e
+pede prioridade à tesouraria pelo sistema, "sem depender de ligar", com uma
+mensagem que só a tesouraria vê. Componente
+`components/pagamentos/PedirPrioridade.tsx` (`PedirPrioridade` e
+`MarcaPrioridade`); serviço `services/pagamentos_prioridade.py`; rota
+`POST /pagamentos/debitos/{id}/prioridade` (`pagamento_autorizar`); tabela
+`pagamentos.pedido_prioridade` (migration 0168).
+
+- **Onde se pede**: na coluna "Ação" do detalhe do card 2, "Autorizado e não
+  pago" (só para quem autoriza), e no cabeçalho da solicitação, enquanto ela
+  estiver autorizada e não paga (`pode_pedir_prioridade` da API). A mensagem
+  é opcional, até 500 caracteres.
+- **Vale para a despesa inteira**: todas as parcelas dela mostram a marca.
+  Pedir de novo não duplica: a API devolve o pedido que já existia (200),
+  sem histórico nem aviso novos.
+- **A mensagem é da tesouraria (`pagamento_pagar`) e de quem pediu.** Para os
+  demais a API manda `mensagem: null` e a marca diz só "prioridade pedida por
+  Fulano em dd/mm/aa às hh:mm". O histórico da solicitação, que todos veem,
+  ganha a linha `PRIORIDADE_PEDIDA` **sem o texto**. Quem protege o texto é o
+  backend, não a tela.
+- **A tesouraria é avisada** pelo sino (uma notificação por pessoa com
+  `pagamento_pagar` num grupo não super-usuário, com a mensagem e o link da
+  solicitação) e vê a marca, com a mensagem, na Central da tesouraria (aba
+  Selecionar, parcelas liberadas). A marca também aparece na fila de
+  liberação das Autorizações (parcelas ainda não liberadas). **Nas duas
+  filas a despesa com prioridade pedida sobe para o topo**; o resto segue a
+  ordem de antes.
+- **A aba Selecionar da tesouraria abre em "Todas as contas"**, com a conta
+  pagadora escrita em cada linha. O seletor continua, como filtro. Como o lote
+  é de uma conta só, a primeira parcela marcada fixa a conta: as de outras
+  contas ficam desabilitadas ("outra conta pagadora") até desmarcar tudo, e o
+  lote sai para a conta da parcela marcada.
+
 ## Do / Don't
 
 | ✔ Do | ✘ Don't |

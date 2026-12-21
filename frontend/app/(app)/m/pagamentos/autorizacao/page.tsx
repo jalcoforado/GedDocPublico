@@ -23,6 +23,7 @@ import {
 } from "@/components/pagamentos/autorizacao-partes";
 import { fmtCompetencia, fmtData, fmtDataCurta, fmtMoeda } from "@/components/pagamentos/format";
 import { ImpactoAutorizacoes } from "@/components/pagamentos/ImpactoAutorizacoes";
+import { MarcaPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { RitoPagamento } from "@/components/pagamentos/RitoPagamento";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -608,11 +609,15 @@ function TabPagamento() {
                   rotulo={`Selecionar parcela ${p.numero} de ${p.nome_fornecedor} — ${fmtMoeda(p.valor)}`}
                   titulo={p.nome_fornecedor}
                   selos={
-                    p.vencida && (
-                      <Badge intent="danger" icon={CalendarClock}>
-                        Vencida há {contar(p.dias_atraso, "dia", "dias")}
-                      </Badge>
-                    )
+                    <>
+                      {/* SI-109: prioridade pedida sobe para o topo do grupo (backend). */}
+                      {p.prioridade && <MarcaPrioridade prioridade={p.prioridade} comMensagem />}
+                      {p.vencida && (
+                        <Badge intent="danger" icon={CalendarClock}>
+                          Vencida há {contar(p.dias_atraso, "dia", "dias")}
+                        </Badge>
+                      )}
+                    </>
                   }
                   descricao={p.descricao_debito}
                   detalhe={

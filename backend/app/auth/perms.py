@@ -78,6 +78,30 @@ def require_permission(codigo: str, action: Action | None = None):
     return _check
 
 
+def tem_permissao(codigo: str):
+    """Dependency que NÃO barra: diz se o usuário tem a transação `codigo`
+    (qualquer acesso). Serve para a rota mostrar ou esconder um campo, como
+    a mensagem do pedido de prioridade, que só a tesouraria lê (SI-109).
+    Módulo não contratado → False, mesmo para super-usuário (mesma ordem do
+    `require_permission`)."""
+
+    async def _check(
+        user: Usuario = Depends(get_current_user),
+        tenant_id: int = Depends(require_tenant_id),
+        db: AsyncSession = Depends(get_db),
+        request: Request = None,
+    ) -> bool:
+        unidade_contexto = await ler_unidade_contexto(request, db)
+        perms = await load_permissions(
+            db, user.id, tenant_id=tenant_id, id_unidade_contexto=unidade_contexto
+        )
+        if codigo in perms.codigos_bloqueados:
+            return False
+        return perms.is_super_usuario or any(p.codigo == codigo for p in perms.items)
+
+    return _check
+
+
 def require_any_permission(*codigos: str):
     """Dependency que exige QUALQUER uma das transações (leitura). Super-usuário bypassa."""
 

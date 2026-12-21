@@ -431,6 +431,22 @@ class DebitoUpdate(BaseModel):
     data_liquidacao: date | None = None
 
 
+# ---------- pedido de prioridade à tesouraria (SI-109) ----------
+class PedirPrioridadeIn(BaseModel):
+    mensagem: str | None = Field(default=None, max_length=500)
+
+
+class PrioridadePedidaOut(BaseModel):
+    """A marca "prioridade pedida" de uma despesa. `mensagem` só vem para a
+    tesouraria (pagamento_pagar) e para quem pediu; os demais recebem None e
+    `tem_mensagem` diz só que existe um texto."""
+    pedida_em: datetime
+    id_usuario: int
+    pedida_por: str | None = None
+    tem_mensagem: bool = False
+    mensagem: str | None = None
+
+
 class ParcelaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int; id_debito: int; numero: int; valor: Decimal; vencimento: date
@@ -494,6 +510,9 @@ class DebitoHistoricoOut(BaseModel):
 class DebitoDetalheOut(DebitoOut):
     parcelas: list[ParcelaOut]
     historico: list[DebitoHistoricoOut]
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
+    # Pode pedir prioridade agora: autorizada, não paga e quem pede autoriza.
+    pode_pedir_prioridade: bool = False
 
 
 class JustificativaIn(BaseModel):
@@ -680,6 +699,7 @@ class ParcelaFilaLibItem(BaseModel):
     id: int; id_debito: int; nome_fornecedor: str; descricao_debito: str
     numero: int; qtd_parcelas: int; valor: Decimal; vencimento: date
     vencida: bool; dias_atraso: int; op_numero: str | None; op_id: int | None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
 
 
 class ParcelaTesourariaItem(ParcelaFilaLibItem):
@@ -920,6 +940,7 @@ class ItemAutorizadoTopo(BaseModel):
     urgente: bool = False
     autorizado_em: datetime | None = None
     dias_autorizado: int | None = None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
 
 
 class ItemAguardandoTopo(BaseModel):
@@ -1519,6 +1540,10 @@ class ParcelaElegivelOut(ParcelaOut):
     quem monta o lote — a tela mostrava só "Débito #12"."""
     nome_fornecedor: str | None = None
     descricao_debito: str | None = None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
+    # A lista abre com todas as contas (SI-109): o lote é de UMA conta, e a
+    # tela usa isto para dizer de qual conta é cada parcela.
+    id_conta_pagadora: int | None = None
 
 
 class RetornoLoteIn(BaseModel):

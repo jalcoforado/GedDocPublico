@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.deps import require_tenant_id, require_tenant_slug
-from ..auth.perms import require_any_permission, require_permission
+from ..auth.perms import require_any_permission, require_permission, tem_permissao
 from ..config import resolve_anexo_path
 from ..database import get_db
 from ..models import Anexo, Usuario
@@ -44,6 +44,7 @@ from ..schemas.pagamentos import (
     PagarParcelaIn, ParcelaFilaOut, ParcelaOut, PedidoAjusteCreate, PedidoAjusteOut,
     PedidoAjusteResponderIn, PendenciaAjusteOut, SolicitarAjusteIn, SimulacaoAutorizacaoIn,
     SimulacaoAutorizacaoOut, DebitoVersaoOut, FilaCronologicaGrupo, PosicaoDebitoOut,
+    PedirPrioridadeIn, PrioridadePedidaOut,
 )
 from ..services import pagamentos_ajustes as ajustes
 from ..services import pagamentos_anexos as anexos_debito
@@ -64,6 +65,7 @@ from ..services import pagamentos_panorama as panorama
 from ..services import pagamentos_previsao as previsao
 from ..services import pagamentos_secretarias_credores as sec_credores
 from ..services import pagamentos_topo as topo
+from ..services import pagamentos_prioridade as prioridade
 from ..services import pagamentos_notificacoes as notif
 from ..services import audit
 from ..services.anexos import AnexoError
@@ -223,10 +225,13 @@ async def exportar_debitos_csv(situacao_tramitacao: str | None = None, meus: boo
 
 @debitos_router.get("/{debito_id}", response_model=DebitoDetalheOut)
 async def get_debito(debito_id: int,
-                     _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                     usuario: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                      tenant_id: int = Depends(require_tenant_id),
-                     db: AsyncSession = Depends(get_db)):
+                     db: AsyncSession = Depends(get_db),
+                     ve_mensagens: bool = Depends(tem_permissao(prioridade.TRANSACAO_TESOURARIA)),
+                     autoriza: bool = Depends(tem_permissao("pagamento_autorizar"))):
     d = await svc.obter_debito(db, tenant_id=tenant_id, debito_id=debito_id)
+    pode_pedir = prioridade.pode_pedir(d)
     base = (await _out(db, tenant_id, [d]))[0].model_dump()
     parcelas = await svc.listar_parcelas(db, tenant_id=tenant_id, debito_id=debito_id)
     hist = await svc.listar_historico(db, tenant_id=tenant_id, debito_id=debito_id)
@@ -237,7 +242,36 @@ async def get_debito(debito_id: int,
         id=h.id, acao=h.acao, status_anterior=h.status_anterior, status_novo=h.status_novo,
         justificativa=h.justificativa, id_usuario=h.id_usuario,
         nome_usuario=nomes_u.get(h.id_usuario), criado_em=h.criado_em) for h in hist]
+    marca = (await prioridade.prioridades(
+        db, tenant_id=tenant_id, debito_ids={debito_id}, usuario_id=usuario.id,
+        ve_mensagens=ve_mensagens)).get(debito_id)
+    base["prioridade"] = marca
+    base["pode_pedir_prioridade"] = autoriza and pode_pedir and marca is None
     return DebitoDetalheOut.model_validate(base)
+
+
+# `/prioridade` é literal SOB a paramétrica `/{debito_id}`: dois segmentos não
+# colidem com o de um só (ver `/fila` abaixo).
+@debitos_router.post("/{debito_id}/prioridade", response_model=PrioridadePedidaOut)
+async def pedir_prioridade(debito_id: int, payload: PedirPrioridadeIn, request: Request,
+                           response: Response,
+                           usuario: Usuario = Depends(require_permission("pagamento_autorizar")),
+                           tenant_id: int = Depends(require_tenant_id),
+                           db: AsyncSession = Depends(get_db),
+                           ve_mensagens: bool = Depends(
+                               tem_permissao(prioridade.TRANSACAO_TESOURARIA))):
+    """Pede prioridade de pagamento à tesouraria (SI-109). 201 quando cria;
+    200 com o pedido que já existia (pedir duas vezes não duplica)."""
+    pedido, criado = await prioridade.pedir(
+        db, tenant_id=tenant_id, debito_id=debito_id, usuario_id=usuario.id,
+        mensagem=payload.mensagem, ip=_ip(request))
+    nome = (await svc.nomes_usuarios(db, tenant_id=tenant_id, ids={pedido.id_usuario})
+            ).get(pedido.id_usuario)
+    out = prioridade.saida(pedido, nome=nome, usuario_id=usuario.id, ve_mensagens=ve_mensagens)
+    if criado:
+        response.status_code = status.HTTP_201_CREATED
+        await prioridade.apos_pedido(db, tenant_id=tenant_id, pedido=pedido, ator_id=usuario.id)
+    return out
 
 
 # `/fila` é literal SOB a paramétrica `/{debito_id}` — não colide com ela
@@ -934,13 +968,22 @@ async def secretarias_do_painel(_: Usuario = Depends(require_any_permission(*PER
 
 @operacoes_router.get("/panorama/topo", response_model=TopoVisaoGeralOut)
 async def topo_visao_geral(unidade: int | None = None,
-                           _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                           usuario: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                            tenant_id: int = Depends(require_tenant_id),
-                           db: AsyncSession = Depends(get_db)):
+                           db: AsyncSession = Depends(get_db),
+                           ve_mensagens: bool = Depends(
+                               tem_permissao(prioridade.TRANSACAO_TESOURARIA))):
     """Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
     (SI-105). `unidade` recorta só os cards de despesa; os de saldo são da
-    conta bancária e ficam consolidados."""
-    return await topo.montar_topo(db, tenant_id=tenant_id, unidade=unidade)
+    conta bancária e ficam consolidados. As linhas do "Autorizado e não pago"
+    levam a marca "prioridade pedida" (SI-109)."""
+    out = await topo.montar_topo(db, tenant_id=tenant_id, unidade=unidade)
+    marcas = await prioridade.prioridades(
+        db, tenant_id=tenant_id, debito_ids={i.id_debito for i in out.autorizado_nao_pago},
+        usuario_id=usuario.id, ve_mensagens=ve_mensagens)
+    for i in out.autorizado_nao_pago:
+        i.prioridade = marcas.get(i.id_debito)
+    return out
 
 
 @operacoes_router.get("/panorama/secretarias-credores", response_model=SecretariasCredoresOut)
@@ -1118,10 +1161,23 @@ async def simular_autorizacao(payload: SimulacaoAutorizacaoIn,
 
 
 @operacoes_router.get("/liberacao/fila", response_model=list[FilaLiberacaoGrupo])
-async def fila_liberacao(_: Usuario = Depends(require_permission("pagamento_autorizar")),
+async def fila_liberacao(usuario: Usuario = Depends(require_permission("pagamento_autorizar")),
                          tenant_id: int = Depends(require_tenant_id),
-                         db: AsyncSession = Depends(get_db)):
-    return await filas.fila_liberacao(db, tenant_id=tenant_id)
+                         db: AsyncSession = Depends(get_db),
+                         ve_mensagens: bool = Depends(
+                             tem_permissao(prioridade.TRANSACAO_TESOURARIA))):
+    """Parcelas A_PAGAR por conta. Com prioridade pedida (SI-109): marca na
+    linha e sobe para o topo do grupo; o resto segue por vencimento."""
+    grupos = await filas.fila_liberacao(db, tenant_id=tenant_id)
+    marcas = await prioridade.prioridades(
+        db, tenant_id=tenant_id, debito_ids={p.id_debito for g in grupos for p in g.parcelas},
+        usuario_id=usuario.id, ve_mensagens=ve_mensagens)
+    for g in grupos:
+        for p in g.parcelas:
+            p.prioridade = marcas.get(p.id_debito)
+        # sort estável: dentro de cada lado, a ordem por vencimento se mantém.
+        g.parcelas.sort(key=lambda p: p.prioridade is None)
+    return grupos
 
 
 @operacoes_router.get("/tesouraria/fila", status_code=status.HTTP_410_GONE)

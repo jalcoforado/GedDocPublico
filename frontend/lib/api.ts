@@ -2264,8 +2264,20 @@ export interface DebitoHistorico {
   criado_em: string;
 }
 
+/** Marca "prioridade pedida" de uma despesa (SI-109). `mensagem` só vem
+ *  para a tesouraria e para quem pediu; `tem_mensagem` diz só que existe. */
+export interface PrioridadePedida {
+  pedida_em: string;
+  id_usuario: number;
+  pedida_por: string | null;
+  tem_mensagem: boolean;
+  mensagem: string | null;
+}
+
 export interface DebitoDetalhe extends DebitoOut {
   parcelas: Parcela[]; historico: DebitoHistorico[];
+  prioridade?: PrioridadePedida | null;
+  pode_pedir_prioridade?: boolean;
 }
 
 // Tipos para o novo fluxo de pagamentos (F1, Tarefa 7+)
@@ -2536,6 +2548,7 @@ export interface ParcelaFilaLibItem {
   id: number; id_debito: number; nome_fornecedor: string; descricao_debito: string;
   numero: number; qtd_parcelas: number; valor: string; vencimento: string;
   vencida: boolean; dias_atraso: number; op_numero: string | null; op_id: number | null;
+  prioridade?: PrioridadePedida | null;
 }
 
 export interface ParcelaTesourariaItem extends ParcelaFilaLibItem {
@@ -2671,6 +2684,8 @@ export type FormaPagamentoLote = "PIX" | "TED" | "BOLETO" | "DINHEIRO" | "OUTRO"
 export interface ParcelaElegivel extends Parcela {
   nome_fornecedor?: string | null;
   descricao_debito?: string | null;
+  prioridade?: PrioridadePedida | null;
+  id_conta_pagadora?: number | null;
 }
 
 // ---------- dashboard financeiro ----------
@@ -2855,6 +2870,7 @@ export interface ItemAutorizadoTopo {
   urgente: boolean;
   autorizado_em: string | null;
   dias_autorizado: number | null;
+  prioridade?: PrioridadePedida | null;
 }
 
 /** Uma despesa aguardando autorização (SI-105). */
@@ -5968,6 +5984,11 @@ export const api = {
           situacao_tramitacao: params?.situacao_tramitacao,
         })}`,
       get: (id: number) => request<DebitoDetalhe>(`/pagamentos/debitos/${id}`),
+      /** SI-109: 201 cria; 200 devolve o pedido que já existia (não duplica). */
+      pedirPrioridade: (id: number, mensagem: string | null) =>
+        request<PrioridadePedida>(`/pagamentos/debitos/${id}/prioridade`, {
+          method: "POST", body: JSON.stringify({ mensagem }),
+        }),
       create: (data: unknown) =>
         request<Debito>("/pagamentos/debitos", { method: "POST", body: JSON.stringify(data) }),
       update: (id: number, data: unknown) =>

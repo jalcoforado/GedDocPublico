@@ -7,6 +7,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
 import { comSecretaria } from "@/components/pagamentos/FiltroSecretaria";
+import { MarcaPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,11 +121,16 @@ function colunasAutorizado(
           <span className="flex items-center gap-1.5 font-medium text-foreground">
             {i.nome_fornecedor}
             {i.urgente && <Badge intent="danger">urgente</Badge>}
+            {/* SI-109: a marca vale para todos; o texto, só para quem pode. */}
+            {i.prioridade && <MarcaPrioridade prioridade={i.prioridade} />}
           </span>
           <span className="block text-xs text-foreground-muted">
             {i.descricao}
             {i.qtd_parcelas > 1 ? ` · parcela ${i.parcela_numero}/${i.qtd_parcelas}` : ""}
           </span>
+          {i.prioridade?.mensagem && (
+            <span className="block text-xs italic text-foreground-muted">“{i.prioridade.mensagem}”</span>
+          )}
         </>
       ),
     },

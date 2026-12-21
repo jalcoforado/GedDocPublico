@@ -27,6 +27,7 @@ import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { FluxoCaixaMensal } from "@/components/pagamentos/FluxoCaixaMensal";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
+import { PedirPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { SecretariasECredores } from "@/components/pagamentos/SecretariasECredores";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Debito, type FiltrosDespesa, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 /**
  * Visão geral de Pagamentos — o que espera pela pessoa, do pedido ao
@@ -387,6 +389,9 @@ export default function PagamentosHomePage() {
   // a disponibilidade não, porque saldo é da conta bancária. No fluxo de
   // caixa ela recorta só as saídas (SI-107).
   const [unidade, setUnidade] = useSecretariaDaUrl();
+  // SI-109: quem autoriza ganha, em cada linha do "Autorizado e não pago", o
+  // "Pedir prioridade". A marca de quem já pediu fica na coluna do credor.
+  const autoriza = useAuth().can("pagamento_autorizar");
   const filaQ = useQuery({
     queryKey: ["pag-fila", unidade],
     queryFn: () => api.pagamentos.minhaFila(unidade),
@@ -432,7 +437,22 @@ export default function PagamentosHomePage() {
       {/* SI-105: os 4 números que o prefeito olha primeiro (saldo,
           autorizado e não pago, não comprometido, aguardando autorização),
           cada um com o seu "Ver detalhes". */}
-      <CardsDoTopo unidade={unidade} />
+      <CardsDoTopo
+        unidade={unidade}
+        acaoAutorizado={
+          autoriza
+            ? (i) =>
+                i.prioridade ? null : (
+                  <PedirPrioridade
+                    idDebito={i.id_debito}
+                    rotulo={`${i.nome_fornecedor} — ${i.descricao}`}
+                    prioridade={null}
+                    podePedir
+                  />
+                )
+            : undefined
+        }
+      />
 
       {/* Os gráficos vêm ANTES das filas de propósito: quem abre esta tela
           quer saber "como está" em dois segundos, e as filas logo abaixo
