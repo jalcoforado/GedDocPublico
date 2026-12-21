@@ -7,6 +7,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { Select } from "@/components/ui/select";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import type { ContaDisponibilidadeItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { GRAFICO } from "@/lib/chart-theme";
@@ -412,6 +413,7 @@ export function DisponibilidadeContas({
                         : `${fmtPct(livre)} livre de ${fmtBRL(l.saldo_atual)}`}
                     </span>
                   </span>
+                  {podeAbrirConta && <SetaClique className="self-center" />}
                 </div>
                 <div className="mt-2">
                   <BarraDaConta l={l} />
@@ -423,7 +425,7 @@ export function DisponibilidadeContas({
                 {podeAbrirConta ? (
                   <Link
                     href={`/m/pagamentos/caixa?conta=${l.id_conta}`}
-                    className="block rounded-card px-1 py-3 transition-colors duration-fast hover:bg-surface-2"
+                    className="group block rounded-card px-1 py-3 transition-colors duration-fast hover:bg-surface-2"
                   >
                     {conteudo}
                   </Link>
@@ -439,7 +441,7 @@ export function DisponibilidadeContas({
                     onClick={() =>
                       aoAbrirComprometido({ id_conta: l.id_conta, nome: l.nome, comprometido: l.comprometido })
                     }
-                    className="-mt-1 mb-2 ml-1 rounded text-xs text-foreground-muted underline decoration-dotted underline-offset-2 hover:text-foreground hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="-mt-1 mb-2 ml-1 rounded text-xs text-foreground-muted underline decoration-brand decoration-dotted decoration-2 underline-offset-2 dark:decoration-brand-light hover:text-foreground hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     Comprometido: {fmtBRL(l.comprometido)} · ver parcelas
                   </button>

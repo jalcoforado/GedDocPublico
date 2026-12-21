@@ -47,8 +47,9 @@ import {
   fmtBRLCurto,
   fmtNum,
 } from "@/components/home/graficos";
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
-import { BARRA_ATIVA, EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
+import { EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 import { fmtDataIntl, hojeEmBrasilia } from "@/lib/datas";
 
@@ -122,7 +123,7 @@ export function Panorama({ acesso }: { acesso: AcessoPanorama }) {
       {acesso.pagamentos && (
         <div className="grid gap-5 xl:grid-cols-3">
           <FluxoDeCaixa q={pagQ} className="xl:col-span-2" />
-          <QuadroGrafico
+          <QuadroGrafico alinhar
             pergunta="Para onde vai o dinheiro?"
             resposta="Despesas por natureza nos últimos 12 meses."
             acao={{ href: "/m/pagamentos/dashboard", label: "Despesa" }}
@@ -149,7 +150,7 @@ export function Panorama({ acesso }: { acesso: AcessoPanorama }) {
       {(acesso.protocolo || acesso.frota || acesso.transporte) && (
         <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {acesso.protocolo && (
-            <QuadroGrafico
+            <QuadroGrafico alinhar
               pergunta="Do que tratam os processos?"
               resposta={`Os assuntos que mais entraram nos últimos ${periodo} dias.`}
               acao={{ href: "/dashboard", label: "Dashboard" }}
@@ -240,7 +241,7 @@ function FaixaDeTendencias({
     const p = d?.prazos;
     const comPrazo = p ? p.dentro_do_prazo + p.vencendo + p.atrasado : 0;
     cartoes.push(
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="abertos"
         rotulo="Processos abertos"
         icone={FileInput}
@@ -251,7 +252,7 @@ function FaixaDeTendencias({
         desenho={<Sparkline valores={serie} />}
         dica={`nos últimos ${periodo} dias`}
       />,
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="concluidos"
         rotulo="Concluídos"
         icone={CheckCircle2}
@@ -270,7 +271,7 @@ function FaixaDeTendencias({
             : "sem processos abertos no período"
         }
       />,
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="prazo"
         rotulo="No prazo agora"
         icone={Clock}
@@ -308,7 +309,7 @@ function FaixaDeTendencias({
     const ult = saidas.at(-1);
     const pen = saidas.at(-2);
     cartoes.push(
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="pago"
         rotulo="Pago no mês"
         icone={Wallet}
@@ -328,7 +329,7 @@ function FaixaDeTendencias({
       const saldo = k ? Number(k.saldo_total) : 0;
       const disp = k ? Number(k.disponivel_total) : 0;
       cartoes.push(
-        <CartaoTendencia
+        <CartaoTendencia alinhar
           key="disponivel"
           rotulo="Disponível em caixa"
           icone={Landmark}
@@ -399,7 +400,7 @@ function EntradaDeProcessos({
   const mediaDia = dados.length ? total / dados.length : 0;
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       className={className}
       pergunta="Quantos processos entraram?"
       resposta={
@@ -532,7 +533,7 @@ function PrazosAgora({ q }: { q: { data?: DashboardKpis; isLoading: boolean; isE
   const destaque = ativo != null ? fatias[ativo] : null;
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Os processos estão no prazo?"
       resposta="Os que estão ativos agora, pelo prazo de cada um."
       acao={{ href: "/m/protocolo/protocolo/vencendo-prazo", label: "Vencendo" }}
@@ -647,15 +648,16 @@ function FluxoDeCaixa({
   ];
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       className={className}
       pergunta="Como o dinheiro entrou e saiu?"
       resposta={
         q.data
-          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas. Clique num mês para abrir o caixa.`
+          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas.`
           : undefined
       }
       acao={{ href: "/m/pagamentos/caixa", label: "Caixa" }}
+      sinal={dados.length > 0 && !q.isError && <SinalClique discreto>Clique no gráfico para abrir o caixa</SinalClique>}
     >
       {q.isLoading ? (
         <Esqueleto altura="h-60" />
@@ -694,10 +696,10 @@ function FluxoDeCaixa({
                   }}
                 />
                 {!ocultas.has("entradas") && (
-                  <Bar activeBar={BARRA_ATIVA} dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saidas") && (
-                  <Bar activeBar={BARRA_ATIVA} dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saldo") && (
                   <Line
@@ -754,7 +756,7 @@ function FrotaAgora() {
   const v = q.data ?? [];
   const conta = (s: string) => v.filter((x) => x.situacao === s).length;
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Como está a frota agora?"
       resposta={q.data ? `${v.length} ${v.length === 1 ? "veículo cadastrado" : "veículos cadastrados"}.` : undefined}
       acao={{ href: "/m/frota/veiculos", label: "Veículos" }}
@@ -787,7 +789,7 @@ function AlvarasAgora() {
   });
   const k = q.data;
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Os alvarás estão em dia?"
       resposta={
         k

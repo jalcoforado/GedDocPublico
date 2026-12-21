@@ -51,6 +51,10 @@ export const GRAFICO = {
  * use `<Tooltip cursor={false} />` e `<Bar activeBar={BARRA_ATIVA} />`: quem
  * se destaca é a própria barra, com opacidade cheia e um contorno discreto.
  * (Em gráfico de linha o cursor é a linha vertical, e continua.)
+ *
+ * Barra que se CLICA não usa isto, e sim `className="barra-clicavel"` (SI-110):
+ * o recharts muda a barra ativa de camada no SVG, o elemento sai de baixo do
+ * dedo no meio do toque e o clique não acontece.
  */
 export const BARRA_ATIVA = {
   fillOpacity: 1,

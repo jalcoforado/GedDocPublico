@@ -453,32 +453,31 @@ function Quadro({ def, dados }: { def: DefQuadro; dados: Dados }) {
     <KpiCard
       label={def.rotulo}
       value={valor ?? "—"}
-      hint={
-        <>
-          {typeof def.dica === "function" ? def.dica(dados) : def.dica}
-          {valor != null && base != null && base > 0 && (
-            <Proporcao parte={valor} total={base} />
-          )}
-        </>
-      }
+      hint={typeof def.dica === "function" ? def.dica(dados) : def.dica}
+      detalhe={valor != null && base != null && base > 0 && <Proporcao parte={valor} total={base} />}
       icon={def.icon}
+      alinhar
+      sinal={def.href && "Ver detalhe"}
       intent={def.alerta && temAlgo ? "danger" : intent}
       className={cn("h-full", def.alerta && temAlgo && "border-l-4 border-l-danger")}
     />
   );
   return (
-    <div className="relative" data-quadro={def.id}>
+    // Card, link e este embrulho repassam a subgrid da grade dos quadros
+    // (quatro linhas: rótulo, número, barra, rodapé), para as divisórias
+    // ficarem na mesma altura mesmo com dica de duas linhas.
+    <div className="relative row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0" data-quadro={def.id}>
       {def.href ? (
         <Link
           href={def.href}
           title={def.explicacao}
           aria-describedby={explicacaoId}
-          className="block h-full rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {cartao}
         </Link>
       ) : (
-        <div title={def.explicacao} aria-describedby={explicacaoId} className="h-full">
+        <div title={def.explicacao} aria-describedby={explicacaoId} className="row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0">
           {cartao}
         </div>
       )}
@@ -494,7 +493,7 @@ function Quadro({ def, dados }: { def: DefQuadro; dados: Dados }) {
 function Proporcao({ parte, total }: { parte: number; total: number }) {
   const pct = Math.min(100, Math.max(0, (parte / total) * 100));
   return (
-    <span className="mt-2 block" data-testid="proporcao">
+    <span className="mt-3 block" data-testid="proporcao">
       <span aria-hidden="true" className="block h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
       </span>

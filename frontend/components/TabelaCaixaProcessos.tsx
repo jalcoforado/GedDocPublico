@@ -221,7 +221,7 @@ export function TabelaCaixaProcessos({ itens, carregando, selecao, colunaOrdenav
                   href={href}
                   className="inline-flex h-9 items-center rounded-md border border-transparent px-3 text-xs font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Abrir →
+                  Abrir
                 </Link>
               </TD>
             </TRLink>

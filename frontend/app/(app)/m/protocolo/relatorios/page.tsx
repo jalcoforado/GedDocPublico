@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ArrowRight,
   BarChart3,
   FileCheck,
   Inbox,
@@ -18,6 +17,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Carregando } from "@/components/ui/carregando";
 import { PageHeader } from "@/components/ui/page-header";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api } from "@/lib/api";
 import {
   ROTA_LISTA_ASSINATURAS,
@@ -122,10 +122,7 @@ function CartaoRelatorio({ r }: { r: DefRelatorio }) {
           <dd>{r.mostra}</dd>
         </div>
       </dl>
-      <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-        Abrir relatório
-        <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
-      </span>
+      <SinalClique className="mt-auto">Abrir relatório</SinalClique>
     </Link>
   );
 }
@@ -169,10 +166,13 @@ function MeusRelatorios() {
             <li key={r.id}>
               <Link
                 href={urlDoMontador(null, r.id)}
-                className="block rounded-md border border-border bg-card px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="block truncate text-sm font-medium text-foreground">{r.nome}</span>
-                <span className="block text-xs text-foreground-muted">alterado em {fmtDataHora(r.atualizado_em)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">{r.nome}</span>
+                  <span className="block text-xs text-foreground-muted">alterado em {fmtDataHora(r.atualizado_em)}</span>
+                </span>
+                <SetaClique />
               </Link>
             </li>
           ))}
