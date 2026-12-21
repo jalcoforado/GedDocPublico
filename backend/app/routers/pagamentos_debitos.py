@@ -25,7 +25,8 @@ from pydantic import BaseModel, Field
 from ..schemas.common import Paginated
 from ..schemas.pagamentos import (
     ItensContasOut, ItensEtapaPanoramaOut, ItensMovimentacaoOut,
-    PanoramaVisaoGeralOut, SecretariaFiltroItem, TopoVisaoGeralOut,
+    ItensSecretariaCredorOut, PanoramaVisaoGeralOut, SecretariaFiltroItem,
+    SecretariasCredoresOut, TopoVisaoGeralOut,
     CreditoCreate,
     CreditoOut,
     DotacaoCreate,
@@ -61,6 +62,7 @@ from ..services import pagamentos_catalogo as catalogo
 from ..services import pagamentos_orcamento as orc
 from ..services import pagamentos_panorama as panorama
 from ..services import pagamentos_previsao as previsao
+from ..services import pagamentos_secretarias_credores as sec_credores
 from ..services import pagamentos_topo as topo
 from ..services import pagamentos_notificacoes as notif
 from ..services import audit
@@ -939,6 +941,33 @@ async def topo_visao_geral(unidade: int | None = None,
     (SI-105). `unidade` recorta só os cards de despesa; os de saldo são da
     conta bancária e ficam consolidados."""
     return await topo.montar_topo(db, tenant_id=tenant_id, unidade=unidade)
+
+
+@operacoes_router.get("/panorama/secretarias-credores", response_model=SecretariasCredoresOut)
+async def secretarias_e_credores(unidade: int | None = Query(default=None, ge=1),
+                                 _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                 tenant_id: int = Depends(require_tenant_id),
+                                 db: AsyncSession = Depends(get_db)):
+    """Por secretaria (em tramitação, autorizado e não pago, pago no mês) e
+    maiores credores (SI-108). `unidade` é o filtro de secretaria da tela."""
+    return await sec_credores.montar(db, tenant_id=tenant_id, unidade=unidade)
+
+
+@operacoes_router.get("/panorama/secretarias-credores/detalhe",
+                      response_model=ItensSecretariaCredorOut)
+async def detalhe_secretaria_credor(unidade: int | None = Query(default=None, ge=1),
+                                    id_unidade: int | None = Query(default=None, ge=1),
+                                    id_fornecedor: int | None = Query(default=None, ge=1),
+                                    _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
+                                    tenant_id: int = Depends(require_tenant_id),
+                                    db: AsyncSession = Depends(get_db)):
+    """Os processos de uma barra (`id_unidade`) ou de um credor
+    (`id_fornecedor`): as mesmas linhas do resumo, então a soma bate."""
+    if id_unidade is None and id_fornecedor is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "Informe a secretaria ou o credor.")
+    return await sec_credores.detalhe(db, tenant_id=tenant_id, unidade=unidade,
+                                      id_unidade=id_unidade, id_fornecedor=id_fornecedor)
 
 
 @operacoes_router.get("/panorama/etapas/{chave}", response_model=ItensEtapaPanoramaOut)

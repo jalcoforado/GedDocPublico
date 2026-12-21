@@ -336,11 +336,41 @@ mesa**.
 - **O que ainda falta na ordem (item 4), cada um com card próprio**: entra
   no fragmento `depoisDasEtapas` de `app/(app)/m/pagamentos/page.tsx`, logo
   depois de `CaixaDaVisaoGeral` (o lugar está marcado com comentário), nesta
-  ordem: **secretarias e credores (SI-108)** e **índices constitucionais
+  ordem: **secretarias e credores (SI-108, já entrou: ver abaixo)** e **índices constitucionais
   (SI-114, com a classificação do SI-115)**. Ficam antes dos gráficos de
   espera e ritmo.
 - Fora: a ordem cronológica de pagamento não entra no painel (ainda não foi
   implantada).
+
+### Secretarias e maiores credores na Visão geral de Despesa (SI-108)
+
+Pedido do Ramom (17/12): a "ordem de grandeza" por secretaria e quem são os
+maiores credores, contando o que está a caminho e não só o que já foi pago.
+Componente `components/pagamentos/SecretariasECredores.tsx`; serviço
+`services/pagamentos_secretarias_credores.py`; rotas
+`GET /pagamentos/panorama/secretarias-credores` e `.../detalhe`.
+
+- **Três partes por secretaria, cada uma com a régua de outro número da
+  tela**: *em tramitação* (aguardando gestor, validação ou autoridade **e
+  também em ajuste**, pelo valor total; por isso passa do "Há quanto tempo as
+  despesas esperam?", que só conta as que aguardam); *autorizado e não pago*
+  (as parcelas do card 2 do topo); *pago no mês* (o filtro do cartão "Pago no
+  mês", só pagamentos ligados a despesa). Os três valores vêm escritos
+  embaixo da barra.
+- **O clique abre o drill-down** (SI-84) com as mesmas linhas que o backend
+  somou: uma lista só (`_linhas`) alimenta o resumo e o detalhe, então o
+  total do modal confere com a barra por construção.
+- **Maiores credores**: credor com CNPJ (CPF de MEI/autônomo aparece
+  mascarado), nº de pedidos, em aberto (= em tramitação + autorizado e não
+  pago), pago no mês e participação, que é (em aberto + pago no mês) sobre o
+  total da tabela. Top 10 + "Demais credores". O nome do credor abre o
+  detalhe.
+- **Sem folha nem benefício a pessoa física, pela NATUREZA**: fica fora a
+  despesa de natureza do grupo 1 (`31…`, pessoal) ou dos elementos 3390.08,
+  3390.18 e 3390.48. Não é pelo tipo de pessoa: o MEI e o autônomo que
+  prestam serviço são credores e ficam. A tela diz quanto ficou fora. As
+  secretarias contam tudo.
+- **O filtro de secretaria vale para as duas** (a lista e a tabela).
 
 ## Do / Don't
 

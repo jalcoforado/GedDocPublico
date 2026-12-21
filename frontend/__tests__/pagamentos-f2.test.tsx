@@ -14,7 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { TOPO_VAZIO } from "./apoio/topoVazio";
+import { SECRETARIAS_CREDORES_VAZIO, TOPO_VAZIO } from "./apoio/topoVazio";
 
 import type {
   AnexoDebitoOut,
@@ -125,6 +125,7 @@ vi.mock("@/lib/api", async () => {
         },
         caixa: { painel: () => Promise.resolve([]) },
         panoramaTopo: () => Promise.resolve(TOPO_VAZIO),
+        secretariasCredores: () => Promise.resolve(SECRETARIAS_CREDORES_VAZIO),
         minhaFila: () =>
           Promise.resolve({
             solicitar: [],

@@ -2890,6 +2890,58 @@ export interface TopoVisaoGeral {
   apurado_em: string;
 }
 
+/** Uma barra de "Por secretaria" (SI-108). */
+export interface SecretariaVisaoGeral {
+  id_unidade: number | null;
+  nome: string;
+  em_tramitacao: string | number;
+  autorizado_nao_pago: string | number;
+  pago_no_mes: string | number;
+  total: string | number;
+  qtd_processos: number;
+}
+
+/** Uma linha de "Maiores credores" (SI-108). `id_fornecedor` null = "Demais credores". */
+export interface CredorVisaoGeral {
+  id_fornecedor: number | null;
+  nome: string;
+  cnpj_cpf: string | null;
+  qtd_pedidos: number;
+  em_aberto: string | number;
+  pago_no_mes: string | number;
+  participacao: string | number;
+}
+
+export interface SecretariasCredores {
+  secretarias: SecretariaVisaoGeral[];
+  credores: CredorVisaoGeral[];
+  total_em_tramitacao: string | number;
+  total_autorizado_nao_pago: string | number;
+  total_pago_no_mes: string | number;
+  total_credores: string | number;
+  fora_dos_credores: string | number;
+  apurado_em: string;
+}
+
+export type SituacaoSecretariaCredor = "tramitando" | "autorizado" | "pago_mes";
+
+/** Uma linha do detalhe de uma secretaria ou de um credor (SI-108). */
+export interface ItemSecretariaCredor {
+  chave: string;
+  situacao: SituacaoSecretariaCredor;
+  id: number;
+  id_debito: number;
+  secretaria: string | null;
+  nome_fornecedor: string;
+  cnpj_cpf: string | null;
+  descricao: string;
+  valor: string | number;
+  data: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  situacao_tramitacao: string | null;
+}
+
 export interface PanoramaVisaoGeral {
   etapas: EtapaValorItem[];
   envelhecimento: EnvelhecimentoItem[];
@@ -6079,6 +6131,14 @@ export const api = {
      *  recorta só os cards de despesa; os de saldo são da conta. */
     panoramaTopo: (unidade?: number) =>
       request<TopoVisaoGeral>(`/pagamentos/panorama/topo${qs({ unidade })}`),
+    /** Por secretaria e maiores credores da Visão geral (SI-108). */
+    secretariasCredores: (unidade?: number) =>
+      request<SecretariasCredores>(`/pagamentos/panorama/secretarias-credores${qs({ unidade })}`),
+    /** O detalhe de uma barra (`id_unidade`) ou de um credor (`id_fornecedor`). */
+    detalheSecretariaCredor: (p: { unidade?: number; id_unidade?: number; id_fornecedor?: number }) =>
+      request<{ itens: ItemSecretariaCredor[] }>(
+        `/pagamentos/panorama/secretarias-credores/detalhe${qs(p)}`,
+      ),
     /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
     secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
     /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o

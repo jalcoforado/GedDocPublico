@@ -14,7 +14,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TOPO_VAZIO } from "./apoio/topoVazio";
+import { SECRETARIAS_CREDORES_VAZIO, TOPO_VAZIO } from "./apoio/topoVazio";
 
 const estado = { perms: [] as string[] };
 const painelMock = vi.fn(() =>
@@ -64,6 +64,7 @@ vi.mock("@/lib/api", async () => {
         ...actual.api.pagamentos,
         minhaFila: filaMock,
         panoramaTopo: () => Promise.resolve(TOPO_VAZIO),
+        secretariasCredores: () => Promise.resolve(SECRETARIAS_CREDORES_VAZIO),
         caixa: { ...actual.api.pagamentos.caixa, painel: painelMock, comprometido: comprometidoMock },
         // SI-107: o fluxo de caixa e a disponibilidade vêm do mesmo endpoint
         // da aba Indicadores.

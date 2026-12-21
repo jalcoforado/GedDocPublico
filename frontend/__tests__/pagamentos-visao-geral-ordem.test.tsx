@@ -13,7 +13,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TOPO_VAZIO } from "./apoio/topoVazio";
+import { SECRETARIAS_CREDORES_VAZIO, TOPO_VAZIO } from "./apoio/topoVazio";
 
 const nav = vi.hoisted(() => ({ busca: "" }));
 vi.mock("next/navigation", () => ({
@@ -42,6 +42,7 @@ vi.mock("@/lib/api", async () => {
         minhaFila: m.minhaFila,
         panorama: m.panorama,
         panoramaTopo: () => Promise.resolve(TOPO_VAZIO),
+        secretariasCredores: () => Promise.resolve(SECRETARIAS_CREDORES_VAZIO),
         secretarias: m.secretarias,
         dashboard: m.dashboard,
         dashboardDrill: { ...actual.api.pagamentos.dashboardDrill, fluxo: m.fluxo, parcelas: m.parcelas },
@@ -117,13 +118,15 @@ beforeEach(() => {
 });
 
 describe("Visão geral na ordem do SI-107", { timeout: 20000 }, () => {
-  it("cards → etapas → fluxo de caixa → disponibilidade → espera → filas", async () => {
+  it("cards → etapas → fluxo de caixa → disponibilidade → secretarias e credores (SI-108) → espera → filas", async () => {
     await abrir();
     const fluxo = await screen.findByText("Fluxo de caixa mensal");
     const ordem = [
       screen.getByRole("region", { name: "Despesas por etapa do processo" }),
       fluxo,
       screen.getByRole("region", { name: "Disponibilidade por conta" }),
+      screen.getByRole("region", { name: "Quanto cada secretaria tem a caminho?" }),
+      screen.getByRole("region", { name: "Quem são os maiores credores?" }),
       screen.getByRole("region", { name: "Há quanto tempo as despesas esperam?" }),
       screen.getByRole("navigation", { name: "Etapas do pagamento" }),
       screen.getByRole("region", { name: "Na sua mesa" }),

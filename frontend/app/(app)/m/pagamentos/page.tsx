@@ -27,6 +27,7 @@ import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
 import { FluxoCaixaMensal } from "@/components/pagamentos/FluxoCaixaMensal";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
+import { SecretariasECredores } from "@/components/pagamentos/SecretariasECredores";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDrillDown } from "@/components/ui/drill-down";
@@ -444,13 +445,13 @@ export default function PagamentosHomePage() {
         depoisDasEtapas={
           <>
             <CaixaDaVisaoGeral unidade={unidade} />
-            {/* Item 4 da ordem do Ramom (SI-107), cada um com card próprio,
-                entra AQUI, depois da disponibilidade e antes dos gráficos de
-                espera e ritmo — nesta ordem:
-                - SI-108: secretarias (tramitando, autorizado e não pago, pago
-                  no mês) e maiores credores;
-                - SI-114/SI-115: índices constitucionais (educação, saúde,
-                  FUNDEB — aplicado × mínimo). */}
+            {/* Item 4 da ordem do Ramom (SI-107): depois da disponibilidade e
+                antes dos gráficos de espera e ritmo. SI-108: secretarias
+                (tramitando, autorizado e não pago, pago no mês) e maiores
+                credores. */}
+            <SecretariasECredores unidade={unidade} />
+            {/* SI-114/SI-115 entram AQUI: índices constitucionais (educação,
+                saúde, FUNDEB — aplicado × mínimo). */}
           </>
         }
       />

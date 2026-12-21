@@ -953,6 +953,65 @@ class TopoVisaoGeralOut(BaseModel):
     apurado_em: datetime
 
 
+# ---------- secretarias e credores da Visão geral (SI-108) ----------
+class SecretariaVisaoGeral(BaseModel):
+    """Uma barra de "Por secretaria": as três partes e o total."""
+    id_unidade: int | None = None
+    nome: str
+    em_tramitacao: Decimal
+    autorizado_nao_pago: Decimal
+    pago_no_mes: Decimal
+    total: Decimal
+    qtd_processos: int
+
+
+class CredorVisaoGeral(BaseModel):
+    """Uma linha de "Maiores credores". `id_fornecedor` None = "Demais
+    credores". `em_aberto` = em tramitação + autorizado e não pago;
+    `participacao` em %, de (em aberto + pago no mês) sobre a tabela toda."""
+    id_fornecedor: int | None = None
+    nome: str
+    cnpj_cpf: str | None = None
+    qtd_pedidos: int
+    em_aberto: Decimal
+    pago_no_mes: Decimal
+    participacao: Decimal
+
+
+class SecretariasCredoresOut(BaseModel):
+    secretarias: list[SecretariaVisaoGeral] = []
+    credores: list[CredorVisaoGeral] = []
+    total_em_tramitacao: Decimal
+    total_autorizado_nao_pago: Decimal
+    total_pago_no_mes: Decimal
+    #: Soma da tabela de credores (sem folha e benefício a pessoa física).
+    total_credores: Decimal
+    #: Quanto ficou fora dos credores por ser folha ou benefício.
+    fora_dos_credores: Decimal
+    apurado_em: datetime
+
+
+class ItemSecretariaCredor(BaseModel):
+    """Uma linha do detalhe. `id` é a despesa (em tramitação), a parcela
+    (autorizado e não pago) ou o pagamento (pago no mês); `chave` é única
+    na lista. `data`: parada desde / vencimento / dia do pagamento."""
+    chave: str
+    situacao: Literal["tramitando", "autorizado", "pago_mes"]
+    id: int; id_debito: int
+    secretaria: str | None = None
+    nome_fornecedor: str; cnpj_cpf: str | None = None
+    descricao: str
+    valor: Decimal
+    data: date | None = None
+    parcela_numero: int | None = None
+    qtd_parcelas: int | None = None
+    situacao_tramitacao: str | None = None
+
+
+class ItensSecretariaCredorOut(BaseModel):
+    itens: list[ItemSecretariaCredor] = []
+
+
 # ---------- orçamento (O1, migration 0146) ----------
 class DotacaoCreate(BaseModel):
     exercicio: int = Field(ge=2000, le=2100)
