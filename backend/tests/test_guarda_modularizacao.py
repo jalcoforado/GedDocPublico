@@ -628,6 +628,11 @@ ROTAS_POR_MODULO: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/v2/grupos/telas-iniciais"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}/transacoes"): "administracao",
+    # Tela "Usuários e acessos" (2026-12-18): o router inteiro exige
+    # `administracao`, como os /grupos que ele substitui na tela.
+    ("GET", "/api/v2/acessos/catalogo"): "administracao",
+    ("GET", "/api/v2/acessos/perfis"): "administracao",
+    ("GET", "/api/v2/acessos/pessoas"): "administracao",
     ("GET", "/api/v2/jobs"): "protocolo",
     ("GET", "/api/v2/jobs/agenda"): "protocolo",
     ("GET", "/api/v2/jobs/{job_id}"): "protocolo",

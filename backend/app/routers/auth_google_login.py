@@ -30,6 +30,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import Usuario
 from ..services import google_login
+from ..services.acessos import registrar_acesso
 from ..services.conta_email import mascarar_email
 from ..services.google_login import (
     CAMINHO_COOKIE,
@@ -164,6 +165,7 @@ async def google_login_callback(
     else:
         destino = await tela_inicial_do_login(db, user) or DESTINO_PADRAO
     resp = RedirectResponse(destino, status_code=302)
+    await registrar_acesso(db, user)
     _emitir_sessao(resp, user, secret, tenant_id=tenant_id)
     resp.delete_cookie(COOKIE_ESTADO, path=CAMINHO_COOKIE)
     logger.info("google_login_ok", extra={"usuario_id": user.id, "tenant_id": tenant_id})

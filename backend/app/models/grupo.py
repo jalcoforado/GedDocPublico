@@ -18,6 +18,10 @@ class Grupo(Base):
     # SI-111 — chave de `services/tela_inicial.py::TELAS`; nulo = Início.
     tela_inicial: Mapped[str | None] = mapped_column(String(40), nullable=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Migration 0167 — o que o perfil é e a cor do chip na tela "Usuários e
+    # acessos". Opcionais: grupo antigo segue sem elas.
+    descricao: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    cor: Mapped[str | None] = mapped_column(String(7), nullable=True)
 
 
 class Transacao(Base):

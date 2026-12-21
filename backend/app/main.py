@@ -18,6 +18,7 @@ from .routers import (
     assinaturas,
     assuntos,
     audit,
+    acessos,
     auth,
     auth_govbr,
     auth_google_login,
@@ -117,6 +118,7 @@ app.include_router(usuarios.router, prefix="/api/v2")
 app.include_router(foto_usuario.router, prefix="/api/v2")
 app.include_router(unidades.router, prefix="/api/v2")
 app.include_router(grupos.router, prefix="/api/v2")
+app.include_router(acessos.router, prefix="/api/v2")
 app.include_router(localizacao.router, prefix="/api/v2")
 app.include_router(manifestantes.router, prefix="/api/v2")
 app.include_router(marcadores.router, prefix="/api/v2")

@@ -25,6 +25,7 @@ vi.mock("@/lib/api", () => ({
     },
     unidades: { list: vi.fn() },
     grupos: { list: vi.fn() },
+    acessos: { pessoas: vi.fn(), perfis: vi.fn(), catalogo: vi.fn(), definirPerfis: vi.fn() },
   },
   organogramaApi: { tree: vi.fn().mockResolvedValue([]) },
   NIVEL_SIGILO_LABEL: {
@@ -58,7 +59,7 @@ function renderPage() {
 }
 
 async function abrirNovo() {
-  fireEvent.click(await screen.findByRole("button", { name: /Novo usuário/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /Nova pessoa/i }));
   return screen.findByRole("dialog");
 }
 
@@ -68,9 +69,12 @@ beforeEach(() => {
   (api.usuarios.list as ReturnType<typeof vi.fn>).mockResolvedValue({
     items: [], total: 0, page: 1, page_size: 20,
   });
-  (api.grupos.list as ReturnType<typeof vi.fn>).mockResolvedValue([
-    { id: 1, grupo: "Protocolo", id_nivel: 1, id_sistema: 1 },
+  (api.grupos.list as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.pessoas as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (api.acessos.perfis as ReturnType<typeof vi.fn>).mockResolvedValue([
+    { id: 1, nome: "Protocolo", descricao: null, cor: null, administrador: false, pessoas: 0, acessos: {}, resumo: "Opera Processos." },
   ]);
+  (api.acessos.catalogo as ReturnType<typeof vi.fn>).mockResolvedValue({ areas: [], niveis: {} });
   createMock.mockResolvedValue({ id: 9, email: "ana@pm.gov.br" });
 });
 
@@ -96,7 +100,7 @@ describe("UsuariosPage — formulário de cadastro", () => {
   it("enviar vazio mostra os erros, foca o primeiro e não chama a API", async () => {
     renderPage();
     const dialog = await abrirNovo();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cadastrar usuário" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cadastrar pessoa" }));
     expect(await within(dialog).findByText("Informe o nome completo.")).toBeInTheDocument();
     expect(within(dialog).getByText("Informe o CPF.")).toBeInTheDocument();
     expect(within(dialog).getByText(/Defina a senha temporária/i)).toBeInTheDocument();
@@ -114,7 +118,7 @@ describe("UsuariosPage — formulário de cadastro", () => {
     expect(cpf.value).toBe("123.456.789-01");
     fireEvent.change(within(dialog).getByLabelText(/^Senha temporária/i), { target: { value: "temp-123" } });
     fireEvent.click(within(dialog).getByLabelText("Protocolo"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cadastrar usuário" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cadastrar pessoa" }));
 
     await waitFor(() => expect(createMock).toHaveBeenCalled());
     expect(createMock.mock.calls[0][0]).toMatchObject({

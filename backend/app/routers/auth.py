@@ -45,6 +45,7 @@ from ..schemas.auth import (
     TrocarLotacaoRequest,
 )
 from ..services import conta_email, conta_tokens
+from ..services.acessos import registrar_acesso
 from ..services.conta import ContaError, alterar_senha
 from ..services.foto_usuario import url_da_foto
 from ..services.google_oauth_flow import GoogleOAuthFlow, OutroUsuarioError
@@ -126,6 +127,7 @@ async def login(
     ):
         return await _iniciar_2fa(db, user, secret)
 
+    await registrar_acesso(db, user)
     return _emitir_sessao(
         response, user, secret, tenant_id=tenant_id,
         tela_inicial=await tela_inicial_do_login(db, user),
@@ -258,6 +260,7 @@ async def login_2fa(
             samesite="lax",
             path="/",
         )
+    await registrar_acesso(db, user)
     return _emitir_sessao(
         response, user, secret, tenant_id=getattr(request.state, "tenant_id", None),
         tela_inicial=await tela_inicial_do_login(db, user),

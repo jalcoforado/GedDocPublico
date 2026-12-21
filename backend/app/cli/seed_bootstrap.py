@@ -352,6 +352,17 @@ async def seed(db: AsyncSession) -> dict:
         db.add(nivel)
         await db.flush()
 
+    # Nível dos perfis que NÃO são administrador (tela "Usuários e acessos",
+    # migration 0167). Sem ele, banco limpo não tinha como criar grupo não-SU.
+    operacional = (
+        await db.execute(
+            select(Nivel).where(Nivel.valor == 1, Nivel.excluido.is_(False))
+        )
+    ).scalars().first()
+    if operacional is None:
+        db.add(Nivel(nivel="Operacional", valor=1, excluido=False))
+        await db.flush()
+
     # 2. Tenant piloto (slug fixo "sobral" — só o nome de exibição mudou)
     tenant = (
         await db.execute(select(Tenant).where(Tenant.slug == TENANT_SLUG))

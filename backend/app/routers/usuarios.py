@@ -22,8 +22,9 @@ from ..schemas.usuario import (
 from ..services.audit import log as audit_log
 from ..services.conta_email import conta_por_email_ativa, enviar_convite
 from ..services.papeis import (
-    MSG_PROPRIOS_GRUPOS,
     alvo_e_super_usuario,
+    definir_grupos_do_usuario,
+    foto_vinculos,
     exigir_super_usuario,
     niveis_dos_grupos,
 )
@@ -101,16 +102,6 @@ async def _get_usuario_or_404(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado")
     return user
-
-
-def _foto_vinculos(links: list[UsuarioGrupo]) -> list[dict]:
-    return sorted(
-        (
-            {"id_grupo": l.id_grupo, "id_unidade_trabalho": l.id_unidade_trabalho}
-            for l in links
-        ),
-        key=lambda d: (d["id_grupo"], d["id_unidade_trabalho"] or 0),
-    )
 
 
 async def _proteger_conta_de_su(
@@ -227,7 +218,7 @@ async def create_usuario(
             acao="usuario.grupos_alterados",
             entidade="usuario",
             id_entidade=user.id,
-            payload={"antes": [], "depois": _foto_vinculos(novos), "via": "post_usuario"},
+            payload={"antes": [], "depois": foto_vinculos(novos), "via": "post_usuario"},
             request=request,
         )
     await db.commit()
@@ -425,68 +416,15 @@ async def set_grupos(
     `excluido`, o que entrou nasce global — e a mudança vai para a auditoria.
     """
     user = await _get_usuario_or_404(db, usuario_id, tenant_id)
-
-    pedidos = set(grupos)
-    niveis = await niveis_dos_grupos(db, pedidos, tenant_id=tenant_id)
-
-    atuais = list(
-        (
-            await db.execute(
-                select(UsuarioGrupo).where(
-                    UsuarioGrupo.id_usuario == usuario_id,
-                    UsuarioGrupo.tenant_id == tenant_id,
-                    UsuarioGrupo.excluido.is_(False),
-                )
-            )
-        ).scalars().all()
-    )
-    ids_atuais = {l.id_grupo for l in atuais}
-    entram = pedidos - ids_atuais
-    saem = ids_atuais - pedidos
-
-    if entram or saem:
-        if usuario_id == current.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail=MSG_PROPRIOS_GRUPOS
-            )
-        saindo = await niveis_dos_grupos(db, saem, tenant_id=tenant_id, validar=False)
-        mexe_em_nivel_zero = any(niveis[g] == 0 for g in entram) or 0 in saindo.values()
-        if mexe_em_nivel_zero or await alvo_e_super_usuario(
-            db, usuario_id, tenant_id=tenant_id
-        ):
-            await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
-
-        antes = _foto_vinculos(atuais)
-        for link in atuais:
-            if link.id_grupo in saem:
-                link.excluido = True
-                link.id_usuario_auditoria = current.id
-        novos = [
-            UsuarioGrupo(
-                id_usuario=usuario_id,
-                id_grupo=gid,
-                tenant_id=tenant_id,
-                ativo=True,
-                excluido=False,
-                app=get_settings().app_name,
-                id_usuario_auditoria=current.id,
-            )
-            for gid in sorted(entram)
-        ]
-        db.add_all(novos)
-        depois = _foto_vinculos(
-            [l for l in atuais if l.id_grupo not in saem] + novos
-        )
-        await audit_log(
-            db,
-            tenant_id=tenant_id,
-            id_usuario=current.id,
-            acao="usuario.grupos_alterados",
-            entidade="usuario",
-            id_entidade=usuario_id,
-            payload={"antes": antes, "depois": depois, "via": "put_grupos"},
-            request=request,
-        )
+    if await definir_grupos_do_usuario(
+        db,
+        usuario_id=usuario_id,
+        grupos=set(grupos),
+        ator_id=current.id,
+        tenant_id=tenant_id,
+        request=request,
+        via="put_grupos",
+    ):
         await db.commit()
 
     g, u = await _load_links(db, usuario_id, tenant_id)
