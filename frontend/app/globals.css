@@ -1570,6 +1570,7 @@
 }
 .dark .topo-veu {
   background-image: linear-gradient(hsl(var(--brand) / 0.08), hsl(var(--brand) / 0.08));
+}
 
 /* Linha de tabela que abre algo (SI-110): seta da marca no fim da linha,
    sempre visível. Em CSS para valer em toda `TR` clicável sem criar coluna
