@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import (
     Debito, Fornecedor, MovimentacaoConta, NaturezaDespesa, Parcela, UnidadeTrabalho,
 )
+from ..utils.relogio import dia_brasilia
 from ..schemas.pagamentos import (
     CredorVisaoGeral, ItemSecretariaCredor, ItensSecretariaCredorOut, SecretariaVisaoGeral,
     SecretariasCredoresOut,
@@ -222,7 +223,7 @@ def _credores(linhas: list[_Linha]) -> tuple[list[CredorVisaoGeral], Decimal]:
 async def montar(db: AsyncSession, *, tenant_id: int,
                  unidade: int | None = None) -> SecretariasCredoresOut:
     agora = _utcnow()
-    linhas = await _linhas(db, tenant_id=tenant_id, hoje=agora.date(), unidade=unidade)
+    linhas = await _linhas(db, tenant_id=tenant_id, hoje=dia_brasilia(agora), unidade=unidade)
     credores, total_credores = _credores(linhas)
     s = _somas(linhas)
     return SecretariasCredoresOut(
@@ -252,7 +253,7 @@ async def detalhe(db: AsyncSession, *, tenant_id: int, unidade: int | None = Non
     """O detalhe de uma barra (secretaria) ou de uma linha de credor: as
     mesmas linhas do resumo, recortadas. No credor, sem folha/benefício,
     como a tabela."""
-    linhas = await _linhas(db, tenant_id=tenant_id, hoje=_utcnow().date(), unidade=unidade,
+    linhas = await _linhas(db, tenant_id=tenant_id, hoje=dia_brasilia(_utcnow()), unidade=unidade,
                            so_unidade=id_unidade, so_fornecedor=id_fornecedor)
     if id_fornecedor is not None:
         linhas = [li for li in linhas if not li.fora_dos_credores]

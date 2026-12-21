@@ -38,6 +38,7 @@ from ..models import (
     ContaBancaria, Debito, DebitoHistorico, Extrato, FonteRecursos, Fornecedor, Parcela,
     UnidadeTrabalho,
 )
+from ..utils.relogio import dia_brasilia
 from ..schemas.pagamentos import (
     ContaTopoItem, FonteTopoItem, ItemAguardandoTopo, ItemAutorizadoTopo, TopoVisaoGeralOut,
 )
@@ -226,7 +227,7 @@ async def _fontes(db: AsyncSession, *, tenant_id: int,
 async def montar_topo(db: AsyncSession, *, tenant_id: int,
                       unidade: int | None = None) -> TopoVisaoGeralOut:
     agora = _utcnow()
-    hoje = agora.date()
+    hoje = dia_brasilia(agora)  # SI-101: o dia de Brasília, não o do container
     hoje_local = hora_local(agora).date()
     contas = await _contas(db, tenant_id=tenant_id, hoje_local=hoje_local)
     autorizados = await _autorizado_nao_pago(db, tenant_id=tenant_id, hoje=hoje,
