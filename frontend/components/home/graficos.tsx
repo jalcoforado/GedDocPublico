@@ -235,7 +235,7 @@ export function CartaoTendencia({
   );
   const caixa = cn(
     "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 p-4 shadow-card",
-    alinhar && "row-span-3 grid grid-rows-subgrid gap-y-0",
+    alinhar && "row-span-3 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
   );
   const clicavel = cn(
     "group",
@@ -311,7 +311,7 @@ export function QuadroGrafico({
       aria-label={pergunta}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface-1 shadow-card",
-        alinhar && "row-span-2 grid grid-rows-subgrid gap-y-0",
+        alinhar && "row-span-2 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
         className,
       )}
     >

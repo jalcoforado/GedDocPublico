@@ -466,18 +466,18 @@ function Quadro({ def, dados }: { def: DefQuadro; dados: Dados }) {
     // Card, link e este embrulho repassam a subgrid da grade dos quadros
     // (quatro linhas: rótulo, número, barra, rodapé), para as divisórias
     // ficarem na mesma altura mesmo com dica de duas linhas.
-    <div className="relative row-span-4 grid grid-rows-subgrid gap-y-0" data-quadro={def.id}>
+    <div className="relative row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0" data-quadro={def.id}>
       {def.href ? (
         <Link
           href={def.href}
           title={def.explicacao}
           aria-describedby={explicacaoId}
-          className="row-span-4 grid grid-rows-subgrid gap-y-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {cartao}
         </Link>
       ) : (
-        <div title={def.explicacao} aria-describedby={explicacaoId} className="row-span-4 grid grid-rows-subgrid gap-y-0">
+        <div title={def.explicacao} aria-describedby={explicacaoId} className="row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0">
           {cartao}
         </div>
       )}

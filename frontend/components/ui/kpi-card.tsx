@@ -178,7 +178,7 @@ export function KpiCard({
           "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
           "hover:before:opacity-100 before:transition-opacity before:duration-base",
         ],
-        alinhar && "row-span-4 grid grid-rows-subgrid gap-y-0",
+        alinhar && "row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
         className,
       )}
     >
