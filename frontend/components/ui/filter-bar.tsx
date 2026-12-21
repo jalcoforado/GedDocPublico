@@ -42,6 +42,7 @@ export function FilterBar({ children, className, ariaLabel }: FilterBarProps) {
   return (
     <div
       role="region"
+      data-tutorial="filtros"
       aria-label={ariaLabel ?? "Filtros"}
       className={cn(
         "flex flex-wrap items-end gap-3 rounded-card border border-border bg-surface-1 p-3 shadow-xs",

@@ -110,6 +110,9 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     # `usuario/atualizar` (`/usuarios/{usuario_id}/foto`).
     ("PUT", "/api/v2/auth/me/foto"),
     ("DELETE", "/api/v2/auth/me/foto"),
+    # SI-112 — marcar o tutorial inicial como visto na PRÓPRIA conta (sem id na
+    # rota): todo usuário passa por ele, qualquer que seja a permissão.
+    ("PUT", "/api/v2/auth/me/tutorial-visto"),
     # SI-93 — ver a foto de um colega é ver o avatar dele, que aparece em toda
     # tela; exigir transação esconderia o rosto de quem a pessoa trabalha junto.
     # O tenant é conferido (usuário de outro município dá 404).

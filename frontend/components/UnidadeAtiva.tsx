@@ -46,7 +46,7 @@ export function UnidadeAtiva() {
 
   if (!lotacao.podeTrocar) {
     return (
-      <span className={pilula} title={`Unidade: ${lotacao.ativa.nome}`}>
+      <span data-tutorial="unidade" className={pilula} title={`Unidade: ${lotacao.ativa.nome}`}>
         <span className="sr-only">Unidade: </span>
         {conteudo}
       </span>
@@ -62,6 +62,7 @@ export function UnidadeAtiva() {
     <>
       <button
         ref={triggerRef}
+        data-tutorial="unidade"
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="true"

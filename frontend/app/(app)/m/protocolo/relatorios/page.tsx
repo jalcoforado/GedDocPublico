@@ -134,7 +134,7 @@ function CartaoRelatorio({ r }: { r: DefRelatorio }) {
 function MeusRelatorios() {
   const q = useQuery({ queryKey: ["relatorios-salvos"], queryFn: () => api.relatorios.salvos.list() });
   return (
-    <section aria-labelledby="meus-relatorios-titulo" className="space-y-3">
+    <section data-tutorial="meus-relatorios" aria-labelledby="meus-relatorios-titulo" className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="meus-relatorios-titulo" className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
@@ -198,7 +198,7 @@ export default function RelatoriosPage() {
         }
       />
 
-      <section aria-labelledby="relatorios-padrao-titulo" className="space-y-3">
+      <section data-tutorial="relatorios-padrao" aria-labelledby="relatorios-padrao-titulo" className="space-y-3">
         <h2 id="relatorios-padrao-titulo" className="font-display text-base font-semibold text-foreground">
           Relatórios padrão
         </h2>

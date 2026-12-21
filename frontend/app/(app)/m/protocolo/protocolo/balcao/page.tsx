@@ -397,7 +397,7 @@ export default function ProtocoloBalcaoPage() {
           noValidate
           className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
         >
-          <div className="min-w-0 space-y-4">
+          <div data-tutorial="formulario" className="min-w-0 space-y-4">
             <SectionCard
               id="balcao-documento"
               step={1}
@@ -719,7 +719,7 @@ export default function ProtocoloBalcaoPage() {
             </BarraAcoesFormulario>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-24">
+          <aside data-tutorial="recentes-e-atalhos" className="space-y-4 lg:sticky lg:top-24">
             <CartaoLateral
               icon={Clock}
               titulo="Protocolos recentes"

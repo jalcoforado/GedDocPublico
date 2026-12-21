@@ -421,7 +421,7 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
             validação" com a mesma contagem liam como um número repetido. E a
             unidade é o processo de pagamento, não um "item" genérico. Com duas
             colunas (celular) o tracejado só vale entre as da mesma linha. */}
-        <ul aria-label="Abrir uma etapa" className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-5">
+        <ul data-tutorial="etapas" aria-label="Abrir uma etapa" className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-5">
           {etapas.map((e) => (
             <li
               key={e.rotulo}

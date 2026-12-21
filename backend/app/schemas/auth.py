@@ -58,6 +58,8 @@ class MeResponse(BaseModel):
     must_change_password: bool = False
     # SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais).
     foto_url: str | None = None
+    # SI-112 — false = o tutorial inicial abre sozinho nesta entrada.
+    tutorial_visto: bool
     is_super_usuario: bool
     # SI-111 — como no login; a troca obrigatória de senha segue para cá.
     tela_inicial: str | None = None

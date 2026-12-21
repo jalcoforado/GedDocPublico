@@ -14,6 +14,7 @@ export function BuscaGlobal() {
       type="button"
       onClick={() => cmd?.open()}
       aria-label="Buscar (Ctrl+K)"
+      data-tutorial="busca"
       className={cn(
         // Caixa centralizada sobre a faixa do cabeçalho, no padrão da busca do
         // topo do IAnalisys (dezembro de 2026): cantos de 8 px, 22rem no máximo.

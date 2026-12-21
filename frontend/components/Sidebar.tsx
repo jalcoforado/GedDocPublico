@@ -507,6 +507,7 @@ export function Sidebar({ modulo, open, onClose }: SidebarProps) {
       <nav
         ref={refNav}
         aria-label="Navegação principal"
+        data-tutorial="menu"
         onClick={fechaAoClicarLink}
         onFocusCapture={auto && isDesktop ? () => setAutoAberto(true) : undefined}
         onBlurCapture={

@@ -37,6 +37,7 @@ export function AvatarPerfil() {
       type="button"
       onClick={() => perfil.abrir("conta")}
       aria-haspopup="dialog"
+      data-tutorial="perfil"
       aria-label={rotulo}
       className={classe}
     >

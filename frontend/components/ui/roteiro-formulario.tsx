@@ -59,7 +59,7 @@ export function RoteiroFormulario({ etapas, titulo = "Etapas" }: { etapas: Etapa
   const pct = obrigatorias.length ? Math.round((feitas / obrigatorias.length) * 100) : 100;
 
   return (
-    <nav aria-label="Roteiro do formulário" className="space-y-4 rounded-card border border-border bg-surface-1 p-4 shadow-card">
+    <nav data-tutorial="roteiro" aria-label="Roteiro do formulário" className="space-y-4 rounded-card border border-border bg-surface-1 p-4 shadow-card">
       <div>
         <div className="flex items-baseline justify-between text-xs">
           <span className="font-semibold uppercase tracking-wide text-foreground-subtle">{titulo}</span>

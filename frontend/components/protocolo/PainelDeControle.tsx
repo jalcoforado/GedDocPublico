@@ -406,7 +406,7 @@ export function PainelDeControle() {
         </p>
       )}
 
-      <section aria-label="Quadros de processos" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section data-tutorial="quadros" aria-label="Quadros de processos" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {visiveis.map((q) => (
           <Quadro key={q.id} def={q} dados={dados} />
         ))}

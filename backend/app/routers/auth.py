@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.deps import (
@@ -342,6 +342,7 @@ async def me(
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
+        tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
         tela_inicial=href_da_tela_inicial(perms),
         permissoes=[
@@ -357,6 +358,26 @@ async def me(
         unidade_contexto_id=unidade_ativa,
         lotacoes=[LotacaoOut(id=l.id, nome=l.nome, principal=l.principal) for l in lotacoes],
     )
+
+
+@router.put("/me/tutorial-visto", status_code=status.HTTP_204_NO_CONTENT)
+async def marcar_tutorial_visto(
+    user: Usuario = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    tenant_id: int = Depends(require_tenant_id),
+) -> None:
+    """SI-112 — a pessoa terminou ou pulou o tutorial inicial: ele não abre
+    mais sozinho. Só sobre a própria conta, e guarda a primeira vez."""
+    await db.execute(
+        update(Usuario)
+        .where(
+            Usuario.id == user.id,
+            Usuario.tenant_id == tenant_id,
+            Usuario.tutorial_visto_em.is_(None),
+        )
+        .values(tutorial_visto_em=func.now())
+    )
+    await db.commit()
 
 
 @router.post("/lotacao-ativa", response_model=MeResponse)
@@ -408,6 +429,7 @@ async def trocar_lotacao_ativa(
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
+        tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
         tela_inicial=href_da_tela_inicial(perms),
         permissoes=[

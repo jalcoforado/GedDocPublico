@@ -14,13 +14,13 @@ interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> {
 export function Table({ className, variant = "card", ...props }: TableProps) {
   if (variant === "flat") {
     return (
-      <div className="overflow-x-auto">
+      <div data-tutorial="lista" className="overflow-x-auto">
         <table className={cn("w-full text-sm", className)} {...props} />
       </div>
     );
   }
   return (
-    <div className="overflow-hidden overflow-x-auto rounded-table border border-border bg-surface-1 shadow-table">
+    <div data-tutorial="lista" className="overflow-hidden overflow-x-auto rounded-table border border-border bg-surface-1 shadow-table">
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );

@@ -37,7 +37,7 @@ export function NavVisaoFinanceiro() {
   });
   if (visiveis.length < 2) return null;
   return (
-    <nav aria-label="Visão do financeiro" className="border-b border-border">
+    <nav data-tutorial="abas" aria-label="Visão do financeiro" className="border-b border-border">
       <ul className="flex gap-1">
         {visiveis.map((l) => {
           const ativo = pathname === l.href;
