@@ -37,6 +37,7 @@ from . import pagamentos_retencoes as ret
 from .anexos import ALLOWED_EXTS, AnexoError, _ext_of, _persistir_arquivo, get_anexo_path
 from .pagamentos_debitos import PagamentoDebitoError, _registrar_transicao, listar_parcelas, obter_debito
 from .pagamentos_guardas import SegregacaoError, assert_segregacao
+from ..utils.relogio import hoje_brasilia
 
 
 def _utcnow() -> datetime:
@@ -439,7 +440,7 @@ async def processar_retorno(db: AsyncSession, *, tenant_id: int, lote_id: int,
             raise PagamentoDebitoError(
                 f"Parcela {parcela.id} não está mais liberada (está '{parcela.status}') — "
                 "o retorno não pode lançar outro pagamento.", status.HTTP_409_CONFLICT)
-        quando = r.data_pagamento or _utcnow().date()
+        quando = r.data_pagamento or hoje_brasilia()
         todas = await listar_parcelas(db, tenant_id=tenant_id, debito_id=d.id)
         integral = not any(x.id != parcela.id and x.status not in ("PAGA", "CANCELADA") for x in todas)
         valor_mov = parcela.valor

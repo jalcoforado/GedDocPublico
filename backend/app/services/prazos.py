@@ -30,7 +30,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from math import ceil
 from typing import Literal
-from zoneinfo import ZoneInfo
+
+from ..utils.relogio import FUSO_BRASILIA
 
 StatusPrazo = Literal[
     "sem_prazo",
@@ -78,10 +79,9 @@ class PrazoDaCaixa:
 # O prazo do encaminhamento é um DIA (data civil de Brasília), e `now` e as
 # colunas são UTC sem fuso (SI-41). Antes, `combine(prazo, 23:59:59)` era lido
 # como UTC: o processo virava "atrasado" às 21h de Brasília do próprio dia, e a
-# tela mostrava o vencimento às 20:59. O fuso é o mesmo de
-# `relatorios_comum.FUSO_RELATORIO`; importá-lo de lá faria ciclo (aquele
-# módulo importa `processos`, que importa este).
-_FUSO = ZoneInfo("America/Fortaleza")
+# tela mostrava o vencimento às 20:59. O fuso vem de `utils.relogio` (SI-101),
+# a fonte única que `relatorios_comum.FUSO_RELATORIO` também usa.
+_FUSO = FUSO_BRASILIA
 
 
 def _fim_do_dia_em_utc(dia: date) -> datetime:

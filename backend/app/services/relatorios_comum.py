@@ -23,7 +23,6 @@ configuração antes — está registrado na documentação da sprint.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import Integer, and_, case, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,8 +44,9 @@ from ..schemas.relatorio_assinaturas import AssinaturasFiltro
 FiltroComum = RelatorioFiltro | AssinaturasFiltro
 from .processos import condicao_arquivado, condicao_em_transito
 from .sigilo import filtro_visivel
+from ..utils.relogio import FUSO_BRASILIA
 
-FUSO_RELATORIO = ZoneInfo("America/Fortaleza")
+FUSO_RELATORIO = FUSO_BRASILIA
 
 ROTULO_DATA_BASE: dict[str, str] = {
     "abertura": "data de abertura",

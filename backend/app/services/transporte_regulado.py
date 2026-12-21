@@ -41,6 +41,7 @@ from ..models.transporte_regulado import (
     AlvaraVeiculo,
     AlvaraAuditoria,
 )
+from ..utils.relogio import hoje_brasilia
 from .workflow_engine import carregar_log, compute_dias_no_estado
 from ..schemas.transporte_regulado import (
     EmpresaCreate,
@@ -1077,14 +1078,12 @@ async def listar_vistorias_vencidas(
     db: AsyncSession, *, tenant_id: int, veiculo_id: int, limit: int = 50, offset: int = 0
 ) -> tuple[list[VeiculoVistoria], int]:
     """Lista vistorias de um veículo cuja data_validade já passou (vencidas)."""
-    from datetime import date as date_type
-
     stmt = (
         select(VeiculoVistoria)
         .where(
             VeiculoVistoria.tenant_id == tenant_id,
             VeiculoVistoria.id_veiculo == veiculo_id,
-            VeiculoVistoria.data_validade <= date_type.today(),
+            VeiculoVistoria.data_validade <= hoje_brasilia(),
             VeiculoVistoria.excluido.is_(False),
         )
         .order_by(VeiculoVistoria.data_vistoria.desc())
@@ -1093,7 +1092,7 @@ async def listar_vistorias_vencidas(
     count_stmt = select(func.count(VeiculoVistoria.id)).where(
         VeiculoVistoria.tenant_id == tenant_id,
         VeiculoVistoria.id_veiculo == veiculo_id,
-        VeiculoVistoria.data_validade <= date_type.today(),
+        VeiculoVistoria.data_validade <= hoje_brasilia(),
         VeiculoVistoria.excluido.is_(False),
     )
     total = (await db.execute(count_stmt)).scalar_one() or 0
@@ -1119,9 +1118,7 @@ async def renovar_vistoria(
     if vistoria_anterior.id_veiculo != veiculo_id:
         raise HTTPException(status_code=409, detail="Vistoria não pertence a este veículo")
 
-    from datetime import date as date_type
-
-    if vistoria_anterior.data_validade and vistoria_anterior.data_validade > date_type.today():
+    if vistoria_anterior.data_validade and vistoria_anterior.data_validade > hoje_brasilia():
         raise HTTPException(
             status_code=400, detail="Vistoria anterior não está vencida"
         )
@@ -1324,7 +1321,7 @@ async def listar_alvaras_vencidos(
     db: AsyncSession, *, tenant_id: int, limit: int = 50, offset: int = 0
 ) -> tuple[list[Alvara], int]:
     """Lista alvarás vencidos (data_validade <= hoje) do tenant, ordenados por data_validade ASC."""
-    hoje = datetime.utcnow().date()
+    hoje = hoje_brasilia()
     stmt = select(Alvara).where(
         Alvara.tenant_id == tenant_id,
         Alvara.data_validade.is_not(None),
@@ -1387,7 +1384,7 @@ async def renovar_alvara(
         )
 
     # Validar que está vencido
-    hoje = datetime.utcnow().date()
+    hoje = hoje_brasilia()
     if original.data_validade is None or original.data_validade > hoje:
         raise HTTPException(
             status_code=400,
@@ -1854,7 +1851,7 @@ def _calcular_status_e_dias(data_validade: date_class | None) -> tuple[str, int 
     if data_validade is None:
         return ("indefinido", None)
 
-    hoje = date_class.today()
+    hoje = hoje_brasilia()
     dias = (data_validade - hoje).days
 
     if dias < 0:
@@ -2993,7 +2990,7 @@ async def situacao_vistorias(
         )
     ).all()
 
-    hoje = date_class.today()
+    hoje = hoje_brasilia()
     pendentes: list[dict] = []
     for veiculo_id, placa in veiculos:
         vistoria_ok = (
@@ -3056,7 +3053,7 @@ async def situacao_atendimento(
         # tela só oferecer "Suspender" depois do vencimento, em vez de oferecer
         # sempre e deixar o operador colher 409.
         "prazo": conv.prazo,
-        "em_atraso": esta_em_atraso(conv, date_class.today()),
+        "em_atraso": esta_em_atraso(conv, hoje_brasilia()),
         "tipo_regulado": tipo_do_regulado(conv),
         "nome_regulado": await nome_do_regulado(db, tenant_id=tenant_id, conv=conv),
         "itens": itens,
@@ -3279,7 +3276,7 @@ async def listar_faltosos(
     porque a data escolhida ficou longe demais.
     """
     ciclo = await obter_ciclo(db, tenant_id=tenant_id, ciclo_id=ciclo_id)
-    hoje = hoje or date_class.today()
+    hoje = hoje or hoje_brasilia()
 
     do_ciclo = [
         RecadastramentoConvocacao.tenant_id == tenant_id,
@@ -3390,7 +3387,7 @@ async def suspender_convocacao(
     não escolha do município, então vira 409 com a data na mensagem em vez de
     passar silenciosamente.
     """
-    hoje = hoje or date_class.today()
+    hoje = hoje or hoje_brasilia()
     conv = await obter_convocacao(db, tenant_id=tenant_id, convocacao_id=convocacao_id)
     ciclo = await obter_ciclo(db, tenant_id=tenant_id, ciclo_id=conv.id_ciclo)
     if ciclo.situacao == "encerrado":
@@ -4026,7 +4023,7 @@ async def ocupar_vaga(
         id_ponto=ponto_id,
         numero_vaga=payload.numero_vaga,
         id_permissionario=payload.id_permissionario,
-        desde=payload.desde or date_class.today(),
+        desde=payload.desde or hoje_brasilia(),
         observacoes=payload.observacoes,
         criado_em=datetime.utcnow(),
     )
@@ -4067,7 +4064,7 @@ async def liberar_vaga(
             detail=f"Esta ocupação já foi encerrada em {ocupacao.ate.isoformat()}",
         )
 
-    ate = payload.ate or date_class.today()
+    ate = payload.ate or hoje_brasilia()
     if ate < ocupacao.desde:
         raise HTTPException(
             status_code=400,

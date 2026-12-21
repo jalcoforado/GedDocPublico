@@ -20,6 +20,7 @@ from ..schemas.pagamentos import (
 )
 from . import pagamentos_estados as est
 from . import pagamentos_panorama as panorama
+from ..utils.relogio import hoje_brasilia
 
 _ORIGENS_MANUAIS = {"APORTE", "RECEITA", "AJUSTE"}
 
@@ -86,7 +87,7 @@ async def parcelas_comprometidas(db, *, tenant_id, conta_id) -> ItensEtapaPanora
 
 async def bloqueado_conta(db, *, tenant_id, conta_id, ref: date | None = None) -> Decimal:
     """Σ dos bloqueios administrativos ATIVOS vigentes na data de referência (RF-SLD-07)."""
-    hoje = ref or datetime.utcnow().date()
+    hoje = ref or hoje_brasilia()
     stmt = (select(func.coalesce(func.sum(BloqueioSaldo.valor), 0))
             .where(BloqueioSaldo.tenant_id == tenant_id, BloqueioSaldo.id_conta == conta_id,
                    BloqueioSaldo.ativo.is_(True), BloqueioSaldo.excluido.is_(False),
@@ -139,7 +140,7 @@ async def saldo_conta(db, *, tenant_id, conta_id) -> SaldoConta:
 async def registrar_snapshot_saldos(db, *, tenant_id, ref: date | None = None) -> int:
     """Grava/atualiza o snapshot diário dos saldos de cada conta do tenant
     (RF-SLD-03). Idempotente por (tenant_id, id_conta, data). Retorna nº de contas."""
-    dia = ref or datetime.utcnow().date()
+    dia = ref or hoje_brasilia()
     contas = (await db.execute(select(ContaBancaria).where(
         ContaBancaria.tenant_id == tenant_id, ContaBancaria.excluido.is_(False)))).scalars().all()
     n = 0

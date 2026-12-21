@@ -10,7 +10,7 @@ Tudo tenant-scoped, mesmo padrão de `services/servico.py`:
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -51,6 +51,7 @@ from ..schemas.frota import (
     VeiculoVistoriaCreate,
     VeiculoVistoriaUpdate,
 )
+from ..utils.relogio import hoje_brasilia
 
 
 async def _validar_placa_unica(
@@ -833,7 +834,7 @@ async def listar_alertas_documentos(
     """Documentos vencidos (data_vencimento < hoje) e a vencer (entre hoje e
     hoje + `dias`). Tenant-scoped; ignora excluídos e os retirados
     (substituido/cancelado)."""
-    hoje = date.today()
+    hoje = hoje_brasilia()
     limite = hoje + timedelta(days=dias)
     base = (
         select(VeiculoDocumento)
@@ -919,7 +920,7 @@ async def criar_manutencao(
     veiculo = await obter_veiculo(db, tenant_id=tenant_id, veiculo_id=id_veiculo)
     dados = payload.model_dump(exclude={"id_veiculo"})
     if dados.get("data_abertura") is None:
-        dados["data_abertura"] = date.today()
+        dados["data_abertura"] = hoje_brasilia()
     m = VeiculoManutencao(
         tenant_id=tenant_id,
         id_veiculo=id_veiculo,
@@ -1007,7 +1008,7 @@ async def concluir_manutencao(
         )
     dados = payload.model_dump(exclude_unset=True)
     m.status = "concluida"
-    m.data_conclusao = dados.get("data_conclusao") or m.data_conclusao or date.today()
+    m.data_conclusao = dados.get("data_conclusao") or m.data_conclusao or hoje_brasilia()
     if "custo_final" in dados:
         m.custo_final = dados["custo_final"]
     if "km_atual" in dados and dados["km_atual"] is not None:
@@ -1095,7 +1096,7 @@ async def criar_abastecimento(
         await obter_motorista(db, tenant_id=tenant_id, motorista_id=payload.id_motorista)
     dados = payload.model_dump(exclude={"id_veiculo"})
     if dados.get("data_abastecimento") is None:
-        dados["data_abastecimento"] = date.today()
+        dados["data_abastecimento"] = hoje_brasilia()
     a = VeiculoAbastecimento(
         tenant_id=tenant_id,
         id_veiculo=id_veiculo,
@@ -1213,7 +1214,7 @@ async def criar_vistoria(
     await obter_veiculo(db, tenant_id=tenant_id, veiculo_id=id_veiculo)
     dados = payload.model_dump(exclude={"id_veiculo"})
     if dados.get("data_vistoria") is None:
-        dados["data_vistoria"] = date.today()
+        dados["data_vistoria"] = hoje_brasilia()
     v = VeiculoVistoria(
         tenant_id=tenant_id,
         id_veiculo=id_veiculo,
@@ -1309,7 +1310,7 @@ async def criar_ocorrencia(
         await obter_motorista(db, tenant_id=tenant_id, motorista_id=payload.id_motorista)
     dados = payload.model_dump(exclude={"id_veiculo"})
     if dados.get("data_ocorrencia") is None:
-        dados["data_ocorrencia"] = date.today()
+        dados["data_ocorrencia"] = hoje_brasilia()
     o = VeiculoOcorrencia(
         tenant_id=tenant_id,
         id_veiculo=id_veiculo,
@@ -1378,7 +1379,7 @@ async def resolver_ocorrencia(
         )
     dados = payload.model_dump(exclude_unset=True)
     o.status = "resolvida"
-    o.data_resolucao = dados.get("data_resolucao") or date.today()
+    o.data_resolucao = dados.get("data_resolucao") or hoje_brasilia()
     if "providencias" in dados:
         o.providencias = dados["providencias"]
     o.atualizado_em = datetime.utcnow()
