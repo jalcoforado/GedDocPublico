@@ -12,12 +12,13 @@ export { canSeeItem } from "./permissoes";
 
 /** slug do catálogo (aprimora_py.modulo.slug) → menu. */
 export const MENUS: Record<string, MenuModulo> = {
+  // Primeiro: a ordem daqui é a do Ctrl+K, e Início abre a lista como na barra.
+  comum: menuComum,
   protocolo: menuProtocolo,
   pagamentos: menuPagamentos,
   frota: menuFrota,
   transporte: menuTransporte,
   administracao: menuAdministracao,
-  comum: menuComum,
 };
 
 export function menuDoModulo(slug: string | null): MenuModulo | null {

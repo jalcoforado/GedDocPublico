@@ -7,22 +7,26 @@ import { AssinaturaAprimora } from "@/components/AssinaturaAprimora";
 import { CommandPaletteProvider } from "@/components/CommandPalette";
 import { Header } from "@/components/Header";
 import { LoadingBar } from "@/components/LoadingBar";
+import { MenuTopo } from "@/components/menu/MenuTopo";
 import { PerfilModalProvider } from "@/components/perfil/PerfilModal";
 import { RastreadorDeNavegacao } from "@/components/RastreadorDeNavegacao";
 import { ShellCarregando } from "@/components/ShellCarregando";
 import { Sidebar } from "@/components/Sidebar";
 import { TrilhaDoModulo } from "@/components/TrilhaDoModulo";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { usePreferenciasMenu } from "@/lib/menu-preferencias";
 import { MENUS } from "@/lib/menus";
 import { ModuloAtualProvider } from "@/lib/modulo-atual";
 import { moduloDoPathname, nomeDoModulo } from "@/lib/modulos";
 import { Providers } from "@/lib/providers";
+import { cn } from "@/lib/utils";
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { loading, user } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const modulo = moduloDoPathname(pathname);
+  const menu = usePreferenciasMenu();
 
   if (loading) return <ShellCarregando comMenuLateral />;
   if (!user) return null;
@@ -68,6 +72,23 @@ function Shell({ children }: { children: React.ReactNode }) {
             id="conteudo"
             className="relative min-w-0 flex-1 overflow-y-auto p-4 sm:p-[var(--density-space)]"
           >
+            {/* Menu no topo (Meu perfil › Aparência): mora DENTRO do <main>,
+                que é quem rola, colado nas bordas (as margens negativas
+                desfazem o padding; num invólucro o `sticky` não grudaria). Fixo, ele gruda no alto (`sticky`) e a
+                página passa por baixo — é o que o vidro desfoca; senão, rola
+                junto. Só desktop: no celular o menu é a gaveta. */}
+            {menu.posicao === "topo" ? (
+              <MenuTopo
+                modulo={modulo}
+                fixo={menu.topoFixo}
+                className={cn(
+                  "md:-mx-[var(--density-space)] md:-mt-[var(--density-space)] md:mb-[var(--density-space)]",
+                  // O `sticky` mede a partir de DENTRO do padding do <main>:
+                  // sem o `top` negativo, a barra grudava a 32 px do cabeçalho.
+                  menu.topoFixo && "md:-top-[var(--density-space)]",
+                )}
+              />
+            ) : null}
             {/* Contrato de largura (spec §12.2): max-w-7xl centrado por padrão;
                 página full-width (dashboard) opta por fora marcando qualquer
                 elemento seu com data-full-width — o :has() solta o teto. */}

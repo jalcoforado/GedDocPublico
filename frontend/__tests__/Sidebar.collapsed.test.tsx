@@ -6,7 +6,7 @@
 import type { ComponentProps } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -45,11 +45,20 @@ function renderSidebar(props: ComponentProps<typeof Sidebar>) {
   );
 }
 
+// A trilha de ícones é do desktop (abaixo de md o menu é sempre a gaveta cheia).
+const matchMediaOriginal = window.matchMedia;
 beforeEach(() => {
   document.documentElement.dataset.sidebarCollapsed = "1";
+  window.matchMedia = ((q: string) => ({
+    matches: q === "(min-width: 768px)",
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
 });
 afterEach(() => {
   delete document.documentElement.dataset.sidebarCollapsed;
+  window.matchMedia = matchMediaOriginal;
 });
 
 describe("sidebar colapsada (UX-03 fatia 3.6)", () => {
@@ -63,12 +72,17 @@ describe("sidebar colapsada (UX-03 fatia 3.6)", () => {
     expect(screen.queryByRole("link", { name: /naturezas/i })).toBeNull();
   });
 
-  it("o rótulo dos itens fica sr-only quando colapsada — não display:none", async () => {
+  it("na trilha, cada seção é um botão com nome; o painel ao lado traz as telas", async () => {
+    // Menu novo (dezembro de 2026, do IAnalisys): recolhido é uma trilha de
+    // ícones, e as telas aparecem num painel que voa ao lado do ícone.
     renderSidebar({ modulo: "pagamentos", open: false, onClose: () => {} });
-    const link = await screen.findByRole("link", { name: /conciliação/i });
-    const rotulo = within(link).getByText("Conciliação");
-    // md:, não lg:, desde a 3.8 — o colapso também vale na faixa tablet
-    expect(rotulo.className).toContain("md:sr-only");
-    expect(rotulo.className).not.toMatch(/(?:md|lg):hidden/);
+    const secao = await screen.findByRole("button", { name: "Financeiro" });
+    expect(screen.queryByRole("link", { name: /conciliação/i })).toBeNull();
+    fireEvent.mouseEnter(secao.parentElement!);
+    const painel = await screen.findByRole("navigation", { name: "Financeiro" });
+    expect(within(painel).getByRole("link", { name: /conciliação/i })).toHaveAttribute(
+      "href",
+      "/m/pagamentos/conciliacao",
+    );
   });
 });
