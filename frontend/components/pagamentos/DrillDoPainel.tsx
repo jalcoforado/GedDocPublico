@@ -85,7 +85,8 @@ function buscar(
     case "pago_no_periodo":
       return d.pagoNoPeriodo(meses, filtros);
     case "fluxo":
-      return d.fluxo(p.mes, p.serie, meses);
+      // SI-107: a secretaria recorta as saídas (o backend ignora nas entradas).
+      return d.fluxo(p.mes, p.serie, meses, filtros.unidade);
   }
 }
 
@@ -177,7 +178,9 @@ export function DrillDoPainel({
         descricao={
           entrada
             ? "Tudo o que entrou nas contas no mês: aportes, receitas, estornos e ajustes."
-            : "Tudo o que saiu das contas no mês: pagamentos e ajustes."
+            : filtros.unidade !== undefined
+              ? "Pagamentos das despesas desta secretaria que saíram das contas no mês."
+              : "Tudo o que saiu das contas no mês: pagamentos e ajustes."
         }
         itens={movimentacoes}
         unidade={["movimentação", "movimentações"]}

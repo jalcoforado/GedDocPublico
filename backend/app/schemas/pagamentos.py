@@ -431,6 +431,22 @@ class DebitoUpdate(BaseModel):
     data_liquidacao: date | None = None
 
 
+# ---------- pedido de prioridade à tesouraria (SI-109) ----------
+class PedirPrioridadeIn(BaseModel):
+    mensagem: str | None = Field(default=None, max_length=500)
+
+
+class PrioridadePedidaOut(BaseModel):
+    """A marca "prioridade pedida" de uma despesa. `mensagem` só vem para a
+    tesouraria (pagamento_pagar) e para quem pediu; os demais recebem None e
+    `tem_mensagem` diz só que existe um texto."""
+    pedida_em: datetime
+    id_usuario: int
+    pedida_por: str | None = None
+    tem_mensagem: bool = False
+    mensagem: str | None = None
+
+
 class ParcelaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int; id_debito: int; numero: int; valor: Decimal; vencimento: date
@@ -494,6 +510,9 @@ class DebitoHistoricoOut(BaseModel):
 class DebitoDetalheOut(DebitoOut):
     parcelas: list[ParcelaOut]
     historico: list[DebitoHistoricoOut]
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
+    # Pode pedir prioridade agora: autorizada, não paga e quem pede autoriza.
+    pode_pedir_prioridade: bool = False
 
 
 class JustificativaIn(BaseModel):
@@ -680,6 +699,7 @@ class ParcelaFilaLibItem(BaseModel):
     id: int; id_debito: int; nome_fornecedor: str; descricao_debito: str
     numero: int; qtd_parcelas: int; valor: Decimal; vencimento: date
     vencida: bool; dias_atraso: int; op_numero: str | None; op_id: int | None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
 
 
 class ParcelaTesourariaItem(ParcelaFilaLibItem):
@@ -878,6 +898,139 @@ class PanoramaVisaoGeralOut(BaseModel):
     em_curso_valor: Decimal = Decimal("0")
     mais_antigo_dias: int = 0
     apurado_em: datetime | None = None
+
+
+# ---------- os 4 cards grandes do topo da Visão geral (SI-105) ----------
+class ContaTopoItem(BaseModel):
+    """Uma conta ativa nos cards "Saldo nas contas" e "Saldo não comprometido".
+    `nao_comprometido` = saldo − comprometido − bloqueado (o "Disponível" do
+    Caixa). `conta` vem mascarada (só os 4 últimos dígitos)."""
+    id_conta: int; nome: str; banco: str; agencia: str; conta: str
+    id_fonte: int | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    #: Fim do período do último extrato importado (ou o dia da importação).
+    ultimo_extrato: date | None = None
+    #: Quando esse extrato foi importado (UTC sem fuso; a tela mostra em Brasília).
+    ultimo_extrato_importado_em: datetime | None = None
+    dias_sem_extrato: int | None = None
+    saldo_atual: Decimal; comprometido: Decimal; bloqueado: Decimal
+    nao_comprometido: Decimal
+
+
+class FonteTopoItem(BaseModel):
+    """O não comprometido das contas de uma fonte contra o que aguarda
+    autorização nela. `excede` quando o que aguarda passa do não comprometido."""
+    id_fonte: int; codigo: str; descricao: str
+    nao_comprometido: Decimal
+    aguardando_autorizacao: Decimal
+    qtd_aguardando: int
+    excede: bool
+
+
+class ItemAutorizadoTopo(BaseModel):
+    """Uma parcela autorizada e não paga. `id` é a parcela; `id_debito` leva
+    à despesa (e ao "Pedir prioridade", SI-109)."""
+    id: int; id_debito: int
+    nome_fornecedor: str; descricao: str
+    secretaria: str | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    valor: Decimal
+    parcela_numero: int; qtd_parcelas: int
+    vencimento: date
+    urgente: bool = False
+    autorizado_em: datetime | None = None
+    dias_autorizado: int | None = None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
+
+
+class ItemAguardandoTopo(BaseModel):
+    """Uma despesa aguardando autorização. `acima_do_nao_comprometido`
+    (SI-106): o valor dela, sozinho, passa do não comprometido da fonte
+    (consolidado, o mesmo número do card 3)."""
+    id: int; id_debito: int
+    nome_fornecedor: str; descricao: str
+    secretaria: str | None = None
+    fonte_codigo: str | None = None; fonte_descricao: str | None = None
+    valor: Decimal
+    urgente: bool = False
+    parado_desde: datetime | None = None
+    acima_do_nao_comprometido: bool = False
+
+
+class TopoVisaoGeralOut(BaseModel):
+    """Os 4 cards e o detalhe de cada um. Os totais são a soma das linhas, e
+    por isso o card bate com o detalhe por construção."""
+    saldo_total: Decimal
+    autorizado_nao_pago_total: Decimal
+    autorizado_nao_pago_qtd: int
+    nao_comprometido_total: Decimal
+    aguardando_total: Decimal
+    aguardando_qtd: int
+    fontes_excedidas: int
+    contas: list[ContaTopoItem] = []
+    fontes: list[FonteTopoItem] = []
+    autorizado_nao_pago: list[ItemAutorizadoTopo] = []
+    aguardando_autorizacao: list[ItemAguardandoTopo] = []
+    apurado_em: datetime
+
+
+# ---------- secretarias e credores da Visão geral (SI-108) ----------
+class SecretariaVisaoGeral(BaseModel):
+    """Uma barra de "Por secretaria": as três partes e o total."""
+    id_unidade: int | None = None
+    nome: str
+    em_tramitacao: Decimal
+    autorizado_nao_pago: Decimal
+    pago_no_mes: Decimal
+    total: Decimal
+    qtd_processos: int
+
+
+class CredorVisaoGeral(BaseModel):
+    """Uma linha de "Maiores credores". `id_fornecedor` None = "Demais
+    credores". `em_aberto` = em tramitação + autorizado e não pago;
+    `participacao` em %, de (em aberto + pago no mês) sobre a tabela toda."""
+    id_fornecedor: int | None = None
+    nome: str
+    cnpj_cpf: str | None = None
+    qtd_pedidos: int
+    em_aberto: Decimal
+    pago_no_mes: Decimal
+    participacao: Decimal
+
+
+class SecretariasCredoresOut(BaseModel):
+    secretarias: list[SecretariaVisaoGeral] = []
+    credores: list[CredorVisaoGeral] = []
+    total_em_tramitacao: Decimal
+    total_autorizado_nao_pago: Decimal
+    total_pago_no_mes: Decimal
+    #: Soma da tabela de credores (sem folha e benefício a pessoa física).
+    total_credores: Decimal
+    #: Quanto ficou fora dos credores por ser folha ou benefício.
+    fora_dos_credores: Decimal
+    apurado_em: datetime
+
+
+class ItemSecretariaCredor(BaseModel):
+    """Uma linha do detalhe. `id` é a despesa (em tramitação), a parcela
+    (autorizado e não pago) ou o pagamento (pago no mês); `chave` é única
+    na lista. `data`: parada desde / vencimento / dia do pagamento."""
+    chave: str
+    situacao: Literal["tramitando", "autorizado", "pago_mes"]
+    id: int; id_debito: int
+    secretaria: str | None = None
+    nome_fornecedor: str; cnpj_cpf: str | None = None
+    descricao: str
+    valor: Decimal
+    data: date | None = None
+    parcela_numero: int | None = None
+    qtd_parcelas: int | None = None
+    situacao_tramitacao: str | None = None
+
+
+class ItensSecretariaCredorOut(BaseModel):
+    itens: list[ItemSecretariaCredor] = []
 
 
 # ---------- orçamento (O1, migration 0146) ----------
@@ -1387,6 +1540,10 @@ class ParcelaElegivelOut(ParcelaOut):
     quem monta o lote — a tela mostrava só "Débito #12"."""
     nome_fornecedor: str | None = None
     descricao_debito: str | None = None
+    prioridade: PrioridadePedidaOut | None = None  # SI-109
+    # A lista abre com todas as contas (SI-109): o lote é de UMA conta, e a
+    # tela usa isto para dizer de qual conta é cada parcela.
+    id_conta_pagadora: int | None = None
 
 
 class RetornoLoteIn(BaseModel):

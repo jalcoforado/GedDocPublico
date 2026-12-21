@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { AbasSolicitacoes } from "@/components/pagamentos/AbasSolicitacoes";
+import { FiltroSecretaria, useSecretariaDaUrl } from "@/components/pagamentos/FiltroSecretaria";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type SituacaoTramitacao } from "@/lib/api";
@@ -44,7 +45,15 @@ export const POR_PAGINA_DA_FILA = 10;
  * Antes a página baixava a fila inteira e repartia no navegador — com a fila
  * de concluídas crescendo para sempre, era a que mais pesava.
  */
-function SecaoPaginada({ secao, total }: { secao: SecaoDaFila; total: number }) {
+function SecaoPaginada({
+  secao,
+  total,
+  unidade,
+}: {
+  secao: SecaoDaFila;
+  total: number;
+  unidade: number | undefined;
+}) {
   const [page, setPage] = useState(1);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA_DA_FILA));
   // A fila encolhe quando alguém decide um item: a página atual pode deixar de
@@ -52,12 +61,13 @@ function SecaoPaginada({ secao, total }: { secao: SecaoDaFila; total: number }) 
   const pagina = Math.min(page, paginas);
 
   const q = useQuery({
-    queryKey: ["pag-fila-etapa", secao.situacao, pagina],
+    queryKey: ["pag-fila-etapa", secao.situacao, pagina, unidade],
     queryFn: () =>
       api.pagamentos.debitos.pagina({
         situacao_tramitacao: [secao.situacao],
         page: pagina,
         page_size: POR_PAGINA_DA_FILA,
+        unidade,
       }),
     placeholderData: keepPreviousData,
     enabled: total > 0,
@@ -119,6 +129,10 @@ function SecaoPaginada({ secao, total }: { secao: SecaoDaFila; total: number }) 
  * Corpo das quatro filas por etapa (gestor, validação, autoridade,
  * concluídas). Os cartões vêm da contagem do servidor — o total real, não o
  * tamanho do que foi baixado — e cada seção pagina por conta própria.
+ *
+ * A secretaria (`?unidade=`, SI-106) recorta cartões e listas juntos: é com
+ * ela que o "Abrir para autorizar" da Visão geral chega na fila da
+ * autoridade, e o seletor no cabeçalho troca ou limpa o recorte.
  */
 export function FilaPorEtapa({
   titulo,
@@ -128,9 +142,10 @@ export function FilaPorEtapa({
   vazio,
   gradeKpi = "grid grid-cols-2 gap-3",
 }: FilaPorEtapaProps) {
+  const [unidade, setUnidade] = useSecretariaDaUrl();
   const contagemQ = useQuery({
-    queryKey: ["pag-fila-etapa-contagem"],
-    queryFn: () => api.pagamentos.debitos.contagemPorSituacao(),
+    queryKey: ["pag-fila-etapa-contagem", unidade],
+    queryFn: () => api.pagamentos.debitos.contagemPorSituacao(undefined, unidade),
   });
   const contagem = contagemQ.data ?? {};
   const totalDe = (s: SituacaoTramitacao) => contagem[s] ?? 0;
@@ -143,6 +158,7 @@ export function FilaPorEtapa({
         title={titulo}
         description={descricao}
         icon={icon}
+        actions={<FiltroSecretaria valor={unidade} onChange={setUnidade} />}
       />
 
       <AbasSolicitacoes />
@@ -174,7 +190,7 @@ export function FilaPorEtapa({
       )}
 
       {secoes.map((s) => (
-        <SecaoPaginada key={s.situacao} secao={s} total={totalDe(s.situacao)} />
+        <SecaoPaginada key={s.situacao} secao={s} total={totalDe(s.situacao)} unidade={unidade} />
       ))}
     </div>
   );

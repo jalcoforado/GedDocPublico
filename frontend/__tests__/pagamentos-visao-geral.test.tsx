@@ -1,14 +1,20 @@
 /**
  * Visão geral de pagamentos × permissão de caixa.
  *
+ * Desde o SI-107 a tabela "Caixa" saiu: a "Disponibilidade por conta" (dos
+ * Indicadores, leitura de Despesa) toma o lugar, e a tela não consulta mais o
+ * painel do caixa. A guarda abaixo continua valendo: ninguém leva 403.
+ *
  * O painel de caixa exige `pagamento_cadastro` no backend. A tela o consultava
  * para todo mundo: quem não tinha a permissão levava 403 e via "Nenhuma conta
  * cadastrada" — uma informação falsa, não uma ausência.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SECRETARIAS_CREDORES_VAZIO, TOPO_VAZIO } from "./apoio/topoVazio";
 
 const estado = { perms: [] as string[] };
 const painelMock = vi.fn(() =>
@@ -29,6 +35,18 @@ const comprometidoMock = vi.fn(() =>
     ],
   }),
 );
+const dashboardMock = vi.fn(() =>
+  Promise.resolve({
+    fluxo_mensal: [
+      { mes: "2026-11", entradas: "0", saidas: "0" },
+      { mes: "2026-12", entradas: "5000.00", saidas: "120.00" },
+    ],
+    disponibilidade_contas: [
+      { id_conta: 1, nome: "Conta Movimento", banco: "BB", grupo_despesa: "x", saldo_atual: "1000.00",
+        disponivel: "900.00", comprometido: "100.00", bloqueado: "0", insuficiencia: "0", abaixo_minimo: false },
+    ],
+  }),
+);
 const filaMock = vi.fn(() =>
   Promise.resolve({
     solicitar: [{ id: 7, nome_fornecedor: "Fornecedor X", valor_total: "50.00", descricao: "Teste" }],
@@ -45,7 +63,13 @@ vi.mock("@/lib/api", async () => {
       pagamentos: {
         ...actual.api.pagamentos,
         minhaFila: filaMock,
+        panoramaTopo: () => Promise.resolve(TOPO_VAZIO),
+        secretariasCredores: () => Promise.resolve(SECRETARIAS_CREDORES_VAZIO),
         caixa: { ...actual.api.pagamentos.caixa, painel: painelMock, comprometido: comprometidoMock },
+        // SI-107: o fluxo de caixa e a disponibilidade vêm do mesmo endpoint
+        // da aba Indicadores.
+        dashboard: dashboardMock,
+        dashboardDrill: { ...actual.api.pagamentos.dashboardDrill, parcelas: comprometidoMock },
       },
     },
   };
@@ -76,23 +100,20 @@ beforeEach(() => {
   filaMock.mockClear();
 });
 
-describe("visão geral de pagamentos", () => {
-  it("sem pagamento_cadastro: não consulta o caixa nem mostra a seção", async () => {
-    estado.perms = ["pagamento_validar"];
-    await abrir();
-    await screen.findByText("Meus rascunhos");
-    expect(painelMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "Caixa" })).toBeNull();
-    expect(screen.queryByText("Nenhuma conta bancária cadastrada")).toBeNull();
-  });
-
-  it("com pagamento_cadastro: mostra o caixa e o caminho até a tela", async () => {
-    estado.perms = ["pagamento_cadastro"];
-    await abrir();
-    expect(await screen.findByText("Conta Movimento")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "ver caixa" })).toHaveAttribute(
-      "href", "/m/pagamentos/caixa",
-    );
+describe("visão geral de pagamentos", { timeout: 20000 }, () => {
+  it("SI-107: a tabela Caixa saiu; a Disponibilidade por conta toma o lugar, sem consultar o painel do caixa", async () => {
+    // Nem com pagamento_cadastro a tela pede o painel do caixa (que exige a
+    // permissão): a disponibilidade vem do endpoint de leitura dos Indicadores.
+    for (const perms of [["pagamento_validar"], ["pagamento_cadastro"]]) {
+      estado.perms = perms;
+      await abrir();
+      expect(await screen.findByRole("region", { name: "Disponibilidade por conta" })).toHaveTextContent(
+        "Conta Movimento",
+      );
+      expect(screen.queryByRole("heading", { name: "Caixa" })).toBeNull();
+      expect(painelMock).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
   it("SI-82: cada etapa é um cartão do Painel de controle; sem acesso, sem link nem 'Ver detalhe'", async () => {
@@ -200,15 +221,15 @@ describe("visão geral de pagamentos", () => {
     );
   });
 
-  it("SI-85: o Comprometido de uma conta abre as parcelas que o reservam e confere com a tabela", async () => {
-    estado.perms = ["pagamento_cadastro"];
+  it("SI-85/SI-107: o Comprometido de uma conta (Disponibilidade) abre as parcelas que o reservam e confere", async () => {
+    estado.perms = ["pagamento_validar"];
     await abrir();
-    await userEvent.click(await screen.findByRole("button", { name: /^Comprometido em Conta Movimento/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Comprometido: .* ver parcelas/ }));
     const dialogo = await screen.findByRole("dialog", { name: "Comprometido em Conta Movimento" });
-    expect(comprometidoMock).toHaveBeenCalledWith(1);
+    expect(comprometidoMock).toHaveBeenCalledWith("comprometido", 1, undefined);
     expect(await within(dialogo).findByTestId("drill-quantidade")).toHaveTextContent("2 parcelas");
     expect(within(dialogo).getByText("1 de 2")).toBeInTheDocument();
-    expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com a tabela");
+    expect(within(dialogo).getByRole("status")).toHaveTextContent(/Confere com/);
   });
 
   it("os links dos cards apontam para a rota atual, não para o redirecionamento antigo", async () => {

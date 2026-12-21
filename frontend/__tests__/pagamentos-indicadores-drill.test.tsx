@@ -190,7 +190,7 @@ describe("drill-down da aba Indicadores (SI-85)", { timeout: 20000 }, () => {
     const botoes = within(atalhos).getAllByRole("button");
     await userEvent.click(botoes[2]); // 2º mês, entradas
     const dialogo = await screen.findByRole("dialog", { name: /^Entradas de/ });
-    expect(m.fluxo).toHaveBeenCalledWith("2026-12", "ENTRADA", 12);
+    expect(m.fluxo).toHaveBeenCalledWith("2026-12", "ENTRADA", 12, undefined);
     expect(await within(await within(dialogo).findByRole("table")).findByText("Aporte")).toBeInTheDocument();
     expect(within(dialogo).queryByRole("link", { name: /Aporte/ })).toBeNull();
     expect(within(dialogo).getByRole("status")).toHaveTextContent("Confere com o gráfico");

@@ -183,6 +183,8 @@ export function CartaoTendencia({
   carregando,
   aoAbrir,
   alinhar,
+  rotuloAcao = "Ver detalhe",
+  grande = false,
 }: {
   rotulo: string;
   valor: React.ReactNode;
@@ -198,6 +200,12 @@ export function CartaoTendencia({
   /** Dentro de uma grade: rótulo, número e rodapé ficam na mesma altura em
    *  todos os cartões da linha (subgrid), mesmo com rótulo de duas linhas. */
   alinhar?: boolean;
+  /** O texto do convite ao detalhe (SI-105: "Ver detalhes"). */
+  rotuloAcao?: string;
+  /** SI-105: os cards do topo da Visão geral da Despesa — número maior,
+   *  mais respiro e o convite escrito por extenso (o Ramom pediu o "Ver
+   *  detalhes" à mostra), no mesmo desenho do SI-110. */
+  grande?: boolean;
 }) {
   const conteudo = (
     <>
@@ -206,7 +214,10 @@ export function CartaoTendencia({
           cards da linha. */}
       <div className="flex items-start gap-2">
         <Icone className="h-5 w-5 shrink-0 text-brand dark:text-brand-light" strokeWidth={1.75} aria-hidden="true" />
-        <span className="min-w-0 flex-1 pt-0.5 text-[11px] font-semibold uppercase leading-tight tracking-wider text-foreground-muted">
+        <span className={cn(
+            "min-w-0 flex-1 pt-0.5 font-semibold uppercase leading-tight tracking-wider text-foreground-muted",
+            grande ? "text-xs" : "text-[11px]",
+          )}>
           {rotulo}
         </span>
       </div>
@@ -215,7 +226,12 @@ export function CartaoTendencia({
       ) : (
         <div>
           <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-display text-[28px] font-bold leading-none tabular-nums tracking-tight text-foreground">
+            <span
+              className={cn(
+                "font-display font-bold leading-none tabular-nums tracking-tight text-foreground",
+                grande ? "text-[34px]" : "text-[28px]",
+              )}
+            >
               {valor}
             </span>
             {variacao && <VariacaoPill {...variacao} />}
@@ -227,14 +243,16 @@ export function CartaoTendencia({
         <div className={cn("mt-auto pt-4", alinhar && "mt-0")}>
           <div className="flex items-end gap-2 border-t border-border pt-2.5">
             <span className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{!carregando && dica}</span>
-            {(href || aoAbrir) && <SinalClique soIcone>Ver detalhe</SinalClique>}
+            {(href || aoAbrir) &&
+              (grande ? <SinalClique>{rotuloAcao}</SinalClique> : <SinalClique soIcone>{rotuloAcao}</SinalClique>)}
           </div>
         </div>
       )}
     </>
   );
   const caixa = cn(
-    "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 p-4 shadow-card",
+    "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 shadow-card",
+    grande ? "p-5" : "p-4",
     alinhar && "row-span-3 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
   );
   const clicavel = cn(

@@ -329,6 +329,23 @@ class DebitoHistorico(Base):
     situacao_pagamento_nova: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
+class PedidoPrioridade(Base):
+    """Pedido de prioridade de pagamento à tesouraria (SI-109, migration 0168).
+
+    Um por despesa (UNIQUE): pedir de novo não duplica. A `mensagem` é só da
+    tesouraria e de quem pediu; o histórico do débito ganha a linha
+    PRIORIDADE_PEDIDA SEM o texto, porque o histórico todos veem."""
+    __tablename__ = "pedido_prioridade"
+    __table_args__ = {"schema": "pagamentos"}
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("aprimora_py.tenant.id"), nullable=False)
+    id_debito: Mapped[int] = mapped_column(
+        ForeignKey("pagamentos.debito.id", ondelete="CASCADE"), nullable=False)
+    mensagem: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    id_usuario: Mapped[int] = mapped_column(ForeignKey("utils.usuario.id"), nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class PedidoAjuste(Base):
     """Pedido formal de ajuste aberto por uma etapa (GESTOR/VALIDACAO/AUTORIDADE)
     sobre um débito, antes de decidir (F2, migration 0105)."""

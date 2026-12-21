@@ -2346,8 +2346,20 @@ export interface DebitoHistorico {
   criado_em: string;
 }
 
+/** Marca "prioridade pedida" de uma despesa (SI-109). `mensagem` só vem
+ *  para a tesouraria e para quem pediu; `tem_mensagem` diz só que existe. */
+export interface PrioridadePedida {
+  pedida_em: string;
+  id_usuario: number;
+  pedida_por: string | null;
+  tem_mensagem: boolean;
+  mensagem: string | null;
+}
+
 export interface DebitoDetalhe extends DebitoOut {
   parcelas: Parcela[]; historico: DebitoHistorico[];
+  prioridade?: PrioridadePedida | null;
+  pode_pedir_prioridade?: boolean;
 }
 
 // Tipos para o novo fluxo de pagamentos (F1, Tarefa 7+)
@@ -2618,6 +2630,7 @@ export interface ParcelaFilaLibItem {
   id: number; id_debito: number; nome_fornecedor: string; descricao_debito: string;
   numero: number; qtd_parcelas: number; valor: string; vencimento: string;
   vencida: boolean; dias_atraso: number; op_numero: string | null; op_id: number | null;
+  prioridade?: PrioridadePedida | null;
 }
 
 export interface ParcelaTesourariaItem extends ParcelaFilaLibItem {
@@ -2753,6 +2766,8 @@ export type FormaPagamentoLote = "PIX" | "TED" | "BOLETO" | "DINHEIRO" | "OUTRO"
 export interface ParcelaElegivel extends Parcela {
   nome_fornecedor?: string | null;
   descricao_debito?: string | null;
+  prioridade?: PrioridadePedida | null;
+  id_conta_pagadora?: number | null;
 }
 
 // ---------- dashboard financeiro ----------
@@ -2884,6 +2899,145 @@ export interface ItensMovimentacao {
   chave: string;
   rotulo: string;
   itens: ItemMovimentacao[];
+}
+
+/** Uma conta ativa nos cards "Saldo nas contas" e "Saldo não comprometido"
+ *  (SI-105). `conta` vem mascarada; `nao_comprometido` = saldo −
+ *  comprometido − bloqueado (o "Disponível" do Caixa). */
+export interface ContaTopo {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  agencia: string;
+  conta: string;
+  id_fonte: number | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  /** Fim do período do último extrato (ou o dia da importação). */
+  ultimo_extrato: string | null;
+  /** Quando esse extrato foi importado (instante da API, UTC sem fuso). */
+  ultimo_extrato_importado_em: string | null;
+  dias_sem_extrato: number | null;
+  saldo_atual: string | number;
+  comprometido: string | number;
+  bloqueado: string | number;
+  nao_comprometido: string | number;
+}
+
+/** O não comprometido das contas de uma fonte contra o que aguarda
+ *  autorização nela (SI-105). */
+export interface FonteTopo {
+  id_fonte: number;
+  codigo: string;
+  descricao: string;
+  nao_comprometido: string | number;
+  aguardando_autorizacao: string | number;
+  qtd_aguardando: number;
+  excede: boolean;
+}
+
+/** Uma parcela autorizada e não paga (SI-105). `id` é a parcela. */
+export interface ItemAutorizadoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  parcela_numero: number;
+  qtd_parcelas: number;
+  vencimento: string;
+  urgente: boolean;
+  autorizado_em: string | null;
+  dias_autorizado: number | null;
+  prioridade?: PrioridadePedida | null;
+}
+
+/** Uma despesa aguardando autorização (SI-105). */
+export interface ItemAguardandoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  urgente: boolean;
+  parado_desde: string | null;
+  /** O valor sozinho passa do não comprometido da fonte (SI-106). */
+  acima_do_nao_comprometido: boolean;
+}
+
+/** Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
+ *  (SI-105). Os totais são a soma das listas. */
+export interface TopoVisaoGeral {
+  saldo_total: string | number;
+  autorizado_nao_pago_total: string | number;
+  autorizado_nao_pago_qtd: number;
+  nao_comprometido_total: string | number;
+  aguardando_total: string | number;
+  aguardando_qtd: number;
+  fontes_excedidas: number;
+  contas: ContaTopo[];
+  fontes: FonteTopo[];
+  autorizado_nao_pago: ItemAutorizadoTopo[];
+  aguardando_autorizacao: ItemAguardandoTopo[];
+  apurado_em: string;
+}
+
+/** Uma barra de "Por secretaria" (SI-108). */
+export interface SecretariaVisaoGeral {
+  id_unidade: number | null;
+  nome: string;
+  em_tramitacao: string | number;
+  autorizado_nao_pago: string | number;
+  pago_no_mes: string | number;
+  total: string | number;
+  qtd_processos: number;
+}
+
+/** Uma linha de "Maiores credores" (SI-108). `id_fornecedor` null = "Demais credores". */
+export interface CredorVisaoGeral {
+  id_fornecedor: number | null;
+  nome: string;
+  cnpj_cpf: string | null;
+  qtd_pedidos: number;
+  em_aberto: string | number;
+  pago_no_mes: string | number;
+  participacao: string | number;
+}
+
+export interface SecretariasCredores {
+  secretarias: SecretariaVisaoGeral[];
+  credores: CredorVisaoGeral[];
+  total_em_tramitacao: string | number;
+  total_autorizado_nao_pago: string | number;
+  total_pago_no_mes: string | number;
+  total_credores: string | number;
+  fora_dos_credores: string | number;
+  apurado_em: string;
+}
+
+export type SituacaoSecretariaCredor = "tramitando" | "autorizado" | "pago_mes";
+
+/** Uma linha do detalhe de uma secretaria ou de um credor (SI-108). */
+export interface ItemSecretariaCredor {
+  chave: string;
+  situacao: SituacaoSecretariaCredor;
+  id: number;
+  id_debito: number;
+  secretaria: string | null;
+  nome_fornecedor: string;
+  cnpj_cpf: string | null;
+  descricao: string;
+  valor: string | number;
+  data: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  situacao_tramitacao: string | null;
 }
 
 export interface PanoramaVisaoGeral {
@@ -5909,15 +6063,18 @@ export const api = {
       pagina: (params?: {
         situacao_tramitacao?: SituacaoTramitacao[]; q?: string;
         page?: number; page_size?: number;
+        /** Secretaria de origem da despesa (SI-106). */
+        unidade?: number;
       }) =>
         request<Paginated<DebitoOut>>(`/pagamentos/debitos/pagina${qs({
           situacao_tramitacao: params?.situacao_tramitacao, q: params?.q,
-          page: params?.page, page_size: params?.page_size,
+          page: params?.page, page_size: params?.page_size, unidade: params?.unidade,
         })}`),
-      /** Quantas solicitações há em cada situação, na mesma busca da página. */
-      contagemPorSituacao: (q?: string) =>
+      /** Quantas solicitações há em cada situação, na mesma busca da página
+       *  (e na mesma secretaria, SI-106). */
+      contagemPorSituacao: (q?: string, unidade?: number) =>
         request<Partial<Record<SituacaoTramitacao, number>>>(
-          `/pagamentos/debitos/contagem-por-situacao${qs({ q })}`),
+          `/pagamentos/debitos/contagem-por-situacao${qs({ q, unidade })}`),
       /** A listagem INTEIRA do recorte, sem página. Para fila limitada por
        *  natureza (as de etapa); a tela de Solicitações usa `pagina`. */
       list: (params?: {
@@ -5938,6 +6095,11 @@ export const api = {
           situacao_tramitacao: params?.situacao_tramitacao,
         })}`,
       get: (id: number) => request<DebitoDetalhe>(`/pagamentos/debitos/${id}`),
+      /** SI-109: 201 cria; 200 devolve o pedido que já existia (não duplica). */
+      pedirPrioridade: (id: number, mensagem: string | null) =>
+        request<PrioridadePedida>(`/pagamentos/debitos/${id}/prioridade`, {
+          method: "POST", body: JSON.stringify({ mensagem }),
+        }),
       create: (data: unknown) =>
         request<Debito>("/pagamentos/debitos", { method: "POST", body: JSON.stringify(data) }),
       update: (id: number, data: unknown) =>
@@ -6097,6 +6259,18 @@ export const api = {
      *  e vale igual para os drills abaixo. */
     panorama: (unidade?: number) =>
       request<PanoramaVisaoGeral>(`/pagamentos/panorama${qs({ unidade })}`),
+    /** Os 4 cards grandes do topo e o detalhe de cada um (SI-105). `unidade`
+     *  recorta só os cards de despesa; os de saldo são da conta. */
+    panoramaTopo: (unidade?: number) =>
+      request<TopoVisaoGeral>(`/pagamentos/panorama/topo${qs({ unidade })}`),
+    /** Por secretaria e maiores credores da Visão geral (SI-108). */
+    secretariasCredores: (unidade?: number) =>
+      request<SecretariasCredores>(`/pagamentos/panorama/secretarias-credores${qs({ unidade })}`),
+    /** O detalhe de uma barra (`id_unidade`) ou de um credor (`id_fornecedor`). */
+    detalheSecretariaCredor: (p: { unidade?: number; id_unidade?: number; id_fornecedor?: number }) =>
+      request<{ itens: ItemSecretariaCredor[] }>(
+        `/pagamentos/panorama/secretarias-credores/detalhe${qs(p)}`,
+      ),
     /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
     secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
     /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o
@@ -6230,9 +6404,10 @@ export const api = {
         request<ItensMovimentacao>(
           `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,
         ),
-      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12) =>
+      /** `unidade` (SI-107) recorta as saídas; as entradas seguem consolidadas. */
+      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12, unidade?: number) =>
         request<ItensMovimentacao>(
-          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses })}`,
+          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses, unidade })}`,
         ),
     },
   },

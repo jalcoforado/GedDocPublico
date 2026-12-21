@@ -271,11 +271,16 @@ por secretaria": por isso as duas abas batem. As opções vêm de
   `services/pagamentos_panorama.py`, usado pelos `_filtro_*` do panorama e
   pelos `filtro_*` do dashboard), e `?unidade=` vai para o número e para o
   drill dele. Assim o total do modal continua batendo com o cartão filtrado.
-- **O que é da conta bancária não se recorta**: Caixa, Saldo, Disponível,
-  Comprometido, Fluxo de caixa e Disponibilidade por conta. Alertas e maiores
-  débitos também seguem consolidados. A tela **diz isso** quando o filtro está
-  ativo. Um filtro que não se aplica a um número sem avisar é pior que não ter
-  filtro.
+- **O que é da conta bancária não se recorta**: Saldo, Disponível,
+  Comprometido, as entradas do Fluxo de caixa e a Disponibilidade por conta.
+  Alertas e maiores débitos também seguem consolidados. A tela **diz isso**
+  quando o filtro está ativo. Um filtro que não se aplica a um número sem
+  avisar é pior que não ter filtro.
+- **Exceção (SI-107): as saídas do Fluxo de caixa** se recortam. Com
+  secretaria, a barra de saídas (e o drill dela,
+  `/dashboard/drill/fluxo/{mes}/SAIDA?unidade=`) traz só os pagamentos das
+  despesas dela; saída sem despesa (ajuste) sai do recorte. O helper é o
+  `filtro_fluxo` de `services/pagamentos_dashboard.py`.
 - Nos Indicadores, o seletor e o clique na barra "Despesa por secretaria" são
   o mesmo recorte (`unidade`). Só ele recorta também os cartões de despesa;
   fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa
@@ -284,6 +289,144 @@ por secretaria": por isso as duas abas batem. As opções vêm de
 Os cartões de etapa da Visão geral mostram o volume em R$ ao lado da
 quantidade ("R$ 206 mil · 4 processos"). A soma vem dos mesmos itens da fila
 que a quantidade conta.
+
+### Os 4 cards do topo da Visão geral de Despesa (SI-105)
+
+No topo de `/m/pagamentos` ficam os quatro números que o prefeito olha
+primeiro (`components/pagamentos/CardsDoTopo.tsx`, `CartaoTendencia` com
+`grande` e `rotuloAcao="Ver detalhes"`): **Saldo nas contas**, **Autorizado
+e não pago**, **Saldo não comprometido** e **Aguardando autorização**. A
+informação veio do protótipo "Painel do prefeito" do Ramom; o desenho é o
+nosso.
+
+- **Uma consulta traz os números e as linhas** (`GET
+  /pagamentos/panorama/topo`, `services/pagamentos_topo.py`). O total de cada
+  card é a soma das linhas do seu detalhe, por isso o "Ver detalhes" confere
+  por construção.
+- **As réguas são as que já existem.** "Autorizado e não pago" é o
+  Comprometido (parcelas em aberto de despesas autorizadas, nas contas
+  ativas). "Saldo não comprometido" é o Disponível do Caixa (saldo −
+  comprometido − bloqueado). O mesmo número não pode ter dois valores em
+  telas diferentes.
+- **O "passou do livre" é por fonte.** A despesa que aguarda autorização tem
+  fonte, mas ainda não tem conta pagadora. O detalhe do card 3 agrupa as
+  contas por fonte e põe ao lado quanto aguarda autorização nela, com um
+  aviso quando passa.
+- **Último extrato** = fim do período do extrato mais recente (ou o dia da
+  importação, no dia de Brasília). Ao lado vai a **hora da importação**, a
+  única que o arquivo tem, em hora de Brasília (`lib/datas.ts`); se a
+  importação foi noutro dia, aparece "importado em dd/mm/aa às hh:mm".
+  "Sem extrato" e mais de 7 dias aparecem destacados, assim como a
+  autorização parada há mais de 7 dias.
+- **A fonte é a primeira coluna** de todo detalhe em tabela, e a secretaria
+  vem logo depois (cards 2 e 4); no card 3 a fonte
+  já é o cabeçalho de cada grupo.
+- **Secretaria** recorta os cards 2 e 4. Os cards 1 e 3 são da conta e ficam
+  consolidados, e a tela avisa isso.
+- **Card 4, "Aguardando autorização" (SI-106)**: urgentes primeiro, com a
+  marca "urgente"; a marca **"acima do saldo não comprometido"** quando o
+  valor da própria despesa (não a soma) passa do não comprometido da fonte
+  dela, consolidado. Cada linha tem o botão **"Autorizar"**, que abre a
+  despesa (é lá que se escolhe a conta pagadora e se autoriza), para quem
+  quer decidir uma só. O detalhe termina no botão **"Abrir para autorizar"**,
+  que leva à fila da autoridade (não autoriza ali) com a mesma secretaria
+  (`?unidade=`). As quatro filas por etapa aceitam esse filtro e mostram o
+  seletor de secretaria no cabeçalho.
+
+### A ordem da Visão geral de Despesa (SI-107)
+
+Pedido do Ramom (17/12): **4 cards → Despesas por etapa do processo → Fluxo
+de caixa mensal → Disponibilidade por conta → (secretarias e credores,
+SI-108) → espera e ritmo semanal → cartões de etapa, Pendências e Na sua
+mesa**.
+
+- **O fluxo de caixa e a disponibilidade vêm da aba Indicadores, que
+  continua com eles.** O gráfico é um componente só nas duas telas
+  (`components/pagamentos/FluxoCaixaMensal.tsx`), e a Visão geral usa a mesma
+  consulta dos Indicadores no período padrão (12 meses, mesma chave de
+  cache). Na Visão geral ele ganha a frase do mês corrente (entrou, saiu,
+  saldo do mês), com os valores abrindo o drill.
+- **A tabela "Caixa" saiu**: repetia os números da Disponibilidade por conta
+  sem a fonte e o bloqueado, e exigia `pagamento_cadastro`. A Disponibilidade
+  vem do endpoint de leitura dos Indicadores.
+- **O encaixe entre os gráficos do panorama** é a prop `depoisDasEtapas` de
+  `PanoramaVisaoGeral`. Toda saída do componente usa a mesma moldura
+  `[topo, encaixe, resto]`: se o encaixe mudasse de posição entre
+  "carregando" e "carregado", o React o remontaria e um drill aberto no fluxo
+  fecharia sozinho.
+- **O que ainda falta na ordem (item 4), cada um com card próprio**: entra
+  no fragmento `depoisDasEtapas` de `app/(app)/m/pagamentos/page.tsx`, logo
+  depois de `CaixaDaVisaoGeral` (o lugar está marcado com comentário), nesta
+  ordem: **secretarias e credores (SI-108, já entrou: ver abaixo)** e **índices constitucionais
+  (SI-114, com a classificação do SI-115)**. Ficam antes dos gráficos de
+  espera e ritmo.
+- Fora: a ordem cronológica de pagamento não entra no painel (ainda não foi
+  implantada).
+
+### Secretarias e maiores credores na Visão geral de Despesa (SI-108)
+
+Pedido do Ramom (17/12): a "ordem de grandeza" por secretaria e quem são os
+maiores credores, contando o que está a caminho e não só o que já foi pago.
+Componente `components/pagamentos/SecretariasECredores.tsx`; serviço
+`services/pagamentos_secretarias_credores.py`; rotas
+`GET /pagamentos/panorama/secretarias-credores` e `.../detalhe`.
+
+- **Três partes por secretaria, cada uma com a régua de outro número da
+  tela**: *em tramitação* (aguardando gestor, validação ou autoridade **e
+  também em ajuste**, pelo valor total; por isso passa do "Há quanto tempo as
+  despesas esperam?", que só conta as que aguardam); *autorizado e não pago*
+  (as parcelas do card 2 do topo); *pago no mês* (o filtro do cartão "Pago no
+  mês", só pagamentos ligados a despesa). Os três valores vêm escritos
+  embaixo da barra.
+- **O clique abre o drill-down** (SI-84) com as mesmas linhas que o backend
+  somou: uma lista só (`_linhas`) alimenta o resumo e o detalhe, então o
+  total do modal confere com a barra por construção.
+- **Maiores credores**: credor com CNPJ (CPF de MEI/autônomo aparece
+  mascarado), nº de pedidos, em aberto (= em tramitação + autorizado e não
+  pago), pago no mês e participação, que é (em aberto + pago no mês) sobre o
+  total da tabela. Top 10 + "Demais credores". O nome do credor abre o
+  detalhe.
+- **Sem folha nem benefício a pessoa física, pela NATUREZA**: fica fora a
+  despesa de natureza do grupo 1 (`31…`, pessoal) ou dos elementos 3390.08,
+  3390.18 e 3390.48. Não é pelo tipo de pessoa: o MEI e o autônomo que
+  prestam serviço são credores e ficam. A tela diz quanto ficou fora. As
+  secretarias contam tudo.
+- **O filtro de secretaria vale para as duas** (a lista e a tabela).
+
+### "Pedir prioridade" à tesouraria (SI-109)
+
+Pedido do Ramom (17/12): o prefeito vê o que autorizou e ainda não foi pago e
+pede prioridade à tesouraria pelo sistema, "sem depender de ligar", com uma
+mensagem que só a tesouraria vê. Componente
+`components/pagamentos/PedirPrioridade.tsx` (`PedirPrioridade` e
+`MarcaPrioridade`); serviço `services/pagamentos_prioridade.py`; rota
+`POST /pagamentos/debitos/{id}/prioridade` (`pagamento_autorizar`); tabela
+`pagamentos.pedido_prioridade` (migration 0168).
+
+- **Onde se pede**: na coluna "Ação" do detalhe do card 2, "Autorizado e não
+  pago" (só para quem autoriza), e no cabeçalho da solicitação, enquanto ela
+  estiver autorizada e não paga (`pode_pedir_prioridade` da API). A mensagem
+  é opcional, até 500 caracteres.
+- **Vale para a despesa inteira**: todas as parcelas dela mostram a marca.
+  Pedir de novo não duplica: a API devolve o pedido que já existia (200),
+  sem histórico nem aviso novos.
+- **A mensagem é da tesouraria (`pagamento_pagar`) e de quem pediu.** Para os
+  demais a API manda `mensagem: null` e a marca diz só "prioridade pedida por
+  Fulano em dd/mm/aa às hh:mm". O histórico da solicitação, que todos veem,
+  ganha a linha `PRIORIDADE_PEDIDA` **sem o texto**. Quem protege o texto é o
+  backend, não a tela.
+- **A tesouraria é avisada** pelo sino (uma notificação por pessoa com
+  `pagamento_pagar` num grupo não super-usuário, com a mensagem e o link da
+  solicitação) e vê a marca, com a mensagem, na Central da tesouraria (aba
+  Selecionar, parcelas liberadas). A marca também aparece na fila de
+  liberação das Autorizações (parcelas ainda não liberadas). **Nas duas
+  filas a despesa com prioridade pedida sobe para o topo**; o resto segue a
+  ordem de antes.
+- **A aba Selecionar da tesouraria abre em "Todas as contas"**, com a conta
+  pagadora escrita em cada linha. O seletor continua, como filtro. Como o lote
+  é de uma conta só, a primeira parcela marcada fixa a conta: as de outras
+  contas ficam desabilitadas ("outra conta pagadora") até desmarcar tudo, e o
+  lote sai para a conta da parcela marcada.
 
 ## Do / Don't
 

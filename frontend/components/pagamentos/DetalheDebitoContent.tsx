@@ -49,6 +49,7 @@ import {
 } from "@/components/pagamentos/ChecklistDebito";
 import { TRAMITACOES_EDITAVEIS } from "@/components/pagamentos/EditarDebitoContent";
 import { EtapasFluxo } from "@/components/pagamentos/EtapasFluxo";
+import { PedirPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { CATEGORIAS_DEBITO } from "@/components/pagamentos/FormularioDebito";
 import { ProximaAcao } from "@/components/pagamentos/ProximaAcao";
 import { SituacoesDebito } from "@/components/pagamentos/SituacoesDebito";
@@ -780,6 +781,14 @@ export function DetalheDebitoContent({ id }: { id: number }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge intent={rotulo.intent} icon={rotulo.icon}>{rotulo.label}</Badge>
+            {/* SI-109: a marca para todos; o botão só se pode pedir agora. */}
+            <PedirPrioridade
+              idDebito={debito.id}
+              rotulo={`Solicitação #${debito.id} — ${debito.nome_fornecedor ?? ""}`}
+              prioridade={debitoQ.data?.prioridade}
+              podePedir={debitoQ.data?.pode_pedir_prioridade ?? false}
+              comMensagem
+            />
             {podeEditar && (
               <Button asChild variant="secondary" size="sm">
                 <Link href={`/m/pagamentos/solicitacoes/${debito.id}/editar`}>
