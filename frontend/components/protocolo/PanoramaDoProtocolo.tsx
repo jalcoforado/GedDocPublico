@@ -5,7 +5,7 @@ import { AlertTriangle, Archive, Clock, FileText, Inbox, PauseCircle, PenLine } 
 import Link from "next/link";
 import { useState } from "react";
 
-import { BarraSegmentada, CartaoTendencia, ListaDeBarras, QuadroGrafico, SeletorPeriodo } from "@/components/home/graficos";
+import { BarraSegmentada, CartaoTendencia, ListaDeBarras, QuadroGrafico, SeletorPeriodo, Vazio } from "@/components/home/graficos";
 import { GraficoEntradaSaida } from "@/components/relatorios/GraficoEntradaSaida";
 import { api, gerencialPdfUrl, type GerencialResposta, type PainelUnidade } from "@/lib/api";
 import { hrefDaCaixa } from "@/lib/caixas-processos";
@@ -442,14 +442,14 @@ function Faixa({
 }) {
   const total = segmentos.reduce((s, x) => s + x.valor, 0);
   return (
-    <div className="space-y-2">
+    <div className="flex flex-1 flex-col gap-2">
       {titulo && <p className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">{titulo}</p>}
       {total === 0 ? (
-        <p className="py-3 text-sm text-foreground-muted">{vazio}</p>
+        <Vazio>{vazio}</Vazio>
       ) : (
         <BarraSegmentada segmentos={segmentos} unidade={["processo", "processos"]} />
       )}
-      {nota && <p className="text-xs text-foreground-muted">{nota}</p>}
+      {nota && <p className="mt-auto border-t border-border pt-2.5 text-xs text-foreground-muted">{nota}</p>}
     </div>
   );
 }

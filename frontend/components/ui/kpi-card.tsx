@@ -10,30 +10,25 @@ type Intent = "default" | "success" | "warning" | "danger" | "info";
 
 const INTENT_CLASSES: Record<
   Intent,
-  { iconBg: string; iconColor: string; valueColor: string }
+  { iconColor: string; valueColor: string }
 > = {
   default: {
-    iconBg: "bg-brand/10 dark:bg-brand/20",
     iconColor: "text-brand dark:text-brand-light",
     valueColor: "text-foreground",
   },
   success: {
-    iconBg: "bg-success/10",
     iconColor: "text-success-soft-foreground",
     valueColor: "text-foreground",
   },
   warning: {
-    iconBg: "bg-warning/15",
     iconColor: "text-warning-soft-foreground",
     valueColor: "text-foreground",
   },
   danger: {
-    iconBg: "bg-danger/10",
     iconColor: "text-danger-soft-foreground",
     valueColor: "text-foreground",
   },
   info: {
-    iconBg: "bg-info-soft",
     iconColor: "text-info-soft-foreground",
     valueColor: "text-foreground",
   },
@@ -163,7 +158,7 @@ export function KpiCard({
       className={cn(
         // Coluna: botão esticado pela grade centraliza o conteúdo, e o card mais
         // curto da linha ficava com rótulo e número fora de alinhamento.
-        "group relative flex flex-col overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
+        "group relative flex h-full flex-col overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
         aoAbrir &&
           "w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         // Só o card clicável reage ao mouse: card parado que levanta parece botão (SI-110).
@@ -176,12 +171,21 @@ export function KpiCard({
         className,
       )}
     >
-      {/* O ícone divide a linha só com o rótulo. O valor fica abaixo, com a
-          largura inteira do card: ao lado do ícone, um valor em reais de sete
-          dígitos não cabia e era cortado. */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-foreground-muted">
+      {/* Anatomia do card do IAnalisys (KpiCardV2): ícone sem caixa na linha
+          do rótulo, número com a largura inteira embaixo (valor em reais de
+          sete dígitos não cabia ao lado do ícone) e a dica num rodapé com
+          `mt-auto`, para que rótulo, número e rodapé fiquem na mesma altura em
+          todos os cards da linha. */}
+      <div className="flex items-start gap-2">
+        {Icon && (
+          <Icon
+            className={cn("h-5 w-5 shrink-0", i.iconColor)}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="text-[11px] font-semibold uppercase leading-tight tracking-wider text-foreground-muted">
             {label}
           </span>
           {definicao && (
@@ -198,34 +202,26 @@ export function KpiCard({
               <span className="sr-only">{definicao}</span>
             </>
           )}
-          <TrendBadge delta={delta} lowerIsBetter={lowerIsBetter} />
         </div>
-        {Icon && (
-          <div
-            className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-              i.iconBg,
-            )}
-          >
-            <Icon className={cn("h-5 w-5", i.iconColor)} aria-hidden="true" />
-          </div>
-        )}
+        <TrendBadge delta={delta} lowerIsBetter={lowerIsBetter} />
       </div>
       <div
         data-testid="kpi-valor"
         className={cn(
-          "mt-1 font-display text-[26px] font-bold leading-tight tabular-nums tracking-tight",
+          "mt-3 font-display text-[28px] font-bold leading-none tabular-nums tracking-tight",
           "[overflow-wrap:anywhere]",
           i.valueColor,
         )}
       >
         {value}
       </div>
-      {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
-      {sinal && (
-        <span className="mt-auto flex justify-end pt-2">
-          <SinalClique soIcone>{sinal}</SinalClique>
-        </span>
+      {(hint || sinal) && (
+        <div className="mt-auto pt-4">
+          <div className="flex items-end gap-2 border-t border-border pt-2.5">
+            <div className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{hint}</div>
+            {sinal && <SinalClique soIcone>{sinal}</SinalClique>}
+          </div>
+        </div>
       )}
     </Raiz>
   );

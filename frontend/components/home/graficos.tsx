@@ -7,7 +7,7 @@
  *
  * Cor vem sempre de lib/chart-theme ou de token semântico — nada de hex.
  */
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Inbox, Minus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
@@ -197,30 +197,39 @@ export function CartaoTendencia({
 }) {
   const conteudo = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">{rotulo}</span>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand/10 text-brand dark:bg-brand/20">
-          <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+      {/* Mesma anatomia do KpiCard (a do IAnalisys): ícone sem caixa na linha
+          do rótulo, número embaixo e rodapé com `mt-auto`, alinhado entre os
+          cards da linha. */}
+      <div className="flex items-start gap-2">
+        <Icone className="h-5 w-5 shrink-0 text-brand dark:text-brand-light" strokeWidth={1.75} aria-hidden="true" />
+        <span className="min-w-0 flex-1 pt-0.5 text-[11px] font-semibold uppercase leading-tight tracking-wider text-foreground-muted">
+          {rotulo}
         </span>
       </div>
       {carregando ? (
-        <div className="h-[4.5rem] animate-pulse rounded bg-muted motion-reduce:animate-none" aria-hidden="true" />
+        <div className="mt-3 h-[4.5rem] animate-pulse rounded bg-muted motion-reduce:animate-none" aria-hidden="true" />
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-display text-2xl font-semibold tabular-nums text-foreground">{valor}</span>
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="font-display text-[28px] font-bold leading-none tabular-nums tracking-tight text-foreground">
+              {valor}
+            </span>
             {variacao && <VariacaoPill {...variacao} />}
           </div>
-          {desenho}
-          {dica && <span className="text-xs text-foreground-muted">{dica}</span>}
+          {desenho && <div className="mt-3">{desenho}</div>}
         </>
       )}
-      {(href || aoAbrir) && (
-        <SinalClique soIcone className="mt-auto self-end">Ver detalhe</SinalClique>
+      {((dica && !carregando) || href || aoAbrir) && (
+        <div className="mt-auto pt-4">
+          <div className="flex items-end gap-2 border-t border-border pt-2.5">
+            <span className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{!carregando && dica}</span>
+            {(href || aoAbrir) && <SinalClique soIcone>Ver detalhe</SinalClique>}
+          </div>
+        </div>
       )}
     </>
   );
-  const caixa = "flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  const caixa = "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 p-4 shadow-card";
   const clicavel = cn(
     "group",
     caixa,
@@ -253,6 +262,17 @@ export function CartaoTendencia({
 
 /* ----------------------------------------------------- moldura de gráfico -- */
 
+/** O "nada no período" de todo quadro: centrado no espaço que o gráfico
+ *  ocuparia, para quadros vazios lado a lado ficarem na mesma altura. */
+export function Vazio({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
+      <Inbox className="h-6 w-6 text-foreground-subtle" strokeWidth={1.5} aria-hidden="true" />
+      <p className="max-w-[16rem] text-sm text-foreground-muted">{children}</p>
+    </div>
+  );
+}
+
 /**
  * O cartão de cada gráfico. O título é a PERGUNTA que o gráfico responde
  * ("Quantos processos entraram?") — o padrão das telas que o Heitor gostou no
@@ -277,25 +297,28 @@ export function QuadroGrafico({
   return (
     <section
       aria-label={pergunta}
-      className={cn("flex min-w-0 flex-col rounded-card border border-border bg-surface-1 shadow-card", className)}
+      className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface-1 shadow-card", className)}
     >
-      <header className="flex items-start justify-between gap-3 px-5 pt-4">
-        <div className="min-w-0">
-          <h3 className="font-display text-sm font-semibold text-foreground">{pergunta}</h3>
-          {resposta && <p className="mt-0.5 text-xs text-foreground-muted">{resposta}</p>}
-          {sinal && <div className="mt-1 flex">{sinal}</div>}
+      {/* Cabeçalho do SectionCard do IAnalisys: pergunta e ação dividem só a
+          primeira linha; a resposta usa a largura inteira embaixo (ao lado da
+          ação ela virava uma coluna estreita de cinco linhas). */}
+      <header className="border-b border-border px-5 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="min-w-0 font-display text-sm font-semibold leading-snug text-foreground">{pergunta}</h3>
+          {acao && (
+            <Link
+              href={acao.href}
+              className="-mr-1.5 -mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
+            >
+              {acao.label}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          )}
         </div>
-        {acao && (
-          <Link
-            href={acao.href}
-            className="-mx-1.5 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
-          >
-            {acao.label}
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        )}
+        {resposta && <p className="mt-1 text-xs leading-relaxed text-foreground-muted">{resposta}</p>}
+        {sinal && <div className="mt-1.5 flex">{sinal}</div>}
       </header>
-      <div className="flex-1 px-5 pb-4 pt-3">{children}</div>
+      <div className="flex flex-1 flex-col px-5 py-4">{children}</div>
     </section>
   );
 }
@@ -319,7 +342,7 @@ export function ListaDeBarras({
   cor?: string;
   vazio?: string;
 }) {
-  if (itens.length === 0) return <p className="py-6 text-center text-sm text-foreground-muted">{vazio}</p>;
+  if (itens.length === 0) return <Vazio>{vazio}</Vazio>;
   const max = Math.max(...itens.map((i) => i.valor)) || 1;
   const total = itens.reduce((s, i) => s + i.valor, 0) || 1;
   return (
