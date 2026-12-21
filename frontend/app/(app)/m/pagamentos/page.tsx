@@ -13,16 +13,18 @@ import {
   type LucideIcon,
   MessageSquareWarning,
   Stamp,
-  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
 import { CardsDoTopo } from "@/components/pagamentos/CardsDoTopo";
-import { DrillDespesas, DrillParcelas, parcelaDoItem } from "@/components/pagamentos/DrillDespesas";
+import { DisponibilidadeContas } from "@/components/pagamentos/DisponibilidadeContas";
+import { DrillDespesas, DrillParcelas } from "@/components/pagamentos/DrillDespesas";
+import { DrillDoPainel, type PedidoPainel } from "@/components/pagamentos/DrillDoPainel";
 import { FiltroSecretaria, useSecretariaDaUrl } from "@/components/pagamentos/FiltroSecretaria";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
+import { FluxoCaixaMensal } from "@/components/pagamentos/FluxoCaixaMensal";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
 import { Badge } from "@/components/ui/badge";
@@ -31,9 +33,7 @@ import { useDrillDown } from "@/components/ui/drill-down";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { api, type ContaSaldoPainel, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { api, type Debito, type FiltrosDespesa, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
 
 /**
  * Visão geral de Pagamentos — o que espera pela pessoa, do pedido ao
@@ -194,28 +194,67 @@ function Etapas({ filas }: { filas: Fila[] }) {
   );
 }
 
-/** O "Comprometido" de uma conta do Caixa abre as parcelas autorizadas que
- *  reservam o saldo dela (SI-85). A rota usa o mesmo filtro do painel, e a
- *  conferência compara a soma com o valor da tabela. */
-function DrillComprometido({ conta, onFechar }: { conta: ContaSaldoPainel | null; onFechar: () => void }) {
+/**
+ * O caixa na Visão geral (SI-107, pedido do Ramom): o fluxo de caixa dos
+ * últimos 12 meses, com a frase do mês corrente, e a disponibilidade por
+ * conta — os dois trazidos da aba Indicadores, que continua com eles. A
+ * disponibilidade tomou o lugar da antiga tabela "Caixa", que repetia os
+ * mesmos números sem a fonte e o bloqueado.
+ *
+ * Mesma consulta da aba Indicadores no período padrão (mesma chave): quem
+ * troca de aba não espera de novo. A secretaria recorta só as saídas do
+ * fluxo; a disponibilidade é da conta e segue consolidada.
+ */
+const MESES_DO_FLUXO = 12;
+
+function CaixaDaVisaoGeral({ unidade }: { unidade?: number }) {
+  const filtros: FiltrosDespesa = unidade !== undefined ? { unidade } : {};
   const q = useQuery({
-    queryKey: ["pag-caixa-comprometido", conta?.id_conta],
-    queryFn: () => api.pagamentos.caixa.comprometido(conta!.id_conta),
-    enabled: !!conta,
+    queryKey: ["pag-dashboard", MESES_DO_FLUXO, filtros],
+    queryFn: () => api.pagamentos.dashboard(MESES_DO_FLUXO, filtros),
+    placeholderData: (anterior) => anterior,
   });
-  if (!conta) return null;
+  const drill = useDrillDown<PedidoPainel>();
+  if (q.isLoading) {
+    return (
+      <div role="status" className="space-y-4">
+        <span className="sr-only">Carregando o caixa…</span>
+        <Skeleton aria-hidden="true" role="presentation" className="h-72 rounded-card" variant="shimmer" />
+      </div>
+    );
+  }
+  // Sem o caixa, o resto da Visão geral segue de pé: nada de erro em tela cheia.
+  if (q.isError || !q.data) return null;
+  const d = q.data;
   return (
-    <DrillParcelas
-      aberto
-      onFechar={onFechar}
-      titulo={`Comprometido em ${conta.nome}`}
-      descricao="Parcelas de despesas autorizadas que reservam saldo desta conta até serem pagas."
-      itens={q.data?.itens.map(parcelaDoItem)}
-      carregando={q.isLoading}
-      erro={q.isError ? "Não foi possível carregar as parcelas desta conta." : null}
-      conferencia={{ valorNoCartao: Number(conta.comprometido), medida: "valor", origem: "a tabela" }}
-      verTudo={{ href: "/m/pagamentos/caixa", rotulo: "Abrir o caixa" }}
-    />
+    <>
+      <FluxoCaixaMensal
+        itens={d.fluxo_mensal}
+        comSecretaria={unidade !== undefined}
+        leituraDoMes
+        aoAbrir={(p) => drill.abrir({ tipo: "fluxo", ...p })}
+      />
+      <section aria-label="Disponibilidade por conta" className="space-y-2">
+        {unidade !== undefined && (
+          <p className="text-xs text-foreground-subtle">
+            A disponibilidade não se recorta por secretaria: saldo, disponível e comprometido são da conta
+            bancária.
+          </p>
+        )}
+        <DisponibilidadeContas
+          itens={d.disponibilidade_contas ?? []}
+          aoAbrirComprometido={(c) =>
+            drill.abrir({
+              tipo: "parcelas",
+              qual: "comprometido",
+              valor: Number(c.comprometido),
+              conta: { id: c.id_conta, nome: c.nome },
+            })
+          }
+        />
+      </section>
+      <DrillDoPainel pedido={drill.pedido} meses={MESES_DO_FLUXO} filtros={filtros} onFechar={drill.fechar} />
+    </>
   );
 }
 
@@ -344,27 +383,15 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
 
 export default function PagamentosHomePage() {
   // SI-95: a secretaria (na URL) recorta os gráficos, os cartões e a fila;
-  // o Caixa não, porque saldo é da conta bancária.
+  // a disponibilidade não, porque saldo é da conta bancária. No fluxo de
+  // caixa ela recorta só as saídas (SI-107).
   const [unidade, setUnidade] = useSecretariaDaUrl();
   const filaQ = useQuery({
     queryKey: ["pag-fila", unidade],
     queryFn: () => api.pagamentos.minhaFila(unidade),
     placeholderData: (anterior) => anterior,
   });
-  // O painel de caixa exige `pagamento_cadastro` no backend. Para os demais
-  // perfis a consulta devolvia 403 e a seção aparecia como "Nenhuma conta
-  // cadastrada" — informação falsa. Quem não pode ver não consulta nem vê.
-  const { can } = useAuth();
-  const veCaixa = can("pagamento_cadastro");
-  const painelQ = useQuery({
-    queryKey: ["pag-caixa-painel"],
-    queryFn: () => api.pagamentos.caixa.painel(),
-    enabled: veCaixa,
-  });
-
-  const drillCaixa = useDrillDown<ContaSaldoPainel>();
   const fila = filaQ.data;
-  const painel = painelQ.data ?? [];
 
   // `null` numa fila = o perfil não alcança aquela etapa: ela some da lista
   // e a etapa aparece como "sem acesso".
@@ -408,8 +435,25 @@ export default function PagamentosHomePage() {
 
       {/* Os gráficos vêm ANTES das filas de propósito: quem abre esta tela
           quer saber "como está" em dois segundos, e as filas logo abaixo
-          dizem "o que me cabe fazer". */}
-      <PanoramaVisaoGeral unidade={unidade} />
+          dizem "o que me cabe fazer".
+          SI-107 (ordem pedida pelo Ramom em 17/12): cards → Despesas por
+          etapa → fluxo de caixa → disponibilidade por conta → (secretarias e
+          credores, SI-108) → espera e ritmo semanal → filas. */}
+      <PanoramaVisaoGeral
+        unidade={unidade}
+        depoisDasEtapas={
+          <>
+            <CaixaDaVisaoGeral unidade={unidade} />
+            {/* Item 4 da ordem do Ramom (SI-107), cada um com card próprio,
+                entra AQUI, depois da disponibilidade e antes dos gráficos de
+                espera e ritmo — nesta ordem:
+                - SI-108: secretarias (tramitando, autorizado e não pago, pago
+                  no mês) e maiores credores;
+                - SI-114/SI-115: índices constitucionais (educação, saúde,
+                  FUNDEB — aplicado × mínimo). */}
+          </>
+        }
+      />
 
       {!fila ? (
         <div role="status" className="space-y-6 animate-aparece-depois motion-reduce:animate-none">
@@ -449,73 +493,6 @@ export default function PagamentosHomePage() {
             )}
           </section>
         </>
-      )}
-
-      {veCaixa && (
-        <section aria-labelledby="caixa-titulo" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 id="caixa-titulo" className="font-display text-base font-semibold text-foreground">
-              Caixa
-            </h2>
-            <Link
-              href="/m/pagamentos/caixa"
-              className="-mx-1.5 rounded px-1.5 py-0.5 text-sm font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
-            >
-              ver caixa
-            </Link>
-          </div>
-          {unidade !== undefined && (
-            <p className="text-xs text-foreground-subtle">
-              O caixa não se recorta por secretaria: saldo, disponível e comprometido são da conta bancária.
-            </p>
-          )}
-          <Table>
-            <THead>
-              <TR>
-                <TH>Conta</TH>
-                <TH className="text-right">Disponível</TH>
-                <TH className="text-right">Comprometido</TH>
-                <TH className="text-right">Saldo atual</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {!painelQ.isLoading && painel.length === 0 && (
-                <TR>
-                  <TD colSpan={4} className="p-0">
-                    <EmptyState
-                      icon={Wallet}
-                      title="Nenhuma conta bancária cadastrada"
-                      description="As contas cadastradas em Contas bancárias aparecem aqui com o saldo."
-                      className="rounded-none border-0 bg-transparent"
-                    />
-                  </TD>
-                </TR>
-              )}
-              {painel.map((c) => (
-                <TR key={c.id_conta}>
-                  <TD>{c.nome}</TD>
-                  <TD className="text-right tabular-nums">{fmtMoeda(c.disponivel)}</TD>
-                  <TD className="text-right tabular-nums">
-                    {/* SI-85: o comprometido abre as parcelas que o reservam. */}
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      aria-label={`Comprometido em ${c.nome}: ${fmtMoeda(c.comprometido)}. Ver as parcelas`}
-                      onClick={() => drillCaixa.abrir(c)}
-                      className="rounded underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {fmtMoeda(c.comprometido)}
-                    </button>
-                  </TD>
-                  <TD className="text-right text-base font-semibold tabular-nums">
-                    {fmtMoeda(c.saldo_atual)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-          <DrillComprometido conta={drillCaixa.pedido} onFechar={drillCaixa.fechar} />
-        </section>
       )}
     </div>
   );

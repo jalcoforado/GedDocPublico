@@ -1218,12 +1218,14 @@ async def dashboard_drill_pago_no_periodo(meses: int = 12,
 @operacoes_router.get("/dashboard/drill/fluxo/{mes}/{tipo}", response_model=ItensMovimentacaoOut)
 async def dashboard_drill_fluxo(tipo: str, mes: str = Path(pattern=r"^\d{4}-\d{2}$"),
                                 meses: int = 12,
+                                unidade: int | None = Query(None, ge=1),
                                 _: Usuario = Depends(require_any_permission(*PERMS_LEITURA)),
                                 tenant_id: int = Depends(require_tenant_id),
                                 db: AsyncSession = Depends(get_db)):
-    """Uma barra do "Fluxo de caixa mensal": `mes` AAAA-MM, `tipo` ENTRADA ou SAIDA."""
+    """Uma barra do "Fluxo de caixa mensal": `mes` AAAA-MM, `tipo` ENTRADA ou SAIDA.
+    `unidade` (SI-107) recorta as saídas pela secretaria da despesa."""
     return _404_se_vazio(await dash.drill_fluxo(db, tenant_id=tenant_id, meses=meses, mes=mes,
-                                                tipo=tipo), "Tipo")
+                                                tipo=tipo, unidade=unidade), "Tipo")
 
 
 @operacoes_router.get("/minha-fila", response_model=MinhaFilaOut)

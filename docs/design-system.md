@@ -250,11 +250,16 @@ por secretaria": por isso as duas abas batem. As opções vêm de
   `services/pagamentos_panorama.py`, usado pelos `_filtro_*` do panorama e
   pelos `filtro_*` do dashboard), e `?unidade=` vai para o número e para o
   drill dele. Assim o total do modal continua batendo com o cartão filtrado.
-- **O que é da conta bancária não se recorta**: Caixa, Saldo, Disponível,
-  Comprometido, Fluxo de caixa e Disponibilidade por conta. Alertas e maiores
-  débitos também seguem consolidados. A tela **diz isso** quando o filtro está
-  ativo. Um filtro que não se aplica a um número sem avisar é pior que não ter
-  filtro.
+- **O que é da conta bancária não se recorta**: Saldo, Disponível,
+  Comprometido, as entradas do Fluxo de caixa e a Disponibilidade por conta.
+  Alertas e maiores débitos também seguem consolidados. A tela **diz isso**
+  quando o filtro está ativo. Um filtro que não se aplica a um número sem
+  avisar é pior que não ter filtro.
+- **Exceção (SI-107): as saídas do Fluxo de caixa** se recortam. Com
+  secretaria, a barra de saídas (e o drill dela,
+  `/dashboard/drill/fluxo/{mes}/SAIDA?unidade=`) traz só os pagamentos das
+  despesas dela; saída sem despesa (ajuste) sai do recorte. O helper é o
+  `filtro_fluxo` de `services/pagamentos_dashboard.py`.
 - Nos Indicadores, o seletor e o clique na barra "Despesa por secretaria" são
   o mesmo recorte (`unidade`). Só ele recorta também os cartões de despesa;
   fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa
@@ -306,6 +311,36 @@ nosso.
   que leva à fila da autoridade (não autoriza ali) com a mesma secretaria
   (`?unidade=`). As quatro filas por etapa aceitam esse filtro e mostram o
   seletor de secretaria no cabeçalho.
+
+### A ordem da Visão geral de Despesa (SI-107)
+
+Pedido do Ramom (17/12): **4 cards → Despesas por etapa do processo → Fluxo
+de caixa mensal → Disponibilidade por conta → (secretarias e credores,
+SI-108) → espera e ritmo semanal → cartões de etapa, Pendências e Na sua
+mesa**.
+
+- **O fluxo de caixa e a disponibilidade vêm da aba Indicadores, que
+  continua com eles.** O gráfico é um componente só nas duas telas
+  (`components/pagamentos/FluxoCaixaMensal.tsx`), e a Visão geral usa a mesma
+  consulta dos Indicadores no período padrão (12 meses, mesma chave de
+  cache). Na Visão geral ele ganha a frase do mês corrente (entrou, saiu,
+  saldo do mês), com os valores abrindo o drill.
+- **A tabela "Caixa" saiu**: repetia os números da Disponibilidade por conta
+  sem a fonte e o bloqueado, e exigia `pagamento_cadastro`. A Disponibilidade
+  vem do endpoint de leitura dos Indicadores.
+- **O encaixe entre os gráficos do panorama** é a prop `depoisDasEtapas` de
+  `PanoramaVisaoGeral`. Toda saída do componente usa a mesma moldura
+  `[topo, encaixe, resto]`: se o encaixe mudasse de posição entre
+  "carregando" e "carregado", o React o remontaria e um drill aberto no fluxo
+  fecharia sozinho.
+- **O que ainda falta na ordem (item 4), cada um com card próprio**: entra
+  no fragmento `depoisDasEtapas` de `app/(app)/m/pagamentos/page.tsx`, logo
+  depois de `CaixaDaVisaoGeral` (o lugar está marcado com comentário), nesta
+  ordem: **secretarias e credores (SI-108)** e **índices constitucionais
+  (SI-114, com a classificação do SI-115)**. Ficam antes dos gráficos de
+  espera e ritmo.
+- Fora: a ordem cronológica de pagamento não entra no painel (ainda não foi
+  implantada).
 
 ## Do / Don't
 

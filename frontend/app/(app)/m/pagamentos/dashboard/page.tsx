@@ -22,7 +22,6 @@ import {
   BarChart,
   CartesianGrid,
   LabelList,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -31,7 +30,6 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -43,6 +41,7 @@ import {
   type FiltrosDespesa,
 } from "@/lib/api";
 import { DisponibilidadeContas } from "@/components/pagamentos/DisponibilidadeContas";
+import { FluxoCaixaMensal, TooltipBRL, fmtBRL, fmtBRLCompacto } from "@/components/pagamentos/FluxoCaixaMensal";
 import { DrillDoPainel, type PedidoPainel } from "@/components/pagamentos/DrillDoPainel";
 import {
   FiltroSecretaria,
@@ -59,9 +58,6 @@ import { fmtData as fmtDataApi, fmtDataIntl } from "@/lib/datas";
 import { cn } from "@/lib/utils";
 
 // Dataviz: cores vêm de `lib/chart-theme` (tokens; trocam no tema escuro).
-// Entradas/saídas seguem o semântico do caixa (positivo/negativo).
-const COR_ENTRADAS = GRAFICO.positivo;
-const COR_SAIDAS = GRAFICO.negativo;
 const COR_BRAND = GRAFICO.principal;
 
 const PERIODOS = [
@@ -70,34 +66,8 @@ const PERIODOS = [
   { value: 24, label: "24 meses" },
 ];
 
-function fmtBRL(v: string | number): string {
-  const n = typeof v === "string" ? Number(v) : v;
-  if (Number.isNaN(n)) return "—";
-  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
-/** BRL compacto pros labels diretos das barras ("R$ 1,2 mi", "R$ 850 mil"). */
-function fmtBRLCompacto(v: unknown): string {
-  const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN;
-  if (Number.isNaN(n)) return "—";
-  return n.toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  });
-}
-
 function truncaNome(nome: string, max = 18): string {
   return nome.length > max ? `${nome.slice(0, max)}…` : nome;
-}
-
-function fmtMesLabel(mes: string): string {
-  // mes = 'YYYY-MM'
-  const [ano, m] = mes.split("-");
-  const d = new Date(Number(ano), Number(m) - 1, 1);
-  const s = d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" });
-  return s.replace(".", "");
 }
 
 /** Data civil (`periodo_inicio`, vencimento): mostrada como está. */
@@ -114,33 +84,6 @@ function topSeisOutras(itens: ComposicaoItem[]): ComposicaoItem[] {
   // Backend já dobra em top 6 + "Outras"; mantemos ordenação por valor desc
   // para leitura das barras horizontais de cima pra baixo.
   return [...itens].sort((a, b) => Number(b.valor) - Number(a.valor));
-}
-
-function TooltipBRL({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: { name: string; value: number; color: string }[];
-  label?: string;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-  return (
-    <div className="rounded-md border border-border bg-surface-1 px-3 py-2 text-xs shadow-md">
-      {label && <p className="mb-1 font-semibold text-foreground">{label}</p>}
-      {payload.map((p) => (
-        <p key={p.name} className="flex items-center gap-2 text-foreground-muted">
-          <span
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: p.color }}
-            aria-hidden="true"
-          />
-          {p.name}: <span className="tabular-nums text-foreground">{fmtBRL(p.value)}</span>
-        </p>
-      ))}
-    </div>
-  );
 }
 
 /** Concentração do topo: "X responde por Y% do período". Só diz algo quando
@@ -405,24 +348,6 @@ export default function PagamentosDashboardPage() {
   const top_contratos = d.top_contratos ?? [];
   const disponibilidade_contas = d.disponibilidade_contas ?? [];
 
-  const fluxo = fluxo_mensal.map((f) => ({
-    chave: f.mes,
-    mes: fmtMesLabel(f.mes),
-    entradas: Number(f.entradas),
-    saidas: Number(f.saidas),
-  }));
-
-  const abrirMes = (i: number, serie: "ENTRADA" | "SAIDA") => {
-    const f = fluxo[i];
-    if (!f) return;
-    drill.abrir({
-      tipo: "fluxo",
-      mes: f.chave,
-      rotulo: f.mes,
-      serie,
-      valor: serie === "ENTRADA" ? f.entradas : f.saidas,
-    });
-  };
   /** "Ver pagamentos" de um gráfico de despesa paga: o número conferido é a
    *  soma das barras DAQUELE gráfico — com a linha "Outras", ela fecha com o
    *  pago no período (e com o recorte ativo). */
@@ -515,10 +440,11 @@ export default function PagamentosDashboardPage() {
       {recortes.length > 0 && (
         <p className="-mb-3 text-xs text-foreground-subtle">
           {unidade !== undefined
-            ? "A secretaria recorta também os indicadores de despesa: a vencer, vencidas, pago no mês e aguardando aprovação ou autorização. "
+            ? "A secretaria recorta também os indicadores de despesa (a vencer, vencidas, pago no mês e aguardando aprovação ou autorização) e as saídas do fluxo de caixa. "
             : ""}
-          Saldo, disponível, comprometido, fluxo de caixa e disponibilidade por conta são da conta
-          bancária e seguem consolidados
+          Saldo, disponível, comprometido,{" "}
+          {unidade !== undefined ? "as entradas do fluxo de caixa" : "fluxo de caixa"} e disponibilidade
+          por conta são da conta bancária e seguem consolidados
           {filtros.length > 0
             ? "; fornecedor, contrato, natureza e fonte recortam só os gráficos de despesa paga"
             : ""}
@@ -604,65 +530,13 @@ export default function PagamentosDashboardPage() {
         />
       </div>
 
-      {/* Linha 2 — fluxo de caixa mensal */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Fluxo de caixa mensal</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {fluxo.length === 0 ? (
-            <EmptyState
-              icon={BarChart3}
-              title="Sem movimentações no período"
-              description="Tente um período maior."
-            />
-          ) : (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={fluxo} margin={{ top: 10, right: 20, left: 0, bottom: 0 }} barGap={4}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={GRAFICO.grade} vertical={false} />
-                  <XAxis dataKey="mes" {...EIXO} />
-                  {/* Eixo em BRL compacto: o valor cheio ("R$ 1.400.000,00") não cabia
-                      na largura do eixo e saía cortado. O exato fica no tooltip. */}
-                  <YAxis {...EIXO} tickFormatter={fmtBRLCompacto} width={72} />
-                  <Tooltip content={<TooltipBRL />} cursor={false} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {/* SI-85: a barra abre as movimentações do mês. O índice vem
-                      do item clicado (`indiceDaBarra`): mês sem movimento não
-                      é desenhado e deslocaria a posição. */}
-                  <Bar
-                    activeBar={BARRA_ATIVA}
-                    dataKey="entradas"
-                    name="Entradas"
-                    fill={COR_ENTRADAS}
-                    radius={[4, 4, 0, 0]}
-                    barSize={14}
-                    cursor="pointer"
-                    onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "ENTRADA")}
-                  />
-                  <Bar
-                    activeBar={BARRA_ATIVA}
-                    dataKey="saidas"
-                    name="Saídas"
-                    fill={COR_SAIDAS}
-                    radius={[4, 4, 0, 0]}
-                    barSize={14}
-                    cursor="pointer"
-                    onClick={(b) => abrirMes(indiceDaBarra(fluxo, b), "SAIDA")}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-          <DrillAtalhos
-            rotulo="Abrir as movimentações de um mês"
-            itens={fluxo.flatMap((f, i) => [
-              { nome: `${f.mes}, entradas: ${fmtBRL(f.entradas)}`, abrir: () => abrirMes(i, "ENTRADA") },
-              { nome: `${f.mes}, saídas: ${fmtBRL(f.saidas)}`, abrir: () => abrirMes(i, "SAIDA") },
-            ])}
-          />
-        </CardContent>
-      </Card>
+      {/* Linha 2 — fluxo de caixa mensal (componente compartilhado com a
+          Visão geral, SI-107). A secretaria recorta só as saídas. */}
+      <FluxoCaixaMensal
+        itens={fluxo_mensal}
+        comSecretaria={unidade !== undefined}
+        aoAbrir={(p) => drill.abrir({ tipo: "fluxo", ...p })}
+      />
 
       {/* Onde o dinheiro ESTÁ, antes de onde ele foi: a pergunta nº 1 do
           gestor ("quanto temos e quanto é nosso para usar") vem antes da

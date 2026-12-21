@@ -291,7 +291,17 @@ function DrillDoPanorama({
   );
 }
 
-export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
+export function PanoramaVisaoGeral({
+  unidade,
+  depoisDasEtapas,
+}: {
+  unidade?: number;
+  /** SI-107: o que vem logo abaixo de "Despesas por etapa do processo" e
+   *  antes dos gráficos de espera e de ritmo (o fluxo de caixa e a
+   *  disponibilidade por conta). Aparece mesmo com o panorama vazio,
+   *  carregando ou com erro — o caixa não depende das despesas em curso. */
+  depoisDasEtapas?: ReactNode;
+} = {}) {
   const drill = useDrillDown<PedidoPanorama>();
   const q = useQuery({
     queryKey: ["pag-panorama", unidade],
@@ -301,15 +311,21 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
     placeholderData: (anterior) => anterior,
   });
 
-  if (q.isLoading) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="h-64 animate-pulse rounded-card bg-surface-2/40" />
-        <div className="h-64 animate-pulse rounded-card bg-surface-2/40" />
+  /** Toda saída tem a MESMA moldura — [topo, encaixe, resto] —, para o
+   *  encaixe ficar sempre na mesma posição da árvore. Se ele mudasse de
+   *  lugar entre "carregando" e "carregado", o React o remontaria, e um
+   *  drill aberto no fluxo de caixa fecharia sozinho. */
+  const moldura = (topo: ReactNode, resto: ReactNode = null) =>
+    !topo && !resto && !depoisDasEtapas ? null : (
+      <div className="space-y-4">
+        {topo}
+        {depoisDasEtapas}
+        {resto}
       </div>
     );
-  }
-  if (q.isError || !q.data) return null;
+
+  if (q.isLoading) return moldura(<div className="h-64 animate-pulse rounded-card bg-surface-2/40" />);
+  if (q.isError || !q.data) return moldura(null);
   const d = q.data;
 
   const etapas: EtapaClicada[] = d.etapas.map((e) => ({
@@ -344,11 +360,13 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
   if (d.em_curso_qtd === 0 && totalParado === 0) {
     // Sem filtro, painel vazio some (tenant novo). Com secretaria, dizer que
     // ela não tem nada em andamento é a resposta — sumir pareceria erro.
-    return unidade !== undefined ? (
-      <p className="rounded-card border border-border bg-surface-1 px-5 py-4 text-sm text-foreground-muted shadow-card">
-        Nenhuma despesa em andamento nesta secretaria.
-      </p>
-    ) : null;
+    return moldura(
+      unidade !== undefined ? (
+        <p className="rounded-card border border-border bg-surface-1 px-5 py-4 text-sm text-foreground-muted shadow-card">
+          Nenhuma despesa em andamento nesta secretaria.
+        </p>
+      ) : null,
+    );
   }
 
   const abrirFaixa = (i: number) =>
@@ -448,6 +466,8 @@ export function PanoramaVisaoGeral({ unidade }: { unidade?: number } = {}) {
         </ul>
         <DrillDoPanorama pedido={drill.pedido} unidade={unidade} onFechar={drill.fechar} />
       </Quadro>
+
+      {depoisDasEtapas}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Quadro

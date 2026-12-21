@@ -6212,9 +6212,10 @@ export const api = {
         request<ItensMovimentacao>(
           `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,
         ),
-      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12) =>
+      /** `unidade` (SI-107) recorta as saídas; as entradas seguem consolidadas. */
+      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12, unidade?: number) =>
         request<ItensMovimentacao>(
-          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses })}`,
+          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses, unidade })}`,
         ),
     },
   },

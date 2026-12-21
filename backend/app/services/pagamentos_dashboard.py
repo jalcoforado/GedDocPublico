@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
@@ -66,8 +66,11 @@ async def montar_dashboard(db: AsyncSession, *, tenant_id: int, meses: int = 12,
     hoje = _utcnow().date()
     inicio = _mes_inicial(hoje, meses)
 
-    fluxo_mensal = await _fluxo_mensal(db, tenant_id=tenant_id, inicio=inicio, meses=meses, hoje=hoje)
     filtros = {k: v for k, v in (filtros or {}).items() if v is not None}
+    # SI-107: a secretaria recorta as SAÍDAS do fluxo de caixa (os pagamentos
+    # das despesas dela); as entradas seguem consolidadas.
+    fluxo_mensal = await _fluxo_mensal(db, tenant_id=tenant_id, inicio=inicio, meses=meses, hoje=hoje,
+                                       unidade=filtros.get("unidade"))
     # SI-95: a secretaria (e só ela) também recorta os cartões que vêm de
     # DESPESA; os de saldo seguem consolidados (são da conta bancária).
     kpis = await _kpis(db, tenant_id=tenant_id, hoje=hoje, unidade=filtros.get("unidade"))
@@ -106,10 +109,11 @@ async def montar_dashboard(db: AsyncSession, *, tenant_id: int, meses: int = 12,
                         filtros_ativos=filtros, total_filtrado=Decimal(total_filtrado))
 
 
-async def _fluxo_mensal(db, *, tenant_id: int, inicio: date, meses: int, hoje: date) -> list[FluxoMensalItem]:
+async def _fluxo_mensal(db, *, tenant_id: int, inicio: date, meses: int, hoje: date,
+                       unidade: int | None = None) -> list[FluxoMensalItem]:
     mes_col = _mes_de(MovimentacaoConta.data)
     stmt = (select(mes_col, MovimentacaoConta.tipo, func.sum(MovimentacaoConta.valor))
-            .where(filtro_fluxo(tenant_id, inicio))
+            .where(filtro_fluxo(tenant_id, inicio, unidade))
             .group_by(mes_col, MovimentacaoConta.tipo))
     rows = (await db.execute(stmt)).all()
     valores: dict[str, dict[str, Decimal]] = {}
@@ -205,10 +209,22 @@ def filtro_pago_no_mes(tenant_id: int, hoje: date, unidade: int | None = None):
     return and_(*cond)
 
 
-def filtro_fluxo(tenant_id: int, inicio: date):
-    """O gráfico "Fluxo de caixa mensal": toda movimentação desde `inicio`."""
-    return and_(MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
+def filtro_fluxo(tenant_id: int, inicio: date, unidade: int | None = None):
+    """O gráfico "Fluxo de caixa mensal": toda movimentação desde `inicio`.
+
+    `unidade` (SI-107, decisão do usuário) recorta SÓ as saídas: ficam as
+    ligadas a despesa da secretaria (`Debito.id_unidade`, a régua do SI-95);
+    saída sem despesa (tarifa, ajuste) sai do recorte. As entradas seguem
+    consolidadas — dinheiro que entra na conta não tem secretaria.
+    """
+    base = and_(MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
                 MovimentacaoConta.data >= inicio)
+    if unidade is None:
+        return base
+    despesas_da_unidade = select(Debito.id).where(
+        Debito.tenant_id == tenant_id, Debito.excluido.is_(False), Debito.id_unidade == unidade)
+    return and_(base, or_(MovimentacaoConta.tipo != "SAIDA",
+                          MovimentacaoConta.id_debito.in_(despesas_da_unidade)))
 
 
 async def _saldos_contas_ativas(db, *, tenant_id: int) -> list[tuple[ContaBancaria, SaldoConta]]:
@@ -597,13 +613,14 @@ async def drill_pago_no_periodo(db: AsyncSession, *, tenant_id: int, meses: int,
 
 
 async def drill_fluxo(db: AsyncSession, *, tenant_id: int, meses: int, mes: str,
-                      tipo: str) -> ItensMovimentacaoOut | None:
-    """Uma barra do "Fluxo de caixa mensal": as entradas ou saídas do mês."""
+                      tipo: str, unidade: int | None = None) -> ItensMovimentacaoOut | None:
+    """Uma barra do "Fluxo de caixa mensal": as entradas ou saídas do mês.
+    `unidade` (SI-107) recorta as saídas, como o gráfico."""
     if tipo not in ("ENTRADA", "SAIDA"):
         return None
     hoje = _utcnow().date()
     inicio = _mes_inicial(hoje, _meses_validos(meses))
     itens = await _itens_movimentacao(
-        db, (filtro_fluxo(tenant_id, inicio), _mes_de(MovimentacaoConta.data) == mes,
+        db, (filtro_fluxo(tenant_id, inicio, unidade), _mes_de(MovimentacaoConta.data) == mes,
              MovimentacaoConta.tipo == tipo), tenant_id=tenant_id)
     return ItensMovimentacaoOut(chave=f"{mes}:{tipo}", rotulo=mes, itens=itens)
