@@ -168,23 +168,24 @@ export function PanoramaDoProtocolo({
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6" aria-label="Números do período">
-        <CartaoTendencia rotulo="Abertos" icone={Inbox} href={visao("abertos")} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo="Abertos" icone={Inbox} href={visao("abertos")} carregando={q.isLoading}
           valor={g ? g.entrada.abertos : "—"} dica="no período, pela data de abertura" />
-        <CartaoTendencia rotulo="Arquivados" icone={Archive} href={visao("arquivados")} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo="Arquivados" icone={Archive} href={visao("arquivados")} carregando={q.isLoading}
           valor={g ? g.saida.arquivados : "—"}
           dica={g?.saida.dias_medio_ate_arquivar != null ? `em média ${fmtDias(g.saida.dias_medio_ate_arquivar)} até arquivar` : "no período, pela data de arquivamento"} />
-        <CartaoTendencia rotulo="Em andamento" icone={Clock} href={visao("em_andamento")} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo="Em andamento" icone={Clock} href={visao("em_andamento")} carregando={q.isLoading}
           valor={g ? g.andamento.em_andamento : "—"} dica={g ? `hoje; mais ${g.andamento.em_transito} em trânsito` : "situação de hoje"} />
-        <CartaoTendencia rotulo={`Parados há ${DIAS_PARADO_PANORAMA}+ dias`} icone={PauseCircle} href={visao("parados")} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo={`Parados há ${DIAS_PARADO_PANORAMA}+ dias`} icone={PauseCircle} href={visao("parados")} carregando={q.isLoading}
           valor={g ? g.andamento.parados : "—"} dica="sem nenhuma movimentação; hoje" />
-        <CartaoTendencia rotulo="Prazo vencido" icone={AlertTriangle} href={visao("vencidos")} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo="Prazo vencido" icone={AlertTriangle} href={visao("vencidos")} carregando={q.isLoading}
           valor={g ? g.prazos.atrasados : "—"} dica="em aberto hoje, prazo do serviço já passou" />
-        <CartaoTendencia rotulo="Assinaturas pendentes" icone={PenLine} href={lista(ROTA_LISTA_ASSINATURAS, { data_base: "pedido" })} carregando={q.isLoading}
+        <CartaoTendencia alinhar rotulo="Assinaturas pendentes" icone={PenLine} href={lista(ROTA_LISTA_ASSINATURAS, { data_base: "pedido" })} carregando={q.isLoading}
           valor={g ? g.assinaturas.pendentes : "—"} dica={g ? `de ${g.assinaturas.total} pedidas no período` : "pedidas no período"} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
         <QuadroGrafico
+          alinhar
           className="xl:col-span-2"
           pergunta="Quantos processos entram e quantos saem?"
           resposta={
@@ -198,6 +199,7 @@ export function PanoramaDoProtocolo({
         </QuadroGrafico>
 
         <QuadroGrafico
+          alinhar
           pergunta="Os prazos estão sendo cumpridos?"
           resposta="Pelo prazo do serviço, a promessa ao cidadão: abertura + N dias. “Vencendo”: faltam 20% do prazo ou menos."
           acao={{ href: visao("vencidos"), label: "Ver vencidos" }}
@@ -237,6 +239,7 @@ export function PanoramaDoProtocolo({
           espremiam o texto; duas até 2xl. */}
       <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-4">
         <QuadroGrafico
+          alinhar
           pergunta="Por onde os processos entram?"
           resposta="Canal de entrada dos abertos no período."
           acao={{ href: visao("abertos"), label: "Ver abertos" }}
@@ -250,6 +253,7 @@ export function PanoramaDoProtocolo({
         </QuadroGrafico>
 
         <QuadroGrafico
+          alinhar
           pergunta="Onde os processos demoram?"
           resposta="Atrasos por unidade onde o processo deu entrada no período. Atraso: saiu depois do fim do dia do prazo, ou segue lá."
           acao={{ href: lista(ROTA_LISTA_TRAMITACAO, { data_base: "chegada" }), label: "Ver tramitação" }}
@@ -273,6 +277,7 @@ export function PanoramaDoProtocolo({
         </QuadroGrafico>
 
         <QuadroGrafico
+          alinhar
           pergunta="Os documentos estão em dia?"
           resposta="Abertos no período cujo serviço exige documentos; situação de hoje."
           acao={{ href: lista(ROTA_LISTA_DOCUMENTACAO), label: "Ver documentação" }}
@@ -295,6 +300,7 @@ export function PanoramaDoProtocolo({
         </QuadroGrafico>
 
         <QuadroGrafico
+          alinhar
           pergunta="Como andam as assinaturas?"
           resposta="Pedidos de assinatura feitos no período."
           acao={{ href: lista(ROTA_LISTA_ASSINATURAS, { data_base: "pedido" }), label: "Ver assinaturas" }}
@@ -322,6 +328,7 @@ export function PanoramaDoProtocolo({
           período. A tabela completa por avaliador sai no PDF gerencial. */}
       <div className="grid gap-5 lg:grid-cols-2">
         <QuadroGrafico
+          alinhar
           pergunta="Como andam as avaliações?"
           resposta="Pedidos de avaliação de documento: a fila de hoje e as decisões tomadas no período."
           acao={{ href: ROTA_AVALIACOES, label: "Ver avaliações" }}
@@ -355,6 +362,7 @@ export function PanoramaDoProtocolo({
         </QuadroGrafico>
 
         <QuadroGrafico
+          alinhar
           pergunta="Quem tem avaliação na fila?"
           resposta="Avaliadores com mais pedidos pendentes hoje (os cinco primeiros)."
         >

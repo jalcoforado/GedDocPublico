@@ -182,6 +182,7 @@ export function CartaoTendencia({
   desenho,
   carregando,
   aoAbrir,
+  alinhar,
 }: {
   rotulo: string;
   valor: React.ReactNode;
@@ -194,6 +195,9 @@ export function CartaoTendencia({
   dica?: React.ReactNode;
   desenho?: React.ReactNode;
   carregando?: boolean;
+  /** Dentro de uma grade: rótulo, número e rodapé ficam na mesma altura em
+   *  todos os cartões da linha (subgrid), mesmo com rótulo de duas linhas. */
+  alinhar?: boolean;
 }) {
   const conteudo = (
     <>
@@ -209,7 +213,7 @@ export function CartaoTendencia({
       {carregando ? (
         <div className="mt-3 h-[4.5rem] animate-pulse rounded bg-muted motion-reduce:animate-none" aria-hidden="true" />
       ) : (
-        <>
+        <div>
           <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-display text-[28px] font-bold leading-none tabular-nums tracking-tight text-foreground">
               {valor}
@@ -217,10 +221,10 @@ export function CartaoTendencia({
             {variacao && <VariacaoPill {...variacao} />}
           </div>
           {desenho && <div className="mt-3">{desenho}</div>}
-        </>
+        </div>
       )}
       {((dica && !carregando) || href || aoAbrir) && (
-        <div className="mt-auto pt-4">
+        <div className={cn("mt-auto pt-4", alinhar && "mt-0")}>
           <div className="flex items-end gap-2 border-t border-border pt-2.5">
             <span className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{!carregando && dica}</span>
             {(href || aoAbrir) && <SinalClique soIcone>Ver detalhe</SinalClique>}
@@ -229,7 +233,10 @@ export function CartaoTendencia({
       )}
     </>
   );
-  const caixa = "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  const caixa = cn(
+    "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 p-4 shadow-card",
+    alinhar && "row-span-3 grid grid-rows-subgrid gap-y-0",
+  );
   const clicavel = cn(
     "group",
     caixa,
@@ -283,6 +290,7 @@ export function QuadroGrafico({
   resposta,
   acao,
   sinal,
+  alinhar,
   children,
   className,
 }: {
@@ -291,13 +299,21 @@ export function QuadroGrafico({
   acao?: { href: string; label: string };
   /** `<SinalClique discreto>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
   sinal?: React.ReactNode;
+  /** Dentro de uma grade: o cabeçalho tem a mesma altura em todos os quadros
+   *  da linha (subgrid), e as divisórias ficam alinhadas mesmo quando uma
+   *  resposta é mais longa. Só use com a grade como pai direto. */
+  alinhar?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <section
       aria-label={pergunta}
-      className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface-1 shadow-card", className)}
+      className={cn(
+        "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface-1 shadow-card",
+        alinhar && "row-span-2 grid grid-rows-subgrid gap-y-0",
+        className,
+      )}
     >
       {/* Cabeçalho do SectionCard do IAnalisys: pergunta e ação dividem só a
           primeira linha; a resposta usa a largura inteira embaixo (ao lado da

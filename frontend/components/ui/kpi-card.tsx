@@ -38,6 +38,14 @@ interface KpiCardProps {
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
+  /** Complemento do número (ex.: a barra de proporção do painel). Fica logo
+   *  abaixo dele, e não no rodapé, para não empurrar a divisória do rodapé
+   *  para cima só nos cards que o têm. */
+  detalhe?: React.ReactNode;
+  /** Dentro de uma grade (pai direto, ou com cada embrulho no meio também em
+   *  subgrid): rótulo, número, detalhe e rodapé na mesma altura em todos os
+   *  cards da linha, mesmo com dica de duas linhas. */
+  alinhar?: boolean;
   /**
    * O que este número significa e de onde ele vem. Opcional: nenhum card
    * existente muda de aparência por causa disto.
@@ -135,6 +143,8 @@ export function KpiCard({
   label,
   value,
   hint,
+  detalhe,
+  alinhar,
   definicao,
   icon: Icon,
   intent = "default",
@@ -168,6 +178,7 @@ export function KpiCard({
           "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
           "hover:before:opacity-100 before:transition-opacity before:duration-base",
         ],
+        alinhar && "row-span-4 grid grid-rows-subgrid gap-y-0",
         className,
       )}
     >
@@ -215,8 +226,11 @@ export function KpiCard({
       >
         {value}
       </div>
+      {/* Com `alinhar` a linha do detalhe existe mesmo vazia: a subgrid conta
+          filhos, e o rodapé de quem não tem detalhe cairia na linha dele. */}
+      {(detalhe || alinhar) && <div>{detalhe}</div>}
       {(hint || sinal) && (
-        <div className="mt-auto pt-4">
+        <div className={cn("mt-auto pt-4", alinhar && "mt-0")}>
           <div className="flex items-end gap-2 border-t border-border pt-2.5">
             <div className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{hint}</div>
             {sinal && <SinalClique soIcone>{sinal}</SinalClique>}
