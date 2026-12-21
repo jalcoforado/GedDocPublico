@@ -50,6 +50,8 @@ class UserPermissions:
     # para que `require_permission` possa barrar ANTES do bypass de
     # super-usuário, sem pagar uma segunda consulta.
     codigos_bloqueados: frozenset[str] = frozenset()
+    # SI-111 — chave da tela inicial (regra em `services/tela_inicial.py`).
+    tela_inicial: str | None = None
 
 
 async def load_permissions(
@@ -111,7 +113,7 @@ async def load_permissions(
             codigos_bloqueados=frozenset(bloqueados),
         )
 
-    rows.sort(key=lambda r: r[1].valor)
+    rows.sort(key=lambda r: (r[1].valor, r[0].id))
     higher_grupo, higher_nivel, higher_sistema = rows[0]
     is_su = higher_nivel.valor == 0
 
@@ -174,6 +176,7 @@ async def load_permissions(
         nivel_valor=higher_nivel.valor,
         items=items,
         codigos_bloqueados=frozenset(bloqueados),
+        tela_inicial=next((g.tela_inicial for g, _, _ in rows if g.tela_inicial), None),
     )
 
 

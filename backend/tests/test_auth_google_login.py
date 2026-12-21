@@ -322,6 +322,23 @@ async def test_next_interno_e_preservado_e_externo_recusado(google, tenants, adm
 
 
 @pytest.mark.asyncio
+async def test_tela_inicial_do_perfil_so_vale_sem_next(google, tenants, admin_engine):
+    """SI-111 — mesma ordem do login por senha."""
+    a, _ = tenants
+    email = await _servidor(admin_engine, a)
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE utils.grupo SET tela_inicial='despesa_visao_geral' WHERE tenant_id=:t"),
+            {"t": a.id},
+        )
+    async with _cliente() as c:
+        r1 = await _fluxo(c, google, a, email=email)
+        r2 = await _fluxo(c, google, a, email=email, next_="/m/protocolo/processos")
+    assert r1.headers["location"] == "/m/pagamentos"
+    assert r2.headers["location"] == "/m/protocolo/processos"
+
+
+@pytest.mark.asyncio
 async def test_email_comparado_sem_caixa(google, tenants, admin_engine):
     a, _ = tenants
     email = await _servidor(admin_engine, a)

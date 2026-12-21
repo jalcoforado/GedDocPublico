@@ -50,6 +50,7 @@ from ..services.foto_usuario import url_da_foto
 from ..services.google_oauth_flow import GoogleOAuthFlow, OutroUsuarioError
 from ..services.minutas import criar_google_doc_para_minuta, obter_minuta_autorizada
 from ..services.permissoes import listar_lotacoes, load_permissions, resolver_unidade_ativa
+from ..services.tela_inicial import href_da_tela_inicial, tela_inicial_do_login
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -125,7 +126,10 @@ async def login(
     ):
         return await _iniciar_2fa(db, user, secret)
 
-    return _emitir_sessao(response, user, secret, tenant_id=tenant_id)
+    return _emitir_sessao(
+        response, user, secret, tenant_id=tenant_id,
+        tela_inicial=await tela_inicial_do_login(db, user),
+    )
 
 
 def _dois_fatores_ativo() -> bool:
@@ -143,7 +147,8 @@ def _dois_fatores_ativo() -> bool:
 
 
 def _emitir_sessao(
-    response: Response, user: Usuario, secret: str, *, tenant_id: int | None
+    response: Response, user: Usuario, secret: str, *, tenant_id: int | None,
+    tela_inicial: str | None = None,
 ) -> LoginResponse:
     # E1 — a lotação ativa nasce na principal; "alterar setor" troca depois.
     jwt_payload = build_payload(
@@ -168,6 +173,7 @@ def _emitir_sessao(
         usuario_email=user.email,
         nome=user.nome,
         must_change_password=user.must_change_password,
+        tela_inicial=tela_inicial,
     )
 
 
@@ -253,7 +259,8 @@ async def login_2fa(
             path="/",
         )
     return _emitir_sessao(
-        response, user, secret, tenant_id=getattr(request.state, "tenant_id", None)
+        response, user, secret, tenant_id=getattr(request.state, "tenant_id", None),
+        tela_inicial=await tela_inicial_do_login(db, user),
     )
 
 
@@ -336,6 +343,7 @@ async def me(
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
         is_super_usuario=perms.is_super_usuario,
+        tela_inicial=href_da_tela_inicial(perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,
@@ -401,6 +409,7 @@ async def trocar_lotacao_ativa(
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
         is_super_usuario=perms.is_super_usuario,
+        tela_inicial=href_da_tela_inicial(perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,

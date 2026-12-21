@@ -122,6 +122,18 @@ describe("/alterar-senha-obrigatoria", () => {
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/home"));
   });
 
+  it("C5b: depois da troca vai para a tela inicial do perfil (SI-111)", async () => {
+    apiMe.mockResolvedValue({ ...flaggedMe(), tela_inicial: "/m/pagamentos" });
+    apiAlterarSenha.mockResolvedValue(undefined);
+    const u = userEvent.setup();
+    render(<AlterarSenhaObrigatoriaPage />);
+    await u.type(await screen.findByLabelText(/senha atual/i), "temp-pass");
+    await u.type(screen.getByLabelText(/^Nova senha/i), "nova-senha-1");
+    await u.type(screen.getByLabelText(/^Confirmar/i), "nova-senha-1");
+    await u.click(screen.getByRole("button", { name: /alterar senha/i }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/m/pagamentos"));
+  });
+
   it("C6: senha é limpa do DOM após troca com sucesso", async () => {
     apiMe.mockResolvedValue(flaggedMe());
     apiAlterarSenha.mockResolvedValue(undefined);

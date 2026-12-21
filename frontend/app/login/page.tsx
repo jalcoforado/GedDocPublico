@@ -71,8 +71,8 @@ export default function LoginPage() {
       // troca quando o backend já sinaliza must_change_password no login.
       // Evita o salto extra por /modulos (onde o AuthProvider faria o
       // redirect como defesa em profundidade — que permanece intacto).
-      // Sem must_change_password, o destino do login bem-sucedido é o
-      // launcher de módulos (F2 Task 5) — não mais o dashboard fixo /home.
+      // Sem must_change_password, o destino é o `next`, depois a tela inicial
+      // do perfil (SI-111), depois /home.
       const r = await api.login(email, senha);
       gravarEmailLembrado(lembrar ? email : null);
       if (r.requer_2fa && r.desafio) {
@@ -102,7 +102,7 @@ export default function LoginPage() {
       router.push(
         r.must_change_password
           ? "/alterar-senha-obrigatoria"
-          : destinoDaQuery(window.location.search),
+          : destinoDaQuery(window.location.search, r.tela_inicial),
       );
   }
 

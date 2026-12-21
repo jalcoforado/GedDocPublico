@@ -596,6 +596,7 @@ ROTAS_POR_MODULO: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/v2/catalogo/tipos-unidade"): "administracao",
     ("GET", "/api/v2/catalogo/transacoes"): "administracao",
     ("GET", "/api/v2/grupos"): "administracao",
+    ("GET", "/api/v2/grupos/telas-iniciais"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}/transacoes"): "administracao",
     ("GET", "/api/v2/jobs"): "protocolo",

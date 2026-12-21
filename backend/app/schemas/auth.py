@@ -26,6 +26,8 @@ class LoginResponse(BaseModel):
     requer_2fa: bool = False
     desafio: str | None = None
     email_mascarado: str | None = None
+    # SI-111 — caminho da tela inicial do perfil; nulo = `/home`.
+    tela_inicial: str | None = None
 
 
 class PermissaoItem(BaseModel):
@@ -57,6 +59,8 @@ class MeResponse(BaseModel):
     # SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais).
     foto_url: str | None = None
     is_super_usuario: bool
+    # SI-111 — como no login; a troca obrigatória de senha segue para cá.
+    tela_inicial: str | None = None
     permissoes: list[PermissaoItem]
     # E1 — lotação ATIVA da sessão (claim do JWT) e o cardápio de lotações
     # (principal + secundárias) que o usuário pode escolher no "alterar

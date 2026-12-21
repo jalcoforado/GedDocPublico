@@ -17,7 +17,14 @@ import { Select } from "@/components/ui/select";
 import { SkeletonRow } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
-import { api, type Grupo, type GrupoTransacao, type Nivel, type Transacao } from "@/lib/api";
+import {
+  api,
+  type Grupo,
+  type GrupoTransacao,
+  type Nivel,
+  type TelaInicial,
+  type Transacao,
+} from "@/lib/api";
 import { MENUS } from "@/lib/menus";
 import type { NavItem } from "@/lib/menus";
 import { nomeDoModulo } from "@/lib/modulos";
@@ -27,7 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 type FormState = Omit<Grupo, "id">;
 type Acao = "inserir" | "atualizar" | "excluir";
 
-const VAZIO: FormState = { grupo: "", id_nivel: 0, id_sistema: 0 };
+const VAZIO: FormState = { grupo: "", id_nivel: 0, id_sistema: 0, tela_inicial: null };
 
 const ACOES: { campo: Acao; rotulo: string }[] = [
   { campo: "inserir", rotulo: "Incluir" },
@@ -96,6 +103,8 @@ export default function GruposPage() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormState>(VAZIO);
   const [permsState, setPermsState] = useState<Record<number, GrupoTransacao>>({});
+  const [permsMudaram, setPermsMudaram] = useState(false);
+  const [telaInicial, setTelaInicial] = useState<string | null>(null);
   // Grupo cujas permissões já foram copiadas para `permsState`. Antes a
   // condição era "permsState vazio" — e um grupo sem nenhuma permissão
   // regravava `{}` a cada render, sem parar.
@@ -109,6 +118,7 @@ export default function GruposPage() {
   const niveisQ = useQuery({ queryKey: ["niveis"], queryFn: api.niveis });
   const sistemasQ = useQuery({ queryKey: ["sistemas"], queryFn: api.sistemas });
   const transacoesQ = useQuery({ queryKey: ["transacoes"], queryFn: api.transacoes });
+  const telasQ = useQuery({ queryKey: ["telas-iniciais"], queryFn: api.grupos.telasIniciais });
 
   const groupPermsQ = useQuery({
     enabled: !!editing,
@@ -126,9 +136,17 @@ export default function GruposPage() {
     onError: (e: Error) => setErr(e.message),
   });
   const setPermsM = useMutation({
-    mutationFn: (transacoes: GrupoTransacao[]) =>
-      api.grupos.setTransacoes(editing!.id, transacoes),
+    mutationFn: async (transacoes: GrupoTransacao[]) => {
+      // Só quando muda: gravar o grupo de super-usuário exige ser um.
+      if (telaInicial !== editing!.tela_inicial) {
+        await api.grupos.update(editing!.id, { tela_inicial: telaInicial });
+      }
+      // Idem: a lista não leva as áreas só de leitura, e regravá-la sem
+      // necessidade tiraria esse acesso de quem só trocou a tela inicial.
+      if (permsMudaram) await api.grupos.setTransacoes(editing!.id, transacoes);
+    },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["grupos"] });
       qc.invalidateQueries({ queryKey: ["grupo-transacoes", editing?.id] });
       toast.success("Permissões atualizadas.");
       closePerms();
@@ -189,10 +207,13 @@ export default function GruposPage() {
   function openEdit(g: Grupo) {
     setPermsState({});
     setCarregadoPara(null);
+    setPermsMudaram(false);
+    setTelaInicial(g.tela_inicial);
     setEditing(g);
   }
 
   function togglePerm(transId: number, field: Acao, value: boolean) {
+    setPermsMudaram(true);
     setPermsState((s) => {
       const current = s[transId] ?? {
         id_transacao: transId,
@@ -239,15 +260,16 @@ export default function GruposPage() {
             <TH>Grupo</TH>
             <TH>Nível</TH>
             <TH>Sistema</TH>
+            <TH>Tela inicial</TH>
             <TH className="text-right">Ações</TH>
           </TR>
         </THead>
         <TBody>
           {gruposQ.isLoading &&
-            Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} cols={4} />)}
+            Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} cols={5} />)}
           {!gruposQ.isLoading && gruposQ.data?.length === 0 && (
             <TR>
-              <TD colSpan={4} className="p-0">
+              <TD colSpan={5} className="p-0">
                 <EmptyState
                   icon={Shield}
                   title="Nenhum grupo cadastrado"
@@ -269,6 +291,7 @@ export default function GruposPage() {
                   </span>
                 </TD>
                 <TD>{sistemasQ.data?.find((s) => s.id === g.id_sistema)?.sistema ?? g.id_sistema}</TD>
+                <TD>{g.tela_inicial ? nomeDaTela(g.tela_inicial, telasQ.data) : "Início"}</TD>
                 <TD className="text-right">
                   <AcoesDaLinha
                     acoes={[{ label: "Permissões", icon: KeyRound, onClick: () => openEdit(g) }]}
@@ -360,6 +383,11 @@ export default function GruposPage() {
               ))}
             </Select>
           </FormField>
+          <CampoTelaInicial
+            valor={form.tela_inicial}
+            telas={telasQ.data}
+            onMudar={(tela_inicial) => setForm({ ...form, tela_inicial })}
+          />
         </form>
       </Dialog>
 
@@ -391,6 +419,9 @@ export default function GruposPage() {
             abaixo.
           </div>
         )}
+        <div className="mb-4 max-w-md">
+          <CampoTelaInicial valor={telaInicial} telas={telasQ.data} onMudar={setTelaInicial} />
+        </div>
         {groupPermsQ.isError ? (
           <p role="alert" className="text-sm text-danger-soft-foreground">
             Não foi possível carregar as permissões deste grupo. Feche e tente de novo.
@@ -406,6 +437,42 @@ export default function GruposPage() {
         )}
       </Dialog>
     </div>
+  );
+}
+
+/** Tela gravada que a lista não traz é de módulo que a prefeitura não contratou. */
+function nomeDaTela(chave: string, telas: TelaInicial[] | undefined): string {
+  if (!telas) return "…";
+  return telas.find((t) => t.chave === chave)?.rotulo ?? "Tela indisponível (abre o Início)";
+}
+
+/** SI-111 — para onde o login leva quem tem o perfil. */
+function CampoTelaInicial({
+  valor,
+  telas,
+  onMudar,
+}: {
+  valor: string | null;
+  telas: TelaInicial[] | undefined;
+  onMudar: (chave: string | null) => void;
+}) {
+  return (
+    <FormField
+      label="Tela inicial"
+      hint="A primeira tela depois do login. Quem não tem acesso a ela abre o Início. Com mais de um grupo, vale a do grupo de maior nível."
+    >
+      <Select value={valor ?? ""} onChange={(e) => onMudar(e.target.value || null)}>
+        <option value="">Início</option>
+        {valor && !telas?.some((t) => t.chave === valor) && (
+          <option value={valor}>{nomeDaTela(valor, telas)}</option>
+        )}
+        {telas?.map((t) => (
+          <option key={t.chave} value={t.chave}>
+            {t.rotulo}
+          </option>
+        ))}
+      </Select>
+    </FormField>
   );
 }
 
