@@ -161,6 +161,50 @@ export function LinhaSelecionavel({
 }
 
 /**
+ * Medidor da aba "Liberar pagamento" (SI-124). Diferente da autorização: aqui
+ * o dinheiro das parcelas JÁ FOI RESERVADO quando a despesa foi autorizada, e
+ * o `disponivel` da conta já vem com essa reserva descontada. Comparar as
+ * parcelas marcadas com ele descontava a mesma despesa duas vezes (uma
+ * despesa de R$ 250 mil numa conta de R$ 330 mil aparecia "passando R$ 170
+ * mil" — e a liberação nem confere saldo no servidor).
+ *
+ * A pergunta certa é "o saldo cobre o que já foi reservado?": só há problema
+ * quando o disponível está NEGATIVO (bloqueio ou saída depois da autorização).
+ */
+export function MedidorDaReserva({
+  selecionado,
+  disponivel,
+}: {
+  selecionado: number;
+  disponivel: string | number;
+}) {
+  const livre = Number(disponivel) || 0;
+  if (selecionado <= 0) {
+    return (
+      <p className="text-xs text-foreground-subtle">
+        Marque as parcelas abaixo para ver o que já está reservado para elas nesta conta.
+      </p>
+    );
+  }
+  if (livre >= 0) {
+    return (
+      <p data-testid="medidor-reserva" className="text-xs tabular-nums text-foreground-muted">
+        <span className="font-medium text-foreground">{fmtMoeda(selecionado)}</span> já reservados para
+        estas parcelas quando a despesa foi autorizada. O saldo da conta cobre; depois do pagamento
+        continuam livres <span className="font-medium text-foreground">{fmtMoeda(livre)}</span>.
+      </p>
+    );
+  }
+  const falta = Math.min(-livre, selecionado);
+  return (
+    <p data-testid="medidor-reserva" className="text-xs font-medium tabular-nums text-danger-soft-foreground">
+      O saldo da conta não cobre tudo o que já foi reservado: faltam {fmtMoeda(falta)} (houve
+      bloqueio ou saída depois da autorização). A tesouraria só consegue pagar quando o saldo voltar.
+    </p>
+  );
+}
+
+/**
  * Quanto do disponível da conta o lote marcado consome. Sem nada marcado,
  * diz o que fazer; passando do disponível, diz quanto falta — a autorização
  * seria recusada pelo servidor por saldo.

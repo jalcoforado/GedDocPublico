@@ -17,6 +17,7 @@ import {
   CabecalhoDoGrupo,
   EscolhaDeConta,
   LinhaSelecionavel,
+  MedidorDaReserva,
   MedidorDeSaldo,
   contar,
   somar,
@@ -586,7 +587,7 @@ function TabPagamento() {
           >
             <CabecalhoDoGrupo
               titulo={grupo.nome_conta}
-              subtitulo={`Disponível ${fmtMoeda(grupo.disponivel)}`}
+              subtitulo={`Livre na conta, já descontado o reservado: ${fmtMoeda(grupo.disponivel)}`}
               selo={grupo.abaixo_minimo && <Badge intent="warning">Abaixo do mínimo</Badge>}
               marcados={marcadas.length}
               total={ids.length}
@@ -597,7 +598,8 @@ function TabPagamento() {
             />
             {marcadas.length > 0 && (
               <div className="border-b border-border bg-surface-2/40 px-4 py-3">
-                <MedidorDeSaldo selecionado={somar(marcadas, (p) => p.valor)} disponivel={grupo.disponivel} />
+                {/* SI-124: na liberação o dinheiro já está reservado; ver MedidorDaReserva. */}
+                <MedidorDaReserva selecionado={somar(marcadas, (p) => p.valor)} disponivel={grupo.disponivel} />
               </div>
             )}
             <ul className="divide-y divide-border">
