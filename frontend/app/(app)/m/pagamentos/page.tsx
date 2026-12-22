@@ -28,6 +28,7 @@ import { FluxoCaixaMensal } from "@/components/pagamentos/FluxoCaixaMensal";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
 import { PedirPrioridade } from "@/components/pagamentos/PedirPrioridade";
+import { IndicesConstitucionais } from "@/components/pagamentos/IndicesConstitucionais";
 import { SecretariasECredores } from "@/components/pagamentos/SecretariasECredores";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -473,8 +474,10 @@ export default function PagamentosHomePage() {
                 (tramitando, autorizado e não pago, pago no mês) e maiores
                 credores. */}
             <SecretariasECredores unidade={unidade} />
-            {/* SI-114/SI-115 entram AQUI: índices constitucionais (educação,
-                saúde, FUNDEB — aplicado × mínimo). */}
+            {/* SI-114/SI-115: índices constitucionais de Saúde (15%) e
+                Educação (25%), aplicado × mínimo. É do município: não
+                recorta por secretaria. */}
+            <IndicesConstitucionais />
           </>
         }
       />

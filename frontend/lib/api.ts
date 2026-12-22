@@ -2102,11 +2102,54 @@ export interface FonteRecursos {
   exercicio: number | null;
   esfera_origem: string | null;
   tipo_vinculacao: string | null;
+  /** SI-114 — a despesa paga com a fonte conta para este índice; nulo = nenhum. */
+  indice_aplicacao?: "SAUDE" | "EDUCACAO" | null;
   situacao: "ATIVA" | "SUSPENSA" | "ENCERRADA";
   vigencia_inicio: string | null;
   vigencia_fim: string | null;
   criado_em: string;
   atualizado_em: string | null;
+}
+
+/** Uma receita da base dos índices (catálogo do Ramom, SI-114/SI-115). */
+export interface TipoReceitaIndice {
+  chave: string;
+  rotulo: string;
+  base_saude: boolean;
+  base_educacao: boolean;
+  retencao_fundeb: boolean;
+}
+
+export interface ReceitasIndice {
+  exercicio: number;
+  tipos: TipoReceitaIndice[];
+  lancamentos: { mes: number; tipo: string; valor: string | number }[];
+}
+
+/** Saúde (15%) ou Educação (25%) no exercício, até `calculado_ate`. */
+export interface IndiceConstitucional {
+  chave: "saude" | "educacao";
+  rotulo: string;
+  minimo_pct: string | number;
+  base: string | number;
+  minimo: string | number;
+  aplicado: string | number;
+  /** Educação: os 20% retidos para o Fundeb, que já contam como aplicados. */
+  retencao_fundeb: string | number;
+  aplicado_proprio: string | number;
+  percentual: string | number | null;
+  falta: string | number;
+  atingido: boolean;
+}
+
+export interface IndicesConstitucionais {
+  exercicio: number;
+  /** Data civil do corte; nulo = nenhuma receita lançada no exercício. */
+  calculado_ate: string | null;
+  meses_lancados: number[];
+  indices: IndiceConstitucional[];
+  fontes_saude: number;
+  fontes_educacao: number;
 }
 
 export interface ContaBancaria {
@@ -6272,6 +6315,18 @@ export const api = {
      *  recorta só os cards de despesa; os de saldo são da conta. */
     panoramaTopo: (unidade?: number) =>
       request<TopoVisaoGeral>(`/pagamentos/panorama/topo${qs({ unidade })}`),
+    /** Índices constitucionais de Saúde (15%) e Educação (25%) — SI-114. */
+    indices: (exercicio?: number) =>
+      request<IndicesConstitucionais>(`/pagamentos/indices${qs({ exercicio })}`),
+    /** O catálogo de receitas da base e o que já foi lançado no exercício. */
+    receitasIndices: (exercicio: number) =>
+      request<ReceitasIndice>(`/pagamentos/indices/receitas${qs({ exercicio })}`),
+    /** Os valores BRUTOS de um mês, por tipo; `null` apaga o tipo. */
+    gravarReceitasIndices: (exercicio: number, mes: number, valores: Record<string, string | null>) =>
+      request<void>(`/pagamentos/indices/receitas/${exercicio}/${mes}`, {
+        method: "PUT",
+        body: JSON.stringify({ valores }),
+      }),
     /** Por secretaria e maiores credores da Visão geral (SI-108). */
     secretariasCredores: (unidade?: number) =>
       request<SecretariasCredores>(`/pagamentos/panorama/secretarias-credores${qs({ unidade })}`),

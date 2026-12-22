@@ -15,6 +15,7 @@ import {
   Layers,
   ListChecks,
   ListOrdered,
+  Scale,
   ScrollText,
   Shield,
   ShieldAlert,
@@ -112,6 +113,11 @@ export const menuPagamentos: MenuModulo = {
           perm: "pagamento_cadastro", lugar: "hub" },
         // Execução orçamentária (O1): dotação, créditos e empenhado.
         { label: "Execução orçamentária", href: "/m/pagamentos/orcamento", icon: Target,
+          anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
+        // SI-114/SI-115: receitas da base dos índices de Saúde e Educação.
+        // Ler é leitura da Despesa (o card da Visão geral); lançar exige
+        // `pagamento_cadastro`/`atualizar`, conferido na própria tela.
+        { label: "Índices constitucionais", href: "/m/pagamentos/indices", icon: Scale,
           anyOf: PERMS_LEITURA_PAGAMENTOS, lugar: "hub" },
         // Relatório de exceções: leitura ampla de propósito no router — quem
         // audita não é necessariamente quem autoriza ou paga.

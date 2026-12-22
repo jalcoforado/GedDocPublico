@@ -84,9 +84,30 @@ class FonteRecursos(Base):
     exercicio: Mapped[int | None] = mapped_column(Integer, nullable=True)
     esfera_origem: Mapped[str | None] = mapped_column(String(20), nullable=True)
     tipo_vinculacao: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # SI-114 — a despesa PAGA com esta fonte conta para o índice de Saúde ou de
+    # Educação (recurso próprio). Nulo = não conta para índice nenhum.
+    indice_aplicacao: Mapped[str | None] = mapped_column(String(20), nullable=True)
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ATIVA")
     vigencia_inicio: Mapped[date | None] = mapped_column(Date, nullable=True)
     vigencia_fim: Mapped[date | None] = mapped_column(Date, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    atualizado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+
+class ReceitaIndice(Base):
+    """SI-114 — valor BRUTO de uma receita da base dos índices constitucionais
+    num mês (0173). `tipo` é chave de `services/pagamentos_indices.TIPOS`."""
+    __tablename__ = "receita_indice"
+    __table_args__ = {"schema": "pagamentos"}
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("aprimora_py.tenant.id"), nullable=False)
+    exercicio: Mapped[int] = mapped_column(Integer, nullable=False)
+    mes: Mapped[int] = mapped_column(Integer, nullable=False)
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    valor: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    id_usuario: Mapped[int | None] = mapped_column(ForeignKey("utils.usuario.id"), nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     atualizado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

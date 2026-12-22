@@ -247,9 +247,12 @@ async def listar_fontes(db: AsyncSession, *, tenant_id: int) -> list[FonteRecurs
 
 async def criar_fonte(db: AsyncSession, *, tenant_id: int, payload: FonteCreate) -> FonteRecursos:
     await _codigo_unico(db, FonteRecursos, tenant_id=tenant_id, codigo=payload.codigo)
-    f = FonteRecursos(tenant_id=tenant_id, criado_em=_utcnow(),
-                       codigo=payload.codigo, descricao=payload.descricao,
-                       grupos_despesa_permitidos=[g for g in payload.grupos_despesa_permitidos])
+    # Todos os campos do formulário. Até 21/12/2026 só código, descrição e
+    # grupos eram gravados: exercício, esfera, vinculação, situação, vigência
+    # (e o índice do SI-114) se perdiam em silêncio na criação.
+    dados = payload.model_dump()
+    dados["grupos_despesa_permitidos"] = list(payload.grupos_despesa_permitidos)
+    f = FonteRecursos(tenant_id=tenant_id, criado_em=_utcnow(), **dados)
     db.add(f); await db.commit(); await db.refresh(f)
     return f
 

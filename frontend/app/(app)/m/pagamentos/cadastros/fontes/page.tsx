@@ -29,6 +29,10 @@ const GRUPO_LABELS: Record<string, string> = {
 };
 
 type SituacaoFonte = "ATIVA" | "SUSPENSA" | "ENCERRADA";
+/** SI-114: para qual índice constitucional conta a despesa paga com a fonte. */
+type IndiceFonte = "" | "SAUDE" | "EDUCACAO";
+
+const INDICE_LABELS: Record<string, string> = { SAUDE: "Saúde (15%)", EDUCACAO: "Educação (25%)" };
 
 interface FormState {
   codigo: string;
@@ -37,6 +41,7 @@ interface FormState {
   exercicio: string;
   esfera_origem: string;
   tipo_vinculacao: string;
+  indice_aplicacao: IndiceFonte;
   situacao: SituacaoFonte;
   vigencia_inicio: string;
   vigencia_fim: string;
@@ -44,7 +49,7 @@ interface FormState {
 
 const EMPTY: FormState = {
   codigo: "", descricao: "", grupos_despesa_permitidos: [],
-  exercicio: "", esfera_origem: "", tipo_vinculacao: "", situacao: "ATIVA",
+  exercicio: "", esfera_origem: "", tipo_vinculacao: "", indice_aplicacao: "", situacao: "ATIVA",
   vigencia_inicio: "", vigencia_fim: "",
 };
 
@@ -84,6 +89,7 @@ export default function FontesPage() {
       exercicio: f.exercicio != null ? String(f.exercicio) : "",
       esfera_origem: f.esfera_origem ?? "",
       tipo_vinculacao: f.tipo_vinculacao ?? "",
+      indice_aplicacao: f.indice_aplicacao ?? "",
       situacao: f.situacao ?? "ATIVA",
       vigencia_inicio: f.vigencia_inicio ?? "",
       vigencia_fim: f.vigencia_fim ?? "",
@@ -111,6 +117,7 @@ export default function FontesPage() {
         exercicio: form.exercicio ? Number(form.exercicio) : null,
         esfera_origem: form.esfera_origem.trim() || null,
         tipo_vinculacao: form.tipo_vinculacao.trim() || null,
+        indice_aplicacao: form.indice_aplicacao || null,
         situacao: form.situacao,
         vigencia_inicio: form.vigencia_inicio || null,
         vigencia_fim: form.vigencia_fim || null,
@@ -185,15 +192,16 @@ export default function FontesPage() {
             <TH>Código</TH>
             <TH>Descrição</TH>
             <TH>Grupos permitidos</TH>
+            <TH>Índice</TH>
             <TH className="text-right">Ações</TH>
           </TR>
         </THead>
         <TBody>
           {listQ.isLoading &&
-            Array.from({ length: 3 }).map((_, i) => <SkeletonRow key={i} cols={4} />)}
+            Array.from({ length: 3 }).map((_, i) => <SkeletonRow key={i} cols={5} />)}
           {!listQ.isLoading && fontes.length === 0 && (
             <TR>
-              <TD colSpan={4} className="p-0">
+              <TD colSpan={5} className="p-0">
                 <EmptyState
                   icon={BookOpen}
                   title="Nenhuma fonte de recursos cadastrada"
@@ -216,6 +224,7 @@ export default function FontesPage() {
               <TD>
                 {f.grupos_despesa_permitidos.map((g) => GRUPO_LABELS[g] ?? g).join(", ") || "—"}
               </TD>
+              <TD>{f.indice_aplicacao ? INDICE_LABELS[f.indice_aplicacao] : "—"}</TD>
               <TD className="text-right">
                 <AcoesDaLinha
                   acoes={[
@@ -301,6 +310,27 @@ export default function FontesPage() {
             ]}
             moldura={false}
           />
+
+          {/* SI-114: a despesa PAGA com a fonte entra no aplicado do índice.
+              Só recurso próprio: SUS, Fundeb recebido e convênios não contam. */}
+          <div className="space-y-1.5">
+            <EscolhaSegmentada
+              nome="fonte-indice"
+              titulo="Conta para o índice constitucional de"
+              valor={form.indice_aplicacao}
+              onChange={(i) => setForm({ ...form, indice_aplicacao: i })}
+              opcoes={[
+                { valor: "", rotulo: "Nenhum" },
+                { valor: "SAUDE", rotulo: "Saúde (15%)" },
+                { valor: "EDUCACAO", rotulo: "Educação (25%)" },
+              ]}
+              moldura={false}
+            />
+            <p className="text-xs text-foreground-muted">
+              Marque só fonte de recurso próprio aplicado na área. Fonte de SUS, Fundeb recebido ou
+              convênio fica em &ldquo;Nenhum&rdquo;.
+            </p>
+          </div>
 
           <div className="space-y-4 border-t border-border pt-4">
             <p className="text-sm font-semibold text-foreground">

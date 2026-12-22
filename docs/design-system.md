@@ -358,10 +358,34 @@ mesa**.
   no fragmento `depoisDasEtapas` de `app/(app)/m/pagamentos/page.tsx`, logo
   depois de `CaixaDaVisaoGeral` (o lugar está marcado com comentário), nesta
   ordem: **secretarias e credores (SI-108, já entrou: ver abaixo)** e **índices constitucionais
-  (SI-114, com a classificação do SI-115)**. Ficam antes dos gráficos de
+  (SI-114/SI-115, já entrou: ver abaixo)**. Ficam antes dos gráficos de
   espera e ritmo.
 - Fora: a ordem cronológica de pagamento não entra no painel (ainda não foi
   implantada).
+
+### Índices constitucionais na Visão geral de Despesa (SI-114/SI-115)
+
+Pedido do Ramom (17/12), com a classificação que ele mandou em 21/12 ("Forma
+de cálculo da aplicação mínima — Saúde/Educação"): **Saúde ≥ 15%** e
+**Educação ≥ 25%** da receita de impostos e transferências. O FUNDEB 70%
+ficou fora por decisão do PO. Componente
+`components/pagamentos/IndicesConstitucionais.tsx`, serviço
+`services/pagamentos_indices.py` (o catálogo de receitas mora lá), tela de
+lançamento `/m/pagamentos/indices`.
+
+- **Base = receitas lançadas à mão, pelo valor BRUTO.** O banco credita FPM,
+  ICMS e IPVA já sem os 20% do Fundeb, então o extrato não serve: a
+  tesouraria lança o mês a partir do demonstrativo da contabilidade.
+- **Aplicado = despesa PAGA** (decisão do PO) com fonte marcada em Fontes de
+  recursos › "Conta para o índice constitucional de". Na Educação, somam-se
+  os 20% retidos para o Fundeb, que já contam.
+- **Corte:** a despesa é contada até o fim do último mês com receita lançada,
+  para não comparar gasto de dezembro com receita só até novembro. O card diz
+  "calculado até".
+- Sem receita lançada o card explica o que falta em vez de mostrar 0%; fonte
+  não marcada vira aviso, porque o aplicado zerado seria lido como "nada foi
+  gasto".
+- É do município: não recorta por secretaria.
 
 ### Secretarias e maiores credores na Visão geral de Despesa (SI-108)
 

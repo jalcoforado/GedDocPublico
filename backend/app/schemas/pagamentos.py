@@ -92,6 +92,10 @@ class NaturezaOut(BaseModel):
 
 
 # ---------- fonte_recursos ----------
+# SI-114 — índice constitucional para o qual a despesa paga com a fonte conta.
+IndiceAplicacao = Literal["SAUDE", "EDUCACAO"]
+
+
 class FonteCreate(BaseModel):
     codigo: str = Field(min_length=1, max_length=20)
     descricao: str = Field(min_length=1, max_length=200)
@@ -99,6 +103,8 @@ class FonteCreate(BaseModel):
     exercicio: int | None = None
     esfera_origem: str | None = Field(default=None, max_length=20)
     tipo_vinculacao: str | None = Field(default=None, max_length=30)
+    # SI-114 — a despesa paga com a fonte conta para este índice (recurso próprio).
+    indice_aplicacao: IndiceAplicacao | None = None
     situacao: SituacaoFonte = "ATIVA"
     vigencia_inicio: date | None = None
     vigencia_fim: date | None = None
@@ -111,6 +117,7 @@ class FonteUpdate(BaseModel):
     exercicio: int | None = None
     esfera_origem: str | None = Field(default=None, max_length=20)
     tipo_vinculacao: str | None = Field(default=None, max_length=30)
+    indice_aplicacao: IndiceAplicacao | None = None
     situacao: SituacaoFonte | None = None
     vigencia_inicio: date | None = None
     vigencia_fim: date | None = None
@@ -121,6 +128,7 @@ class FonteOut(BaseModel):
     id: int; codigo: str; descricao: str; grupos_despesa_permitidos: list[str]
     exercicio: int | None = None; esfera_origem: str | None = None
     tipo_vinculacao: str | None = None; situacao: SituacaoFonte = "ATIVA"
+    indice_aplicacao: IndiceAplicacao | None = None
     vigencia_inicio: date | None = None; vigencia_fim: date | None = None
     criado_em: datetime; atualizado_em: datetime | None
 
@@ -1548,3 +1556,58 @@ class ParcelaElegivelOut(ParcelaOut):
 
 class RetornoLoteIn(BaseModel):
     retornos: list[RetornoParcelaIn] = Field(min_length=1)
+
+
+# ---------- índices constitucionais (SI-114/SI-115) ----------
+class TipoReceitaIndiceOut(BaseModel):
+    """Uma receita do catálogo do Ramom: em que base entra e se o Fundeb retém 20%."""
+    chave: str
+    rotulo: str
+    base_saude: bool
+    base_educacao: bool
+    retencao_fundeb: bool
+
+
+class LancamentoReceitaIndice(BaseModel):
+    mes: int
+    tipo: str
+    valor: Decimal
+
+
+class ReceitasIndiceOut(BaseModel):
+    exercicio: int
+    tipos: list[TipoReceitaIndiceOut]
+    lancamentos: list[LancamentoReceitaIndice]
+
+
+class ReceitasDoMesIn(BaseModel):
+    """Os valores BRUTOS do mês, por tipo. Tipo ausente fica como está; valor
+    nulo apaga o lançamento daquele tipo."""
+    valores: dict[str, Decimal | None]
+
+
+class IndiceOut(BaseModel):
+    """Um índice (Saúde 15% ou Educação 25%) no exercício, até `calculado_ate`."""
+    chave: Literal["saude", "educacao"]
+    rotulo: str
+    minimo_pct: Decimal
+    base: Decimal
+    minimo: Decimal
+    aplicado: Decimal
+    # Educação: os 20% retidos para o Fundeb já contam como aplicados.
+    retencao_fundeb: Decimal = Decimal("0")
+    aplicado_proprio: Decimal
+    percentual: Decimal | None
+    falta: Decimal
+    atingido: bool
+
+
+class IndicesOut(BaseModel):
+    exercicio: int
+    calculado_ate: date | None
+    meses_lancados: list[int]
+    indices: list[IndiceOut]
+    # Nenhuma fonte marcada para o índice: o "aplicado" próprio sai zero e a
+    # tela avisa, em vez de afirmar que nada foi gasto.
+    fontes_saude: int
+    fontes_educacao: int

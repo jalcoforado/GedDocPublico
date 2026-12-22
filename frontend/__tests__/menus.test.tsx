@@ -133,6 +133,8 @@ const PERMISSOES_ESPERADAS: Record<string, { perm?: string; anyOf?: string[] }> 
   "/m/pagamentos/catalogo": { anyOf: PERMS_LEITURA_PAGAMENTOS },
   // Execução orçamentária (O1): leitura ampla, como as demais visões.
   "/m/pagamentos/orcamento": { anyOf: PERMS_LEITURA_PAGAMENTOS },
+  // SI-114/SI-115: índices de Saúde e Educação; lançar receita é conferido na tela.
+  "/m/pagamentos/indices": { anyOf: PERMS_LEITURA_PAGAMENTOS },
   "/m/pagamentos/excecoes": {
     anyOf: ["pagamento_solicitar", "pagamento_gerir", "pagamento_validar",
             "pagamento_autorizar", "pagamento_pagar", "pagamento_auditar",
