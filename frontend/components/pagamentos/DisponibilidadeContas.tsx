@@ -3,7 +3,7 @@
 import { AlertTriangle, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { Select } from "@/components/ui/select";
@@ -134,27 +134,6 @@ function BarraDaConta({ l }: { l: Linha }) {
   );
 }
 
-function TooltipRosca({
-  active,
-  payload,
-  total,
-}: {
-  active?: boolean;
-  payload?: { name: string; value: number }[];
-  total: number;
-}) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0];
-  return (
-    <div className="rounded-md border border-border bg-surface-1 px-3 py-2 text-xs shadow-md">
-      <p className="font-semibold text-foreground">{p.name}</p>
-      <p className="tabular-nums text-foreground-muted">
-        {fmtBRL(p.value)} · {fmtPct(pct(p.value, total))}
-      </p>
-    </div>
-  );
-}
-
 /**
  * A leitura do rodapé, tirada do PRÓPRIO dado — nunca frase pronta.
  *
@@ -260,6 +239,12 @@ export function DisponibilidadeContas({
     { name: "Bloqueado", value: totais.bloqueado, cor: GRAFICO.neutro },
   ].filter((f) => f.value > 0);
 
+  // A fatia apontada (mouse na rosca ou na legenda). O CENTRO passa a dizer
+  // dela, em vez de uma caixa flutuante: numa rosca de 210 px a caixa caía
+  // em cima do "Saldo total" e escondia o número que a pessoa procura.
+  const [ativa, setAtiva] = useState<number | null>(null);
+  const fatiaAtiva = ativa !== null ? fatias[ativa] : undefined;
+
   const emRisco = ordenadas.filter((l) => l.insuficiencia > 0);
 
   const semVinculacao = itens.filter((c) => !c.fonte_vinculacao).length;
@@ -330,28 +315,57 @@ export function DisponibilidadeContas({
                   paddingAngle={2}
                   stroke="none"
                   isAnimationActive={false}
+                  onMouseEnter={(_, i) => setAtiva(i)}
+                  onMouseLeave={() => setAtiva(null)}
                 >
-                  {fatias.map((f) => (
-                    <Cell key={f.name} fill={f.cor} />
+                  {fatias.map((f, i) => (
+                    <Cell
+                      key={f.name}
+                      fill={f.cor}
+                      fillOpacity={ativa === null || ativa === i ? 1 : 0.35}
+                    />
                   ))}
                 </Pie>
-                <Tooltip content={<TooltipRosca total={totais.saldo} />} />
               </PieChart>
             </ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <Wallet className="mb-1 h-4 w-4 text-foreground-subtle" aria-hidden="true" />
-              <span className="font-display text-xl font-bold leading-tight tabular-nums text-foreground">
-                {fmtCompacto(totais.saldo)}
-              </span>
-              <span className="text-[11px] uppercase tracking-wide text-foreground-muted">
-                Saldo total
-              </span>
+            <div
+              data-testid="centro-rosca"
+              className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center"
+            >
+              {fatiaAtiva ? (
+                <>
+                  <span className="text-[11px] uppercase tracking-wide text-foreground-muted">
+                    {fatiaAtiva.name}
+                  </span>
+                  <span className="font-display text-xl font-bold leading-tight tabular-nums text-foreground">
+                    {fmtCompacto(fatiaAtiva.value)}
+                  </span>
+                  <span className="text-[11px] tabular-nums text-foreground-muted">
+                    {fmtPct(pct(fatiaAtiva.value, totais.saldo))} do saldo
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Wallet className="mb-1 h-4 w-4 text-foreground-subtle" aria-hidden="true" />
+                  <span className="font-display text-xl font-bold leading-tight tabular-nums text-foreground">
+                    {fmtCompacto(totais.saldo)}
+                  </span>
+                  <span className="text-[11px] uppercase tracking-wide text-foreground-muted">
+                    Saldo total
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
           <ul className="space-y-2.5">
-            {fatias.map((f) => (
-              <li key={f.name} className="flex items-center gap-3">
+            {fatias.map((f, i) => (
+              <li
+                key={f.name}
+                className="flex items-center gap-3"
+                onMouseEnter={() => setAtiva(i)}
+                onMouseLeave={() => setAtiva(null)}
+              >
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: f.cor }}

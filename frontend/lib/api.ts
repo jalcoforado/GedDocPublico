@@ -73,8 +73,14 @@ export interface MeResponse {
   /** SI-112 — false = o tutorial inicial abre sozinho nesta entrada. */
   tutorial_visto: boolean;
   is_super_usuario: boolean;
-  /** SI-111 — caminho da tela inicial do perfil; nulo = `/home`. */
+  /** SI-111 — caminho da tela inicial (a da pessoa, senão a do perfil); nulo = `/home`. */
   tela_inicial?: string | null;
+  /** Meu perfil › "Minha tela inicial": a chave que a pessoa escolheu; nulo = segue a do perfil. */
+  tela_inicial_escolhida?: string | null;
+  /** Nome da tela do perfil, para a opção "Padrão do perfil"; nulo = Início. */
+  tela_inicial_do_perfil?: string | null;
+  /** O cardápio de Meu perfil: só as telas que a pessoa alcança. */
+  telas_iniciais?: { chave: string; rotulo: string }[];
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
    * `id_unidade_trabalho` depois de um "alterar setor"). */
@@ -4572,6 +4578,9 @@ export const api = {
   removerFoto: () => request<void>("/auth/me/foto", { method: "DELETE" }),
   /** SI-112 — terminou ou pulou o tutorial inicial: não abre mais sozinho. */
   marcarTutorialVisto: () => request<void>("/auth/me/tutorial-visto", { method: "PUT" }),
+  /** Meu perfil › "Minha tela inicial": a chave escolhida, ou `null` para seguir a do perfil. */
+  escolherTelaInicial: (tela_inicial: string | null) =>
+    request<void>("/auth/me/tela-inicial", { method: "PUT", body: JSON.stringify({ tela_inicial }) }),
   alterarSenha: (senha_atual: string, nova_senha: string) =>
     request<void>("/auth/alterar-senha", {
       method: "POST",

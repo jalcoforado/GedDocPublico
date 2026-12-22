@@ -42,6 +42,8 @@ from ..schemas.auth import (
     LotacaoOut,
     MeResponse,
     PermissaoItem,
+    TelaInicialOpcao,
+    TelaInicialPessoal,
     TrocarLotacaoRequest,
 )
 from ..services import conta_email, conta_tokens
@@ -51,7 +53,13 @@ from ..services.foto_usuario import url_da_foto
 from ..services.google_oauth_flow import GoogleOAuthFlow, OutroUsuarioError
 from ..services.minutas import criar_google_doc_para_minuta, obter_minuta_autorizada
 from ..services.permissoes import listar_lotacoes, load_permissions, resolver_unidade_ativa
-from ..services.tela_inicial import href_da_tela_inicial, tela_inicial_do_login
+from ..services.tela_inicial import (
+    TELA_POR_CHAVE,
+    alcanca,
+    href_da_tela_inicial,
+    tela_inicial_do_login,
+    telas_alcancaveis,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -347,7 +355,7 @@ async def me(
         foto_url=url_da_foto(user.id, user.foto_arquivo),
         tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
-        tela_inicial=href_da_tela_inicial(perms),
+        **_campos_tela_inicial(user, perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,
@@ -361,6 +369,51 @@ async def me(
         unidade_contexto_id=unidade_ativa,
         lotacoes=[LotacaoOut(id=l.id, nome=l.nome, principal=l.principal) for l in lotacoes],
     )
+
+
+def _campos_tela_inicial(user: Usuario, perms) -> dict:
+    """Os campos de tela inicial do `MeResponse` (SI-111 + escolha pessoal)."""
+    do_perfil = TELA_POR_CHAVE.get(perms.tela_inicial or "")
+    return {
+        "tela_inicial": href_da_tela_inicial(perms, escolhida=user.tela_inicial),
+        "tela_inicial_escolhida": user.tela_inicial,
+        "tela_inicial_do_perfil": (
+            do_perfil.rotulo if do_perfil is not None and alcanca(do_perfil, perms) else None
+        ),
+        "telas_iniciais": [
+            TelaInicialOpcao(chave=t.chave, rotulo=t.rotulo) for t in telas_alcancaveis(perms)
+        ],
+    }
+
+
+@router.put("/me/tela-inicial", status_code=status.HTTP_204_NO_CONTENT)
+async def escolher_tela_inicial(
+    payload: TelaInicialPessoal,
+    request: Request,
+    user: Usuario = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    tenant_id: int = Depends(require_tenant_id),
+) -> None:
+    """Meu perfil › "Minha tela inicial": a PRÓPRIA pessoa escolhe para onde o
+    login a leva. Vence a tela do perfil. Só aceita tela que ela alcança hoje;
+    nulo volta ao padrão do perfil."""
+    if payload.tela_inicial is not None:
+        tela = TELA_POR_CHAVE.get(payload.tela_inicial)
+        perms = await load_permissions(
+            db, user.id, tenant_id=tenant_id,
+            id_unidade_contexto=await ler_unidade_contexto(request, db),
+        )
+        if tela is None or not alcanca(tela, perms):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Escolha uma das telas da lista.",
+            )
+    await db.execute(
+        update(Usuario)
+        .where(Usuario.id == user.id, Usuario.tenant_id == tenant_id)
+        .values(tela_inicial=payload.tela_inicial)
+    )
+    await db.commit()
 
 
 @router.put("/me/tutorial-visto", status_code=status.HTTP_204_NO_CONTENT)
@@ -434,7 +487,7 @@ async def trocar_lotacao_ativa(
         foto_url=url_da_foto(user.id, user.foto_arquivo),
         tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
-        tela_inicial=href_da_tela_inicial(perms),
+        **_campos_tela_inicial(user, perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,

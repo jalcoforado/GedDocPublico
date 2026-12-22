@@ -113,6 +113,10 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     # SI-112 — marcar o tutorial inicial como visto na PRÓPRIA conta (sem id na
     # rota): todo usuário passa por ele, qualquer que seja a permissão.
     ("PUT", "/api/v2/auth/me/tutorial-visto"),
+    # Meu perfil › "Minha tela inicial" (complemento do SI-111): escolha sobre
+    # a PRÓPRIA conta, sem id na rota; a chave é conferida contra as telas que
+    # a pessoa já alcança (422 se não), então não abre porta nenhuma.
+    ("PUT", "/api/v2/auth/me/tela-inicial"),
     # SI-93 — ver a foto de um colega é ver o avatar dele, que aparece em toda
     # tela; exigir transação esconderia o rosto de quem a pessoa trabalha junto.
     # O tenant é conferido (usuário de outro município dá 404).

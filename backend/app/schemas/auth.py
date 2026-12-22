@@ -49,6 +49,18 @@ class LotacaoOut(BaseModel):
     principal: bool
 
 
+class TelaInicialOpcao(BaseModel):
+    chave: str
+    rotulo: str
+
+
+class TelaInicialPessoal(BaseModel):
+    """Meu perfil › "Minha tela inicial". Nulo volta ao padrão do perfil; a
+    chave é conferida contra as telas que a pessoa alcança (422 se não)."""
+
+    tela_inicial: str | None = None
+
+
 class MeResponse(BaseModel):
     id: int
     nome: str
@@ -63,6 +75,12 @@ class MeResponse(BaseModel):
     is_super_usuario: bool
     # SI-111 — como no login; a troca obrigatória de senha segue para cá.
     tela_inicial: str | None = None
+    # Meu perfil › "Minha tela inicial": a chave que a pessoa escolheu (nulo =
+    # segue a do perfil), o nome da tela do perfil (para a opção "Padrão do
+    # perfil") e o cardápio, só com as telas que ela alcança.
+    tela_inicial_escolhida: str | None = None
+    tela_inicial_do_perfil: str | None = None
+    telas_iniciais: list[TelaInicialOpcao] = []
     permissoes: list[PermissaoItem]
     # E1 — lotação ATIVA da sessão (claim do JWT) e o cardápio de lotações
     # (principal + secundárias) que o usuário pode escolher no "alterar

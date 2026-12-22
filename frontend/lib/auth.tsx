@@ -20,6 +20,8 @@ interface AuthContextValue {
   atualizarFoto: (foto: Blob | null) => Promise<void>;
   /** SI-112 — terminou ou pulou o tutorial inicial. */
   marcarTutorialVisto: () => void;
+  /** Meu perfil › "Minha tela inicial". `null` volta ao padrão do perfil. */
+  escolherTelaInicial: (chave: string | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -102,6 +104,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     mudarSessao({ foto_url });
   }
 
+  async function escolherTelaInicial(chave: string | null) {
+    await api.escolherTelaInicial(chave);
+    // O servidor decide o caminho efetivo (a escolha só vale se a pessoa
+    // alcança a tela): relê a sessão em vez de adivinhar aqui.
+    const atualizado = await api.me();
+    guardarSessao(atualizado);
+    setUser(atualizado);
+    setPerms(atualizado);
+  }
+
   function marcarTutorialVisto() {
     mudarSessao({ tutorial_visto: true });
     // Se a gravação falhar, o tutorial só aparece de novo na próxima entrada.
@@ -110,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, perms, loading, logout, can, trocarLotacao, atualizarFoto, marcarTutorialVisto }}
+      value={{ user, perms, loading, logout, can, trocarLotacao, atualizarFoto, marcarTutorialVisto, escolherTelaInicial }}
     >
       {children}
     </AuthContext.Provider>

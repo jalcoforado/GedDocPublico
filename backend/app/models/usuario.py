@@ -28,6 +28,9 @@ class Usuario(Base):
     # SI-112 — quando a pessoa viu (ou pulou) o tutorial inicial. Nulo = ele
     # abre sozinho na próxima entrada.
     tutorial_visto_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Tela inicial escolhida pela própria pessoa em Meu perfil (chave de
+    # `services/tela_inicial.py`). Nulo = vale a do perfil. Vence a do perfil.
+    tela_inicial: Mapped[str | None] = mapped_column(String(40), nullable=True)
     app: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Fase 16 — necessário pra canal whatsapp. Formato livre (sugerido E.164).
     telefone: Mapped[str | None] = mapped_column(String(20), nullable=True)

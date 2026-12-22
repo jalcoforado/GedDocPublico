@@ -13,6 +13,7 @@ import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenh
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { useBranding } from "@/lib/branding";
@@ -262,6 +263,7 @@ function AbaConta({ onFechar }: { onFechar: () => void }) {
         ))}
       </dl>
     </SecaoPerfil>
+    <MinhaTelaInicial />
     {tutorial && (
       <SecaoPerfil
         titulo="Tutorial"
@@ -280,6 +282,56 @@ function AbaConta({ onFechar }: { onFechar: () => void }) {
       </SecaoPerfil>
     )}
     </>
+  );
+}
+
+/**
+ * "Minha tela inicial" (complemento do SI-111): para onde o login leva a
+ * pessoa. Vence a tela do perfil; "Padrão do perfil" volta a ela. O cardápio
+ * vem do servidor, só com as telas que a pessoa alcança — escolher uma tela
+ * que dá erro não é opção.
+ */
+export function MinhaTelaInicial() {
+  const { user, escolherTelaInicial } = useAuth();
+  const [estado, setEstado] = useState<"parado" | "salvando" | "salvo" | "erro">("parado");
+  const opcoes = user?.telas_iniciais ?? [];
+  if (!user || opcoes.length === 0) return null;
+  const padrao = user.tela_inicial_do_perfil ?? "Início";
+  return (
+    <SecaoPerfil
+      titulo="Tela inicial"
+      descricao="A tela que abre quando você entra no sistema. Sem escolha, vale a do seu perfil."
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          aria-label="Minha tela inicial"
+          className="w-auto min-w-[16rem]"
+          value={user.tela_inicial_escolhida ?? ""}
+          disabled={estado === "salvando"}
+          onChange={async (e) => {
+            setEstado("salvando");
+            try {
+              await escolherTelaInicial(e.target.value || null);
+              setEstado("salvo");
+            } catch {
+              setEstado("erro");
+            }
+          }}
+        >
+          <option value="">Padrão do perfil ({padrao})</option>
+          {opcoes.map((t) => (
+            <option key={t.chave} value={t.chave}>
+              {t.rotulo}
+            </option>
+          ))}
+        </Select>
+        <span role="status" className="text-xs text-foreground-muted">
+          {estado === "salvando" && "Salvando…"}
+          {estado === "salvo" && "Salvo. Vale a partir da próxima entrada."}
+          {estado === "erro" && <span className="text-danger">Não foi possível salvar. Tente de novo.</span>}
+        </span>
+      </div>
+    </SecaoPerfil>
   );
 }
 
