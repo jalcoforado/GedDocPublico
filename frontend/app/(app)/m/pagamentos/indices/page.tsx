@@ -32,7 +32,7 @@ const MESES = [
 function ondeEntra(t: TipoReceitaIndice): string {
   const base =
     t.base_saude && t.base_educacao ? "Saúde e Educação" : t.base_educacao ? "Só Educação" : "Só Saúde";
-  return t.retencao_fundeb ? `${base} · Fundeb retém 20%` : base;
+  return t.retencao_fundeb ? `${base} · 20% já vão ao Fundeb e contam como gasto na Educação` : base;
 }
 
 export default function IndicesPage() {
@@ -105,11 +105,18 @@ export default function IndicesPage() {
       <section className="space-y-4 rounded-card border border-border bg-surface-1 p-5 shadow-card">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-foreground">Receitas da base</h2>
+            <h2 className="font-display text-base font-semibold text-foreground">
+              Quanto a prefeitura arrecadou
+            </h2>
             <p className="mt-1 max-w-2xl text-sm text-foreground-muted">
-              Informe o valor <strong>bruto</strong> de cada receita no mês, antes dos 20% retidos para
-              o Fundeb (o banco credita FPM, ICMS e IPVA já descontados). Taxas, SUS, convênios e Fundeb
-              recebido não entram.
+              Informe o que entrou de cada imposto no mês. <strong>Não é gasto</strong>: é sobre esse
+              total que a lei calcula os 15% da Saúde e os 25% da Educação. Quanto mais a prefeitura
+              arrecada, maior o mínimo que ela precisa gastar.
+            </p>
+            <p className="mt-1 max-w-2xl text-xs text-foreground-subtle">
+              Use o valor <strong>bruto</strong>, antes dos 20% do Fundeb (o banco credita FPM, ICMS e
+              IPVA já descontados), copiado do relatório da contabilidade. Taxas, SUS, convênios e
+              Fundeb recebido não entram.
             </p>
           </div>
           <div className="flex gap-3">
@@ -148,7 +155,7 @@ export default function IndicesPage() {
           <THead>
             <TR>
               <TH>Receita</TH>
-              <TH>Entra em</TH>
+              <TH>Usada para calcular o mínimo de</TH>
               <TH className="w-56 text-right">Valor bruto no mês</TH>
             </TR>
           </THead>

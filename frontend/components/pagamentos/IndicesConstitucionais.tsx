@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * que ele mandou em 21/12 (`services/pagamentos_indices.py`).
  *
  * - O mínimo é sobre a receita de impostos e transferências LANÇADA na tela
- *   "Receitas dos índices"; sem lançamento, o card diz isso em vez de 0%.
+ *   "Quanto a prefeitura arrecadou" (tela Índices constitucionais); sem lançamento, o card diz isso em vez de 0%.
  * - O aplicado é a despesa PAGA com fonte marcada para o índice; na
  *   Educação, mais os 20% retidos para o Fundeb.
  * - Não recorta por secretaria: o índice é do município.
@@ -82,7 +82,7 @@ function Indice({ indice }: { indice: IndiceConstitucional }) {
         </p>
       )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 pt-2 text-xs">
-        <dt className="text-foreground-muted">Receita da base</dt>
+        <dt className="text-foreground-muted">Arrecadação no ano (base do cálculo)</dt>
         <dd className="text-right tabular-nums text-foreground">{fmtMoeda(indice.base)}</dd>
         <dt className="text-foreground-muted">Mínimo a aplicar</dt>
         <dd className="text-right tabular-nums text-foreground">{fmtMoeda(indice.minimo)}</dd>
@@ -140,7 +140,7 @@ export function IndicesConstitucionais({ semAtalho = false }: { semAtalho?: bool
       {dados && !dados.calculado_ate && (
         <p className="text-sm text-foreground-muted">
           O mínimo é calculado sobre a receita de impostos e transferências do município. Lance os
-          valores de cada mês em &ldquo;Receitas dos índices&rdquo; para o cálculo aparecer aqui.
+          valores de cada mês em &ldquo;Quanto a prefeitura arrecadou&rdquo;, na tela Índices constitucionais, para o cálculo aparecer aqui.
         </p>
       )}
       {dados && dados.calculado_ate && (
