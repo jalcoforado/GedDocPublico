@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
+from app.utils.relogio import hoje_brasilia
 from app.auth.jwt import build_cidadao_payload, encode_token, get_jwt_secret
 from app.main import app
 from app.models import OcorrenciaTipo, UsuarioExterno
@@ -159,7 +160,7 @@ async def test_excluir_tipo_em_uso_da_409(admin_engine):
                 db, tenant_id=t.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo.id, origem="fiscalizacao",
-                    data_fato=date.today(), descricao="Fato X",
+                    data_fato=hoje_brasilia(), descricao="Fato X",
                     id_empresa=id_emp,
                 ),
                 id_usuario=None,
@@ -184,7 +185,7 @@ async def test_tipo_inativo_permanece_em_ocorrencia_antiga(admin_engine):
                 db, tenant_id=t.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo.id, origem="fiscalizacao",
-                    data_fato=date.today(), descricao="Fato Y",
+                    data_fato=hoje_brasilia(), descricao="Fato Y",
                     id_empresa=id_emp,
                 ),
                 id_usuario=None,
@@ -221,7 +222,7 @@ async def test_registrar_no_balcao_sem_alvo_da_422(admin_engine):
                     db, tenant_id=t.id,
                     payload=OcorrenciaCreate(
                         id_tipo=tipo.id, origem="fiscalizacao",
-                        data_fato=date.today(), descricao="Sem alvo nenhum",
+                        data_fato=hoje_brasilia(), descricao="Sem alvo nenhum",
                     ),
                     id_usuario=None,
                     exigir_alvo=True,
@@ -244,7 +245,7 @@ async def test_registrar_com_alvo_cross_tenant_da_404(admin_engine):
                     db, tenant_id=a.id,
                     payload=OcorrenciaCreate(
                         id_tipo=tipo_a.id, origem="fiscalizacao",
-                        data_fato=date.today(), descricao="Alvo alheio",
+                        data_fato=hoje_brasilia(), descricao="Alvo alheio",
                         id_empresa=id_emp_b,
                     ),
                     id_usuario=None,
@@ -267,7 +268,7 @@ async def test_registrar_cria_ato_registro_na_trilha(admin_engine):
                 db, tenant_id=t.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo.id, origem="fiscalizacao",
-                    data_fato=date.today(), descricao="Fato Z",
+                    data_fato=hoje_brasilia(), descricao="Fato Z",
                     id_empresa=id_emp,
                 ),
                 id_usuario=None,
@@ -307,7 +308,7 @@ async def test_listar_ocorrencias_filtros_e_contagem(admin_engine):
                 db, tenant_id=t.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo.id, origem="fiscalizacao",
-                    data_fato=date.today(), descricao="Recusa de embarque na praça",
+                    data_fato=hoje_brasilia(), descricao="Recusa de embarque na praça",
                     id_empresa=id_emp,
                 ),
                 id_usuario=None,
@@ -316,7 +317,7 @@ async def test_listar_ocorrencias_filtros_e_contagem(admin_engine):
                 db, tenant_id=t.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo.id, origem="denuncia",
-                    data_fato=date.today(), descricao="Outro fato qualquer",
+                    data_fato=hoje_brasilia(), descricao="Outro fato qualquer",
                     referencia_alvo="placa ABC1D23", id_empresa=id_emp,
                 ),
                 id_usuario=None,
@@ -359,7 +360,7 @@ async def test_ocorrencia_de_outro_tenant_da_404(admin_engine):
                 db, tenant_id=a.id,
                 payload=OcorrenciaCreate(
                     id_tipo=tipo_a.id, origem="fiscalizacao",
-                    data_fato=date.today(), descricao="Fato do tenant A",
+                    data_fato=hoje_brasilia(), descricao="Fato do tenant A",
                     id_empresa=id_emp_a,
                 ),
                 id_usuario=None,
@@ -383,7 +384,7 @@ async def _registrar(engine, tenant_id: int, tipo, *, id_empresa=None, exigir_al
             db, tenant_id=tenant_id,
             payload=OcorrenciaCreate(
                 id_tipo=tipo.id, origem="fiscalizacao" if id_empresa else "denuncia",
-                data_fato=date.today(), descricao="Fato para máquina de estados",
+                data_fato=hoje_brasilia(), descricao="Fato para máquina de estados",
                 id_empresa=id_empresa,
             ),
             id_usuario=None,
@@ -925,7 +926,7 @@ async def test_cidadao_registra_denuncia_sem_alvo(admin_engine):
                 db, tenant_id=t.id, cidadao=cidadao,
                 payload=DenunciaCidadaoCreate(
                     id_tipo=tipo.id, descricao="Motorista recusou a corrida",
-                    referencia_alvo="placa ABC1D23", data_fato=date.today(),
+                    referencia_alvo="placa ABC1D23", data_fato=hoje_brasilia(),
                 ),
             )
         assert denuncia.origem == "denuncia"
@@ -951,7 +952,7 @@ async def test_denuncia_com_tipo_inativo_da_422(admin_engine):
                     db, tenant_id=t.id, cidadao=cidadao,
                     payload=DenunciaCidadaoCreate(
                         id_tipo=tipo.id, descricao="Fato qualquer",
-                        data_fato=date.today(),
+                        data_fato=hoje_brasilia(),
                     ),
                 )
         assert e.value.status_code == 422
@@ -974,7 +975,7 @@ async def test_cidadao_so_ve_as_suas(admin_engine):
                     db, tenant_id=t.id, cidadao=cidadao,
                     payload=DenunciaCidadaoCreate(
                         id_tipo=tipo.id, descricao=descricao,
-                        data_fato=date.today(),
+                        data_fato=hoje_brasilia(),
                     ),
                 )
 
@@ -1048,7 +1049,7 @@ async def test_decisao_gera_email_neutro_ao_cidadao(admin_engine):
                 db, tenant_id=t.id, cidadao=cidadao,
                 payload=DenunciaCidadaoCreate(
                     id_tipo=tipo.id, descricao="Veículo sem vistoria",
-                    data_fato=date.today(),
+                    data_fato=hoje_brasilia(),
                 ),
             )
 
@@ -1106,7 +1107,7 @@ async def test_cidadao_sem_email_nao_explode(admin_engine):
                 db, tenant_id=t.id, cidadao=cidadao,
                 payload=DenunciaCidadaoCreate(
                     id_tipo=tipo.id, descricao="Sem e-mail cadastrado",
-                    data_fato=date.today(),
+                    data_fato=hoje_brasilia(),
                 ),
             )
 
@@ -1187,7 +1188,7 @@ def test_ocorrencia_create_rejeita_data_fato_futura():
 
     from pydantic import ValidationError
 
-    amanha = date.today() + timedelta(days=1)
+    amanha = hoje_brasilia() + timedelta(days=1)
     with pytest.raises(ValidationError, match="A data do fato não pode ser futura"):
         OcorrenciaCreate(
             id_tipo=1, origem="fiscalizacao", data_fato=amanha, descricao="Fato X",
@@ -1199,7 +1200,7 @@ def test_denuncia_cidadao_create_rejeita_data_fato_futura():
 
     from pydantic import ValidationError
 
-    amanha = date.today() + timedelta(days=1)
+    amanha = hoje_brasilia() + timedelta(days=1)
     with pytest.raises(ValidationError, match="A data do fato não pode ser futura"):
         DenunciaCidadaoCreate(id_tipo=1, descricao="Fato X", data_fato=amanha)
 
@@ -1213,7 +1214,7 @@ def test_ocorrencia_out_nao_rejeita_data_fato_futura_ja_gravada():
     própria leitura."""
     from datetime import timedelta
 
-    amanha = date.today() + timedelta(days=1)
+    amanha = hoje_brasilia() + timedelta(days=1)
     saida = OcorrenciaOut.model_validate(
         {
             "id": 1, "id_tipo": 1, "origem": "fiscalizacao",

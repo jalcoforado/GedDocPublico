@@ -40,11 +40,13 @@ INSERT INTO utils.unidade_trabalho
 
 -- === Super-usuário admin (senha 'admin123' — bcrypt FIXO de teste) ========
 INSERT INTO utils.usuario
-  (id, tenant_id, nome, email, cpf, senha, senha_bcrypt, id_unidade_trabalho, ativo, excluido)
+  (id, tenant_id, nome, email, cpf, senha, senha_bcrypt, id_unidade_trabalho, ativo, excluido,
+   tutorial_visto_em)
   VALUES (2, 1, 'Usuário Local', 'admin@local.test', '12345678901',
           '0192023a7bbd73250516f069df18b500',
           '$2b$12$qrrZFXHngrtwHvtXckfjy..79ZlmhvSP5N1PX/PbzWNYojWl9Zf0i',
-          3, true, false)
+          -- SI-112: já visto, senão o tutorial inicial abre por cima da tela.
+          3, true, false, now())
   ON CONFLICT (id) DO NOTHING;
 
 -- Grupo nível 0 (Super Usuário) + vínculo → load_permissions.is_super_usuario

@@ -6,7 +6,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Pedido = { situacao_tramitacao?: string[]; page?: number; page_size?: number };
+type Pedido = { situacao_tramitacao?: string[]; page?: number; page_size?: number; unidade?: number };
+
+// A secretaria vem da URL (`?unidade=`, SI-106).
+let busca = "";
 
 let contagem: Record<string, number> = {};
 
@@ -29,12 +32,17 @@ const paginaMock = vi.fn((p?: Pedido) => {
     total, page, page_size: tamanho,
   });
 });
-const contagemMock = vi.fn(() => Promise.resolve(contagem));
+const contagemMock = vi.fn((_q?: string, _unidade?: number) => Promise.resolve(contagem));
+const secretariasMock = vi.fn(() =>
+  Promise.resolve([{ id: 42, nome: "Secretaria de Saúde", sigla: "SMS" }]));
 const listMock = vi.fn(() => Promise.resolve([]));
 
 // As abas de etapa (`AbasSolicitacoes`, menu único) são podadas por permissão.
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ can: () => true }) }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/m/pagamentos/solicitacoes/gestor" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/m/pagamentos/solicitacoes/gestor",
+  useSearchParams: () => new URLSearchParams(busca),
+}));
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -44,6 +52,7 @@ vi.mock("@/lib/api", async () => {
       ...actual.api,
       pagamentos: {
         ...actual.api.pagamentos,
+        secretarias: secretariasMock,
         debitos: {
           ...actual.api.pagamentos.debitos,
           pagina: paginaMock, contagemPorSituacao: contagemMock, list: listMock,
@@ -53,7 +62,7 @@ vi.mock("@/lib/api", async () => {
   };
 });
 
-async function abrir(pasta: "gestor" | "concluidas") {
+async function abrir(pasta: "gestor" | "concluidas" | "autoridade") {
   const { default: Pagina } = await import(`@/app/(app)/m/pagamentos/solicitacoes/${pasta}/page`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -74,6 +83,7 @@ afterEach(cleanup);
 
 beforeEach(() => {
   contagem = {};
+  busca = "";
   paginaMock.mockClear();
   contagemMock.mockClear();
   listMock.mockClear();
@@ -136,6 +146,28 @@ describe("fila por etapa de pagamentos", () => {
     await abrir("gestor");
     await screen.findByText("Nenhuma solicitação aguardando sua ação");
     expect(paginaMock).not.toHaveBeenCalled();
+  });
+
+  it("SI-106: com ?unidade= a autoridade conta e lista só a secretaria, e o seletor mostra qual", async () => {
+    busca = "unidade=42";
+    contagem = { AGUARDANDO_AUTORIDADE: 3 };
+    await abrir("autoridade");
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Aprovar" })).toHaveLength(3));
+
+    expect(contagemMock).toHaveBeenCalledWith(undefined, 42);
+    const pedidos = paginaMock.mock.calls.map((c) => c[0] as Pedido);
+    expect(pedidos.length).toBeGreaterThan(0);
+    expect(pedidos.every((p) => p.unidade === 42)).toBe(true);
+    const seletor = screen.getByRole("combobox", { name: "Filtrar por secretaria" });
+    await waitFor(() => expect(seletor).toHaveValue("42"));
+  });
+
+  it("sem ?unidade= a fila é a da prefeitura inteira", async () => {
+    contagem = { AGUARDANDO_AUTORIDADE: 1 };
+    await abrir("autoridade");
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Aprovar" })).toHaveLength(1));
+    expect(contagemMock).toHaveBeenCalledWith(undefined, undefined);
+    expect(paginaMock.mock.calls.every((c) => (c[0] as Pedido).unidade === undefined)).toBe(true);
   });
 
   it("concluídas: quatro situações, cada uma com o seu total", async () => {

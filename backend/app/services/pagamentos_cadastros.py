@@ -21,6 +21,7 @@ from ..schemas.pagamentos import (
     FornecedorCreate, FornecedorUpdate, DadosBancarios,
     FonteCreate, FonteUpdate, NaturezaCreate, NaturezaUpdate,
 )
+from ..utils.relogio import hoje_brasilia
 
 
 def _utcnow() -> datetime:
@@ -246,9 +247,12 @@ async def listar_fontes(db: AsyncSession, *, tenant_id: int) -> list[FonteRecurs
 
 async def criar_fonte(db: AsyncSession, *, tenant_id: int, payload: FonteCreate) -> FonteRecursos:
     await _codigo_unico(db, FonteRecursos, tenant_id=tenant_id, codigo=payload.codigo)
-    f = FonteRecursos(tenant_id=tenant_id, criado_em=_utcnow(),
-                       codigo=payload.codigo, descricao=payload.descricao,
-                       grupos_despesa_permitidos=[g for g in payload.grupos_despesa_permitidos])
+    # Todos os campos do formulário. Até 21/12/2026 só código, descrição e
+    # grupos eram gravados: exercício, esfera, vinculação, situação, vigência
+    # (e o índice do SI-114) se perdiam em silêncio na criação.
+    dados = payload.model_dump()
+    dados["grupos_despesa_permitidos"] = list(payload.grupos_despesa_permitidos)
+    f = FonteRecursos(tenant_id=tenant_id, criado_em=_utcnow(), **dados)
     db.add(f); await db.commit(); await db.refresh(f)
     return f
 
@@ -325,7 +329,7 @@ async def atualizar_conta(db: AsyncSession, *, tenant_id: int, conta_id: int,
         db.add(ContaFonteHistorico(
             tenant_id=tenant_id, id_conta=c.id, id_fonte_anterior=c.id_fonte_recursos,
             id_fonte_nova=nova_fonte, justificativa=justificativa.strip(),
-            vigencia=_utcnow().date(), id_usuario=usuario_id, criado_em=_utcnow()))
+            vigencia=hoje_brasilia(), id_usuario=usuario_id, criado_em=_utcnow()))
     for k, v in dados.items():
         setattr(c, k, v)
     c.atualizado_em = _utcnow(); await db.commit(); await db.refresh(c)

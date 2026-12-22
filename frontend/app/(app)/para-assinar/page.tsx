@@ -25,14 +25,10 @@ import {
   type PendenciaAssinatura,
   type PosicaoSelo,
 } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 
 function fmt(s: string) {
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 export default function ParaAssinarPage() {

@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.deps import (
@@ -42,14 +42,24 @@ from ..schemas.auth import (
     LotacaoOut,
     MeResponse,
     PermissaoItem,
+    TelaInicialOpcao,
+    TelaInicialPessoal,
     TrocarLotacaoRequest,
 )
 from ..services import conta_email, conta_tokens
+from ..services.acessos import registrar_acesso
 from ..services.conta import ContaError, alterar_senha
 from ..services.foto_usuario import url_da_foto
 from ..services.google_oauth_flow import GoogleOAuthFlow, OutroUsuarioError
 from ..services.minutas import criar_google_doc_para_minuta, obter_minuta_autorizada
 from ..services.permissoes import listar_lotacoes, load_permissions, resolver_unidade_ativa
+from ..services.tela_inicial import (
+    TELA_POR_CHAVE,
+    alcanca,
+    href_da_tela_inicial,
+    tela_inicial_do_login,
+    telas_alcancaveis,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -125,7 +135,11 @@ async def login(
     ):
         return await _iniciar_2fa(db, user, secret)
 
-    return _emitir_sessao(response, user, secret, tenant_id=tenant_id)
+    await registrar_acesso(db, user)
+    return _emitir_sessao(
+        response, user, secret, tenant_id=tenant_id,
+        tela_inicial=await tela_inicial_do_login(db, user),
+    )
 
 
 def _dois_fatores_ativo() -> bool:
@@ -143,7 +157,8 @@ def _dois_fatores_ativo() -> bool:
 
 
 def _emitir_sessao(
-    response: Response, user: Usuario, secret: str, *, tenant_id: int | None
+    response: Response, user: Usuario, secret: str, *, tenant_id: int | None,
+    tela_inicial: str | None = None,
 ) -> LoginResponse:
     # E1 — a lotação ativa nasce na principal; "alterar setor" troca depois.
     jwt_payload = build_payload(
@@ -168,6 +183,7 @@ def _emitir_sessao(
         usuario_email=user.email,
         nome=user.nome,
         must_change_password=user.must_change_password,
+        tela_inicial=tela_inicial,
     )
 
 
@@ -252,8 +268,10 @@ async def login_2fa(
             samesite="lax",
             path="/",
         )
+    await registrar_acesso(db, user)
     return _emitir_sessao(
-        response, user, secret, tenant_id=getattr(request.state, "tenant_id", None)
+        response, user, secret, tenant_id=getattr(request.state, "tenant_id", None),
+        tela_inicial=await tela_inicial_do_login(db, user),
     )
 
 
@@ -335,7 +353,9 @@ async def me(
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
+        tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
+        **_campos_tela_inicial(user, perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,
@@ -349,6 +369,71 @@ async def me(
         unidade_contexto_id=unidade_ativa,
         lotacoes=[LotacaoOut(id=l.id, nome=l.nome, principal=l.principal) for l in lotacoes],
     )
+
+
+def _campos_tela_inicial(user: Usuario, perms) -> dict:
+    """Os campos de tela inicial do `MeResponse` (SI-111 + escolha pessoal)."""
+    do_perfil = TELA_POR_CHAVE.get(perms.tela_inicial or "")
+    return {
+        "tela_inicial": href_da_tela_inicial(perms, escolhida=user.tela_inicial),
+        "tela_inicial_escolhida": user.tela_inicial,
+        "tela_inicial_do_perfil": (
+            do_perfil.rotulo if do_perfil is not None and alcanca(do_perfil, perms) else None
+        ),
+        "telas_iniciais": [
+            TelaInicialOpcao(chave=t.chave, rotulo=t.rotulo) for t in telas_alcancaveis(perms)
+        ],
+    }
+
+
+@router.put("/me/tela-inicial", status_code=status.HTTP_204_NO_CONTENT)
+async def escolher_tela_inicial(
+    payload: TelaInicialPessoal,
+    request: Request,
+    user: Usuario = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    tenant_id: int = Depends(require_tenant_id),
+) -> None:
+    """Meu perfil › "Minha tela inicial": a PRÓPRIA pessoa escolhe para onde o
+    login a leva. Vence a tela do perfil. Só aceita tela que ela alcança hoje;
+    nulo volta ao padrão do perfil."""
+    if payload.tela_inicial is not None:
+        tela = TELA_POR_CHAVE.get(payload.tela_inicial)
+        perms = await load_permissions(
+            db, user.id, tenant_id=tenant_id,
+            id_unidade_contexto=await ler_unidade_contexto(request, db),
+        )
+        if tela is None or not alcanca(tela, perms):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Escolha uma das telas da lista.",
+            )
+    await db.execute(
+        update(Usuario)
+        .where(Usuario.id == user.id, Usuario.tenant_id == tenant_id)
+        .values(tela_inicial=payload.tela_inicial)
+    )
+    await db.commit()
+
+
+@router.put("/me/tutorial-visto", status_code=status.HTTP_204_NO_CONTENT)
+async def marcar_tutorial_visto(
+    user: Usuario = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    tenant_id: int = Depends(require_tenant_id),
+) -> None:
+    """SI-112 — a pessoa terminou ou pulou o tutorial inicial: ele não abre
+    mais sozinho. Só sobre a própria conta, e guarda a primeira vez."""
+    await db.execute(
+        update(Usuario)
+        .where(
+            Usuario.id == user.id,
+            Usuario.tenant_id == tenant_id,
+            Usuario.tutorial_visto_em.is_(None),
+        )
+        .values(tutorial_visto_em=func.now())
+    )
+    await db.commit()
 
 
 @router.post("/lotacao-ativa", response_model=MeResponse)
@@ -400,7 +485,9 @@ async def trocar_lotacao_ativa(
         id_unidade_trabalho=user.id_unidade_trabalho,
         must_change_password=user.must_change_password,
         foto_url=url_da_foto(user.id, user.foto_arquivo),
+        tutorial_visto=user.tutorial_visto_em is not None,
         is_super_usuario=perms.is_super_usuario,
+        **_campos_tela_inicial(user, perms),
         permissoes=[
             PermissaoItem(
                 codigo=item.codigo,

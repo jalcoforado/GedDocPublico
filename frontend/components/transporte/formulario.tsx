@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { focarPrimeiroInvalido } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { fmtData, hojeEmBrasilia } from "@/lib/datas";
 import { aceitaLetras, aplicarMascara, type Mascara } from "@/lib/mascaras";
 import { cn } from "@/lib/utils";
 
@@ -136,12 +137,11 @@ export function GrupoCampos({
 
 // ---------------------------------------------------------------- datas ----
 // Datas do formulário são `YYYY-MM-DD` (input date). Contas em UTC puro para
-// não escorregar um dia em UTC-3; "hoje" é o dia LOCAL de quem preenche.
+// não escorregar um dia em UTC-3; "hoje" é o dia de Brasília (`lib/datas.ts`,
+// SI-41).
 
 export function hojeISO(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return hojeEmBrasilia();
 }
 
 function paraUTC(iso: string): number | null {
@@ -149,11 +149,10 @@ function paraUTC(iso: string): number | null {
   return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }
 
-/** `2026-11-10` → `10/11/2026`. */
+/** `2026-11-10` → `10/11/2026`. Instante da API vira o dia de Brasília. */
 export function dataBR(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const [y, m, d] = iso.split("-");
-  return y && m && d ? `${d}/${m}/${y}` : iso;
+  return fmtData(iso, "") || iso;
 }
 
 /** Soma meses a uma data ISO (31/01 + 1 mês = 28 ou 29/02, não 03/03). */

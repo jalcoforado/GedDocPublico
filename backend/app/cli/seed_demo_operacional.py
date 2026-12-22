@@ -125,7 +125,25 @@ FONTES = [
      ["PESSOAL", "CUSTEIO"], "federal", "vinculada"),
     ("1600", "Transferências Fundo a Fundo — Saúde",
      ["CUSTEIO", "INVESTIMENTO"], "federal", "vinculada"),
+    # SI-114/SI-115: recurso PRÓPRIO aplicado em Saúde e em Educação — é o que
+    # conta para os índices constitucionais (o SUS e o Fundeb acima, não).
+    ("1500.1002", "Recursos Próprios — Saúde (ASPS, mínimo 15%)",
+     ["CUSTEIO"], "municipal", "vinculada"),
+    ("1500.1001", "Recursos Próprios — Educação (MDE, mínimo 25%)",
+     ["CUSTEIO"], "municipal", "vinculada"),
 ]
+# Para qual índice constitucional conta a despesa paga com a fonte (SI-114).
+INDICE_POR_FONTE = {"1500.1002": "SAUDE", "1500.1001": "EDUCACAO"}
+
+# Receitas da base dos índices (SI-115), valor BRUTO por mês, lançadas de
+# janeiro até o mês corrente. Ordem de grandeza da demonstração, não de um
+# município real: com as duas despesas pagas abaixo, a Saúde fica acima do
+# mínimo e a Educação um pouco abaixo — os dois estados do card.
+RECEITAS_INDICES_POR_MES = {
+    "fpm": Decimal("60000.00"), "icms": Decimal("30000.00"), "ipva": Decimal("6000.00"),
+    "itr": Decimal("500.00"), "ipi_exportacao": Decimal("400.00"), "iss": Decimal("9000.00"),
+    "iptu": Decimal("3000.00"), "itbi": Decimal("1500.00"), "irrf": Decimal("4000.00"),
+}
 
 # (nome, banco, agencia, conta, digito, fonte_codigo, grupo, saldo_inicial, aporte)
 CONTAS = [
@@ -137,6 +155,10 @@ CONTAS = [
      "1540", "PESSOAL", Decimal("200000.00"), Decimal("300000.00")),
     ("Conta Saúde — Fundo Municipal", "Caixa Econômica", "0987", "22311", "9",
      "1600", "CUSTEIO", Decimal("80000.00"), Decimal("220000.00")),
+    ("Conta Saúde — Recursos Próprios", "Banco do Brasil", "1234-5", "10047", "3",
+     "1500.1002", "CUSTEIO", Decimal("100000.00"), Decimal("300000.00")),
+    ("Conta Educação — MDE", "Banco do Brasil", "1234-5", "10048", "1",
+     "1500.1001", "CUSTEIO", Decimal("50000.00"), Decimal("150000.00")),
 ]
 
 # (tipo_pessoa, cnpj_cpf, nome, situacao, motivo)
@@ -200,6 +222,12 @@ DEBITOS = [
      Decimal("11250.00"), 1, "pago"),
     ("Manutenção elétrica do prédio da Prefeitura", 2, 1, 0, 0, None,
      Decimal("16480.00"), 1, "pago"),
+    # SI-114/SI-115: despesa paga com recurso próprio de Saúde e de Educação,
+    # o "aplicado" dos índices constitucionais.
+    ("Material de consumo para as unidades básicas de saúde", 1, 0, 3, 4, None,
+     Decimal("230000.00"), 1, "pago"),
+    ("Transporte escolar — 2º semestre", 2, 1, 4, 5, None,
+     Decimal("70000.00"), 1, "pago"),
     # Liberado e ainda não pago: é o que a tesouraria tem na fila ao abrir a
     # tela, e o que mostra "Revogar liberação" e "Recolher" no detalhe. Fica na
     # fonte de índice 1, onde nenhum outro débito chega a ELEGIVEL — na mesma
@@ -569,7 +597,7 @@ async def _apply_protocolo(tenant_id: int, contagens: dict[str, int]) -> None:
 async def _apply_pagamentos(tenant_id: int, contagens: dict[str, int]) -> None:
     from ..schemas.pagamentos import (
         AlcadaCreate, ChecklistItemCreate, ContaCreate, ContratoCreate,
-        DebitoCreate, FonteCreate, FornecedorCreate, ImportarExtratoIn,
+        DebitoCreate, FonteCreate, FonteUpdate, FornecedorCreate, ImportarExtratoIn,
         MovimentacaoCreate, NaturezaCreate, ParcelaCreate,
     )
     from ..services import pagamentos_autorizacao as aut_svc
@@ -611,12 +639,19 @@ async def _apply_pagamentos(tenant_id: int, contagens: dict[str, int]) -> None:
             cod = f"{DEMO_PREFIX}-{codigo}"
             if cod in existentes:
                 fontes.append(existentes[cod])
+                # SI-114: fonte criada antes da marcação ganha o índice agora.
+                if codigo in INDICE_POR_FONTE:
+                    await cad_svc.atualizar_fonte(
+                        db, tenant_id=tenant_id, fonte_id=existentes[cod],
+                        payload=FonteUpdate(indice_aplicacao=INDICE_POR_FONTE[codigo]),
+                    )
                 continue
             f = await cad_svc.criar_fonte(
                 db, tenant_id=tenant_id,
                 payload=FonteCreate(
                     codigo=cod, descricao=descricao, grupos_despesa_permitidos=grupos,
                     exercicio=hoje.year, esfera_origem=esfera, tipo_vinculacao=vinc,
+                    indice_aplicacao=INDICE_POR_FONTE.get(codigo),
                     situacao="ATIVA", vigencia_inicio=date(hoje.year, 1, 1),
                     vigencia_fim=date(hoje.year, 12, 31),
                 ),
@@ -778,6 +813,21 @@ async def _apply_pagamentos(tenant_id: int, contagens: dict[str, int]) -> None:
                 itens_obrigatorios=ids_checklist_obrigatorios, contagens=contagens,
                 pagos=pagos, favorecido=FORNECEDORES[f_idx][2],
             )
+
+    # --- receitas da base dos índices constitucionais (SI-115) ------------
+    async with _sessao(tenant_id) as db:
+        from ..services import pagamentos_indices as ind_svc
+        ja_tem = (await db.execute(text(
+            "SELECT 1 FROM pagamentos.receita_indice "
+            "WHERE tenant_id = :t AND exercicio = :e AND excluido = false LIMIT 1"),
+            {"t": tenant_id, "e": hoje.year})).first()
+        if ja_tem is None:
+            for mes in range(1, hoje.month + 1):
+                await ind_svc.gravar_mes(
+                    db, tenant_id=tenant_id, exercicio=hoje.year, mes=mes,
+                    valores=dict(RECEITAS_INDICES_POR_MES), id_usuario=usuarios["tesoureiro"],
+                )
+                contagens["receitas_indices"] += 1
 
     # --- lote de pagamento já enviado ao banco (F4) -----------------------
     async with _sessao(tenant_id) as db:
@@ -1398,6 +1448,12 @@ RESET_PAGAMENTOS = [
     ("contas", """
         DELETE FROM pagamentos.conta_bancaria WHERE tenant_id = :t
           AND nome LIKE 'DEMO %'"""),
+    # SI-115: só as receitas que o seed lançou (pelo tesoureiro de
+    # demonstração) — as que a prefeitura lançou de verdade ficam.
+    ("receitas_indices", """
+        DELETE FROM pagamentos.receita_indice WHERE tenant_id = :t
+          AND id_usuario IN (SELECT id FROM utils.usuario
+                             WHERE tenant_id = :t AND email LIKE '%@ops.demo.test')"""),
     ("fontes", """
         DELETE FROM pagamentos.fonte_recursos WHERE tenant_id = :t
           AND codigo LIKE 'DEMO-%'"""),
@@ -1515,7 +1571,7 @@ async def _apply(args: argparse.Namespace) -> int:
             "usuarios_criados", "naturezas", "fontes", "contas", "fornecedores",
             "contratos", "alcadas", "checklist_itens", "movimentacoes", "debitos",
             "ordens_pagamento", "parcelas_liberadas", "retencoes", "lotes_enviados",
-            "parcelas_pagas",
+            "parcelas_pagas", "receitas_indices",
             "extratos", "veiculos_frota",
             "motoristas", "solicitacoes", "designacoes", "viagens_concluidas",
             "permissionarios", "veiculos_regulados", "alvaras",

@@ -163,6 +163,15 @@ function dicaParecer(p: string): string {
   const n = p.trim() === "" ? 0 : p.length;
   return n === 0 || n >= PARECER_MIN ? "O que foi conferido e a conclusão." : `Faltam ${PARECER_MIN - n} caracteres.`;
 }
+/**
+ * `data_avaliacao` e `data_vistoria` são `datetime` no backend, mas o
+ * formulário manda só o dia (`YYYY-MM-DD`) e a coluna guarda a meia-noite
+ * dele: é data civil, não instante. Converter para Brasília (SI-41) mostraria
+ * o dia anterior — por isso a tela usa só a parte da data.
+ */
+function diaGravado(v: string | null | undefined): string | null {
+  return v ? v.slice(0, 10) : null;
+}
 function erroDataPassada(d: string, rotulo: string): string | undefined {
   if (!d) return `Informe a data ${rotulo}.`;
   return d > hojeISO() ? `A data ${rotulo} não pode ser futura.` : undefined;
@@ -721,7 +730,7 @@ export default function VeiculoDetailPage() {
                         {RESULTADO_LABEL[aval.resultado] ?? aval.resultado}
                       </Badge>
                     </TD>
-                    <TD className="tabular-nums">{fmtData(aval.data_avaliacao)}</TD>
+                    <TD className="tabular-nums">{fmtData(diaGravado(aval.data_avaliacao))}</TD>
                     <TD className="max-w-sm truncate">{aval.parecer}</TD>
                     <TD className="text-right">
                       <AcoesDaLinha
@@ -873,7 +882,7 @@ export default function VeiculoDetailPage() {
               </THead>
               <TBody>
                 {vistQ.data.items.map((vist) => {
-                  const isVencida = vist.data_validade && new Date(vist.data_validade) <= new Date();
+                  const isVencida = !!vist.data_validade && vist.data_validade <= hojeISO();
                   return (
                     <TR key={vist.id}>
                       <TD>
@@ -888,7 +897,7 @@ export default function VeiculoDetailPage() {
                       </TD>
                       <TD>
                         <div className="flex flex-col gap-1 tabular-nums">
-                          <span>{fmtData(vist.data_vistoria)}</span>
+                          <span>{fmtData(diaGravado(vist.data_vistoria))}</span>
                           {vist.data_validade && (
                             <span className="text-xs text-muted-foreground">
                               Válida até {fmtData(vist.data_validade)}
@@ -1069,7 +1078,7 @@ export default function VeiculoDetailPage() {
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-1 p-4 text-sm">
                   <div>
                     <dt className="text-xs text-foreground-muted">Vistoria atual</dt>
-                    <dd className="tabular-nums text-foreground">{fmtData(selectedVistToRenew.data_vistoria)}</dd>
+                    <dd className="tabular-nums text-foreground">{fmtData(diaGravado(selectedVistToRenew.data_vistoria))}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-foreground-muted">Validade atual</dt>

@@ -17,9 +17,9 @@ export const menuAdministracao: MenuModulo = {
       defaultOpen: false,
       items: [
         { label: "Usuários", href: "/m/administracao/usuarios", icon: Users, perm: "usuario" },
+        { label: "Grupos & Permissões", href: "/m/administracao/grupos", icon: Shield },
         { label: "Unidades", href: "/m/administracao/unidades-trabalho", icon: Building2, perm: "unidadeTrabalho" },
         { label: "Organograma", href: "/m/administracao/organograma", icon: Network },
-        { label: "Grupos & Permissões", href: "/m/administracao/grupos", icon: Shield },
         { label: "Configurações", href: "/m/administracao/configuracoes", icon: Settings, perm: "usuario" },
         // Cores e fonte do sistema. Mesma permissão de Configurações, de onde
         // o editor saiu: lá ele ficava no meio do formulário de identidade.

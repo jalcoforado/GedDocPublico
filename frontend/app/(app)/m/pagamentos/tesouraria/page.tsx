@@ -7,6 +7,7 @@ import {
 import { useMemo, useState } from "react";
 
 import { fmtData, fmtDataHora, fmtMoeda } from "@/components/pagamentos/format";
+import { MarcaPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { RitoPagamento } from "@/components/pagamentos/RitoPagamento";
 import { useValidacaoCampos } from "@/components/pagamentos/useValidacaoCampos";
 import { AcoesDaLinha } from "@/components/ui/acoes-da-linha";
@@ -126,6 +127,17 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
   });
   const elegiveis = elegiveisQ.data ?? [];
   const selecionadasSet = useMemo(() => new Set(selecionadas), [selecionadas]);
+  const nomeDaConta = useMemo(
+    () => new Map(contas.map((c: ContaBancaria) => [c.id, `${c.nome} — ${c.banco}/${c.agencia}`])),
+    [contas],
+  );
+  // SI-109: a lista abre com TODAS as contas (prioridades no topo), mas o
+  // lote é de UMA conta pagadora: a primeira parcela marcada fixa a conta, e
+  // as de outras contas ficam desabilitadas até desmarcar tudo.
+  const contaDoLote: number | null =
+    contaId !== ""
+      ? contaId
+      : (elegiveis.find((p) => p.id === selecionadas[0])?.id_conta_pagadora ?? null);
 
   const somaSelecionadas = useMemo(
     () =>
@@ -141,8 +153,8 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
 
   const criarLoteM = useMutation({
     mutationFn: () => {
-      if (contaId === "") throw new Error("Selecione a conta pagadora");
-      return api.pagamentos.lotes.criar({ id_conta_pagadora: contaId, parcela_ids: selecionadas });
+      if (contaDoLote === null) throw new Error("Selecione a conta pagadora");
+      return api.pagamentos.lotes.criar({ id_conta_pagadora: contaDoLote, parcela_ids: selecionadas });
     },
     onSuccess: (lote: LotePagamento) => {
       toast.success(`Lote ${lote.numero} criado com ${selecionadas.length} parcela(s).`);
@@ -155,57 +167,59 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
 
   return (
     <div className="space-y-4 pb-24">
-      <div className="max-w-sm">
+      <div data-tutorial="conta-pagadora" className="max-w-md">
         <FormField
           label="Conta pagadora"
-          required
-          hint="Só contas ativas. As parcelas liberadas para ela aparecem abaixo."
+          hint="Só contas ativas. Em todas as contas, a primeira parcela marcada define a conta do lote."
         >
+          {/* `truncate` + `pr-8`: nome longo de conta passava por baixo da seta. */}
           <Select
+            className="truncate pr-8"
             value={contaId === "" ? "" : String(contaId)}
             onChange={(e) => {
               setContaId(e.target.value ? Number(e.target.value) : "");
               setSelecionadas([]);
             }}
           >
-            <option value="">Escolha a conta</option>
+            <option value="">Todas as contas</option>
             {contas.map((c: ContaBancaria) => (
               <option key={c.id} value={c.id}>
-                {c.nome} — {c.banco}/{c.agencia}
+                {nomeDaConta.get(c.id)}
               </option>
             ))}
           </Select>
         </FormField>
       </div>
 
-      {contaId === "" ? (
-        <EmptyState
-          icon={Banknote}
-          title="Escolha uma conta pagadora"
-          description="As parcelas liberadas e disponíveis para lote aparecem depois de escolher a conta."
-        />
-      ) : elegiveisQ.isLoading ? (
+      {elegiveisQ.isLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : elegiveis.length === 0 ? (
         <EmptyState
           icon={Banknote}
-          title="Nada elegível nesta conta"
+          title={contaId === "" ? "Nada elegível" : "Nada elegível nesta conta"}
           description="Libere pagamentos na fila de liberação das Autorizações para que apareçam aqui."
         />
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface-1">
-          {elegiveis.map((p: ParcelaElegivel) => (
+          {elegiveis.map((p: ParcelaElegivel) => {
+            const outraConta =
+              contaDoLote !== null && p.id_conta_pagadora != null && p.id_conta_pagadora !== contaDoLote;
+            return (
             <div key={p.id} className="flex items-center gap-3 px-4 py-3">
               <Checkbox
                 checked={selecionadasSet.has(p.id)}
                 onChange={() => toggle(p.id)}
+                disabled={outraConta}
                 aria-label={`Selecionar parcela ${p.numero} do débito #${p.id_debito}`}
                 className="shrink-0"
               />
-              <div className="min-w-0 flex-1">
+              <div className={`min-w-0 flex-1 ${outraConta ? "opacity-60" : ""}`}>
                 <p className="truncate text-sm font-medium text-foreground">
                   {p.nome_fornecedor ?? `Débito #${p.id_debito}`} · parcela {p.numero}
                 </p>
+                {/* SI-109: pedido de quem autorizou, com a mensagem; a API já
+                    põe essas parcelas no topo. */}
+                {p.prioridade && <MarcaPrioridade prioridade={p.prioridade} comMensagem />}
                 {p.descricao_debito && (
                   <p className="truncate text-xs text-foreground-muted">
                     Solicitação #{p.id_debito} — {p.descricao_debito}
@@ -215,12 +229,19 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
                   vencimento {fmtData(p.vencimento)}
                   {p.data_prevista_pagamento && <> · previsto {fmtData(p.data_prevista_pagamento)}</>}
                 </p>
+                {contaId === "" && p.id_conta_pagadora != null && (
+                  <p className="truncate text-xs text-foreground-muted">
+                    conta {nomeDaConta.get(p.id_conta_pagadora) ?? `#${p.id_conta_pagadora}`}
+                    {outraConta && <> · outra conta pagadora (o lote é de uma conta só)</>}
+                  </p>
+                )}
               </div>
               <p className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">
                 {fmtMoeda(p.valor)}
               </p>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -229,6 +250,9 @@ function TabSelecionar({ onLoteCriado }: { onLoteCriado: () => void }) {
           <p className="text-sm text-foreground">
             <span className="font-semibold">{selecionadas.length}</span> selecionada(s) — Σ{" "}
             <span className="font-semibold tabular-nums">{fmtMoeda(String(somaSelecionadas))}</span>
+            {contaDoLote !== null && (
+              <span className="text-foreground-muted"> · conta {nomeDaConta.get(contaDoLote)}</span>
+            )}
           </p>
           <Button onClick={() => criarLoteM.mutate()} loading={criarLoteM.isPending}>
             Criar lote com {selecionadas.length === 1 ? "1 parcela" : `${selecionadas.length} parcelas`}

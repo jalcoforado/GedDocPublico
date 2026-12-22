@@ -15,6 +15,7 @@ from ..auth.deps import (
 from ..auth.modulos import require_modulo
 from ..auth.perms import require_permission
 from ..database import get_db
+from ..utils.relogio import utc_ingenuo
 from ..models import Encaminhamento as _Encaminhamento
 from ..models import Prioridade as _Prio
 from ..models import UnidadeTrabalho as _UT
@@ -53,6 +54,7 @@ from ..schemas.processo import (
 from ..schemas.marcador import DefinirMarcadoresRequest
 from ..services.marcadores import MarcadorError, definir_marcadores, desfavoritar, favoritar
 from ..services.abertura_processo import AberturaError, abrir_processo
+from ..services.corresponsaveis import CorresponsavelError
 from ..services.acoes_processo import (
     AcaoError,
     _get_processo,
@@ -293,8 +295,9 @@ async def list_endpoint(
         id_manifestante=id_manifestante,
         id_unidade=id_unidade,
         apenas_ativos=apenas_ativos,
-        desde=desde,
-        ate=ate,
+        # SI-41: com fuso (`-03:00`) vira UTC; sem fuso segue como veio.
+        desde=utc_ingenuo(desde),
+        ate=utc_ingenuo(ate),
         niveis_permitidos=niveis,
         escopo=escopo,
         favoritos=favoritos,
@@ -567,6 +570,11 @@ async def create_endpoint(
         processo = await abrir_processo(db, payload, tenant_id=tenant_id, usuario_id=current.id)
     except AberturaError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except CorresponsavelError as e:
+        # SI-97 — resposta a circular: 404/403/409/422 como no resto da circular.
+        from .corresponsaveis import _http as _http_circular
+
+        raise _http_circular(e)
     detail = await get_processo_detail(db, processo.id, tenant_id=tenant_id, usuario_id=current.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Processo criado mas não recuperado")
@@ -931,7 +939,16 @@ async def encaminhar_endpoint(
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> ProcessoDetail:
+    from ..services import corresponsaveis as copias
+
     is_super = await _is_super(db, current, tenant_id)
+    # SI-96 — unidades em cópia conferidas ANTES de tramitar (mesmo município).
+    try:
+        await copias.validar_copias_do_encaminhamento(
+            db, payload.ids_unidades_copia, tenant_id=tenant_id
+        )
+    except copias.CorresponsavelError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
     try:
         await encaminhar(
             db,
@@ -946,6 +963,15 @@ async def encaminhar_endpoint(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except AcaoError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if payload.ids_unidades_copia:
+        await copias.copiar_no_encaminhamento(
+            db,
+            processo_id,
+            payload.ids_unidades_copia,
+            id_unidade_destino=payload.id_unidade_destino,
+            tenant_id=tenant_id,
+            usuario_id=current.id,
+        )
     detail = await get_processo_detail(db, processo_id, tenant_id=tenant_id, usuario_id=current.id)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Processo não encontrado")

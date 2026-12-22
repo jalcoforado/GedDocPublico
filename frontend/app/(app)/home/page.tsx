@@ -24,12 +24,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { api, notificacoesApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { hrefDaCaixa } from "@/lib/caixas-processos";
 import { MENUS } from "@/lib/menus";
 import { PERMS_LEITURA_PAGAMENTOS } from "@/lib/menus/pagamentos";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl, partesEmBrasilia } from "@/lib/datas";
 
 /**
  * Início — a tela que atravessa os módulos: o que pede a pessoa HOJE, em
@@ -57,7 +59,7 @@ interface LinhaDef {
 }
 
 function saudacao(agora: Date): string {
-  const h = agora.getHours();
+  const h = Number(partesEmBrasilia(agora).hora);
   if (h < 12) return "Bom dia";
   if (h < 18) return "Boa tarde";
   return "Boa noite";
@@ -67,7 +69,7 @@ export default function HomePage() {
   const { user, can } = useAuth();
   const primeiroNome = (user?.nome ?? "").split(/\s+/)[0] || "";
   const agora = new Date();
-  const data = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  const data = fmtDataIntl(agora, { weekday: "long", day: "numeric", month: "long" });
   const hoje = data.charAt(0).toUpperCase() + data.slice(1);
 
   // Mesma queryKey do guard de módulo e do menu lateral.
@@ -104,7 +106,7 @@ export default function HomePage() {
         }
       />
 
-      <section aria-labelledby="pendencias-titulo" className="space-y-4">
+      <section data-tutorial="pendencias" aria-labelledby="pendencias-titulo" className="space-y-4">
         <h2 id="pendencias-titulo" className="font-display text-base font-semibold text-foreground">
           O que precisa de você hoje
         </h2>
@@ -232,6 +234,7 @@ function Cartao({
                 >
                   {carregando || l.valor === undefined ? "…" : l.valor}
                 </span>
+                {ativo && <SinalClique className="mt-auto">Abrir a lista</SinalClique>}
               </>
             );
             return (
@@ -240,7 +243,7 @@ function Cartao({
                   <Link
                     href={l.href}
                     aria-label={`${l.rotulo}: ${l.valor} — abrir a lista`}
-                    className="flex h-full flex-col gap-1.5 px-5 py-4 transition-colors duration-fast hover:bg-muted/60 focus-visible:bg-muted/60"
+                    className="group flex h-full flex-col gap-1.5 px-5 py-4 transition-colors duration-fast hover:bg-muted/60 focus-visible:bg-muted/60"
                   >
                     {conteudo}
                   </Link>
@@ -277,12 +280,7 @@ function Cartao({
                     >
                       {l.valor}
                     </span>
-                    {l.valor! > 0 && (
-                      <ArrowRight
-                        className="h-3.5 w-3.5 text-foreground-subtle transition-transform duration-fast group-hover:translate-x-0.5 group-hover:text-foreground"
-                        aria-hidden="true"
-                      />
-                    )}
+                    {l.valor! > 0 && <SetaClique />}
                   </span>
                 )}
               </>
@@ -466,19 +464,29 @@ function Notificacoes() {
       ) : (
         <ul className="divide-y divide-border rounded-card border border-border bg-surface-1">
           {itens.map((n) => (
-            <li key={n.id} className="px-5 py-3.5 text-sm">
-              {n.link_url ? (
-                <Link
-                  href={n.link_url}
-                  onClick={() => marcarLida.mutate(n.id)}
-                  className="font-medium text-foreground underline-offset-2 hover:underline"
-                >
-                  {n.titulo}
-                </Link>
-              ) : (
-                <span className="font-medium text-foreground">{n.titulo}</span>
+            <li
+              key={n.id}
+              className={cn(
+                "flex items-center justify-between gap-3 px-5 py-3.5 text-sm",
+                n.link_url && "group relative transition-colors duration-fast hover:bg-muted/60",
               )}
-              <p className="mt-0.5 text-foreground-muted">{n.mensagem}</p>
+            >
+              <div className="min-w-0">
+                {n.link_url ? (
+                  <Link
+                    href={n.link_url}
+                    onClick={() => marcarLida.mutate(n.id)}
+                    // `after:inset-0`: a linha inteira é o alvo, não só o título.
+                    className="font-medium text-foreground underline-offset-2 after:absolute after:inset-0 hover:underline"
+                  >
+                    {n.titulo}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-foreground">{n.titulo}</span>
+                )}
+                <p className="mt-0.5 text-foreground-muted">{n.mensagem}</p>
+              </div>
+              {n.link_url && <SetaClique />}
             </li>
           ))}
         </ul>

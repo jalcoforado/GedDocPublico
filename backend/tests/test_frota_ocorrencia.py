@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.schemas.frota import (
     MotoristaCreate,
     VeiculoCreate,
@@ -32,8 +33,8 @@ from app.services.provisioning_tenant import provisionar_tenant
 # gerada pelo SERVIDOR: a suíte roda por horas e, quando cruza a meia-noite, o
 # servidor devolve o dia seguinte e a comparação estoura. Aconteceu em
 # 2026-08-15→16, em cinco testes de frota, numa rodada de 7 h 22. Nesses casos
-# compare com `date.today()` avaliado NA HORA da asserção.
-HOJE = date.today()
+# compare com `hoje_brasilia()` avaliado NA HORA da asserção.
+HOJE = hoje_brasilia()
 _placa_seq = itertools.count(1)
 
 
@@ -108,7 +109,7 @@ async def test_criar_ocorrencia_aberta_sem_efeito_no_veiculo(admin_engine):
     o = await _criar_oc(admin_engine, t.id, v, tipo="sinistro", gravidade="critica")
     assert o.status == "aberta"
     assert o.gravidade == "critica"
-    assert o.data_ocorrencia == date.today()  # default server-side; ver a nota de HOJE
+    assert o.data_ocorrencia == hoje_brasilia()  # default server-side; ver a nota de HOJE
     assert o.data_resolucao is None
     assert await _veiculo_situacao(admin_engine, v) == "disponivel"  # intocado
 
@@ -155,7 +156,7 @@ async def test_iniciar_resolver_grava_data_resolucao(admin_engine):
             payload=VeiculoOcorrenciaResolver(providencias="trocado o para-choque"),
         )
     assert resolvida.status == "resolvida"
-    assert resolvida.data_resolucao == date.today()  # server-side; ver a nota de HOJE
+    assert resolvida.data_resolucao == hoje_brasilia()  # server-side; ver a nota de HOJE
     assert resolvida.providencias == "trocado o para-choque"
 
 

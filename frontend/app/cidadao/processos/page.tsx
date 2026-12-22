@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TBody, TD, TH, THead, TR, TRLink } from "@/components/ui/table";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { api } from "@/lib/api";
 import { statusProcessoBadge } from "@/lib/badges";
 import { useRequireCidadao } from "@/lib/cidadao-auth";
@@ -89,7 +90,7 @@ export default function CidadaoProcessosPage() {
                 <li key={p.id}>
                   <Link
                     href={`/cidadao/processos/${p.id}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-surface-1 p-4 transition-colors duration-fast hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group flex items-center gap-3 rounded-lg border border-border bg-surface-1 p-4 transition-colors duration-fast hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -105,7 +106,7 @@ export default function CidadaoProcessosPage() {
                         Está em: {p.local_atual ?? "aguardando triagem"}
                       </div>
                     </div>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-foreground-subtle" aria-hidden="true" />
+                    <SetaClique />
                   </Link>
                 </li>
               ))}

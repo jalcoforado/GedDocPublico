@@ -270,6 +270,15 @@ institucionais** (gate de `PUT /tenants/me` e do `PUT /tenants/me/nup-config`):
   0023). Sem isso, o usuário não-SU vê a tela em modo leitura e recebe `403` ao
   salvar.
 
+**Tela inicial por perfil (SI-111):** em **Grupos & Permissões**, cada grupo pode ter a tela
+que abre depois do login, de uma lista fechada (`backend/app/services/tela_inicial.py`). A ordem
+do destino é: troca obrigatória de senha → `?next=` → tela que a **própria pessoa** escolheu em
+Meu perfil › Conta › "Tela inicial" → tela inicial do grupo → `/home`. Com mais de
+um grupo, vale a do grupo de maior nível (menor `nivel.valor`) que tenha tela definida; empate, o
+grupo mais antigo. Sem o módulo contratado ou sem permissão de leitura na tela, cai em `/home`.
+A escolha pessoal (`utils.usuario.tela_inicial`, migration 0172) só lista telas que a pessoa
+alcança; se depois ela perder o acesso, a escolha é ignorada e vale a do grupo.
+
 > A transação NÃO é mapeada automaticamente a `sistema_transacao`/`grupo_transacao`
 > na migration (id de sistema é ambiente-dependente). É uma concessão operacional
 > via UI, por design.
@@ -706,6 +715,29 @@ Duas coisas que a operação precisa saber, e que não são técnicas:
   recusa por nível de sigilo hoje.
 - **Nada da conversa é gravado** — nem pergunta, nem resposta. Sair da tela
   apaga. Decisão de LGPD registrada na spec da IA-1.
+
+## Equipe de suporte do Atendimento (chamados, 0167)
+
+O headset do cabeçalho abre chamado de qualquer tela; a resposta chega no sino.
+Quem atende é a **equipe de suporte**: a tabela `aprimora_py.suporte_equipe`,
+por município. Ela não é grupo nem transação de propósito — todo grupo é
+super-usuário hoje, e o SU passaria por cima de qualquer `require_permission`,
+tornando todo mundo "equipe". Quem está nela vê todos os chamados do município,
+as notas internas e o botão "Resolver com o Claude"; quem não está vê só os que
+abriu, e leva 404 nos outros (o SU também).
+
+Entra e sai **só por esta CLI** — o runtime (`aprimora_app`) tem só `SELECT` na
+tabela, e não há endpoint que a escreva:
+
+```bash
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe listar
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe adicionar fulano@municipio.gov.br outro@...
+docker exec aprimora-py-backend python -m app.cli.suporte_equipe remover fulano@municipio.gov.br
+```
+
+`--tenant <slug>` escolhe o município (padrão: o tenant padrão). O e-mail tem de
+ser de usuário ativo daquele município. Sem ninguém na equipe o chamado abre
+normalmente, mas ninguém é avisado nem o vê além de quem abriu.
 
 ## Observabilidade
 

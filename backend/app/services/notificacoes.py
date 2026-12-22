@@ -67,6 +67,14 @@ EVENTOS_NOTIFICACAO: dict[str, tuple[str, ...]] = {
     "encaminhamento_recusado": ("in_app",),
     # Protocolo: fui incluído como corresponsável (`services/corresponsaveis.py`).
     "corresponsavel_adicionado": ("in_app",),
+    # Protocolo: um processo foi posto em cópia para mim ou minha unidade (SI-96).
+    "copia_recebida": ("in_app",),
+    # Protocolo: minha unidade recebeu um ofício circular para dar ciência (SI-97).
+    "circular_recebida": ("in_app",),
+    # Atendimento (0167, `services/suporte.py`): a equipe respondeu o meu chamado.
+    "suporte_resposta": ("in_app",),
+    # Atendimento: chamado novo ou mensagem do servidor — só para a equipe.
+    "suporte_fila": ("in_app",),
 }
 
 # Rótulo pra tela de preferências. Chave ausente cai no próprio código do
@@ -78,6 +86,10 @@ EVENTO_LABEL: dict[str, str] = {
     "pagamento_andamento": "Pagamentos: minha solicitação foi autorizada ou paga",
     "encaminhamento_recusado": "Protocolo: um encaminhamento que enviei foi recusado",
     "corresponsavel_adicionado": "Protocolo: fui incluído como corresponsável de um processo",
+    "copia_recebida": "Protocolo: recebi (eu ou minha unidade) cópia de um processo",
+    "circular_recebida": "Protocolo: minha unidade recebeu um ofício circular para dar ciência",
+    "suporte_resposta": "Atendimento: a equipe respondeu um chamado meu",
+    "suporte_fila": "Atendimento: chamado novo ou resposta de servidor (equipe de suporte)",
 }
 
 

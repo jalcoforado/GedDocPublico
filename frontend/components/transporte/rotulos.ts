@@ -1,4 +1,5 @@
 import type { TipoServico } from "@/lib/api";
+import { fmtDataHora } from "@/lib/datas";
 import { aplicarMascara } from "@/lib/mascaras";
 
 /**
@@ -41,15 +42,12 @@ export function documentoParaExibir(v: string | null | undefined): string {
 
 /**
  * Data e hora de evento (trilha, auditoria): `10/11/2026 14:32`, sem os
- * segundos que o `toLocaleString` puro traz.
+ * segundos que o `toLocaleString` puro traz. O valor é instante da API (UTC
+ * sem fuso), mostrado em hora de Brasília (`lib/datas.ts`, SI-41).
  */
 export function dataHoraParaExibir(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const data = d.toLocaleDateString("pt-BR");
-  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return `${data} ${hora}`;
+  return fmtDataHora(iso, {}, "") || iso;
 }
 
 /**

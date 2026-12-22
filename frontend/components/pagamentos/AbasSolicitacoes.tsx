@@ -29,7 +29,7 @@ export function AbasSolicitacoes() {
   if (itens.length <= 1) return null;
 
   return (
-    <nav aria-label="Etapas das solicitações" className="border-b border-border">
+    <nav data-tutorial="abas" aria-label="Etapas das solicitações" className="border-b border-border">
       <ul className="-mb-px flex gap-0.5 overflow-x-auto">
         {itens.map((i) => {
           const ativo = pathname === i.href;

@@ -27,11 +27,10 @@ import {
   statusSolicitacao,
   validacaoMensagem,
 } from "@/lib/assinatura";
+import { fmtDataHora } from "@/lib/datas";
 
 function fmtDt(s: string | null | undefined) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return fmtDataHora(s);
 }
 
 export function AssinaturasProcesso({ processo }: { processo: ProcessoDetail }) {

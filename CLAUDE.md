@@ -331,7 +331,7 @@ Além de tenant, módulo e permissão, processo tem `nivel_sigilo` (`ostensivo` 
 `restrito` → `reservado` → `secreto` → `ultrassecreto`) e usuário tem a credencial `nivel_acesso_sigilo`. Regra:
 alcança o que for **≤** sua credencial; super-usuário passa. **Exceção, desde o SI-64:** o `restrito`
 (dado pessoal, LAI art. 31) é visto também por quem tem **vínculo** com o processo — quem abriu,
-o responsável, os corresponsáveis (SI-76, `docs/corresponsaveis.md`), e as lotações na unidade dona, onde ele está ou para onde foi enviado. Por isso
+o responsável, os corresponsáveis (SI-76, `docs/corresponsaveis.md`), quem está em cópia (a pessoa, ou lotado na unidade em cópia — SI-96, inclusive a que recebeu um ofício circular — SI-97, `docs/oficio-circular.md`), e as lotações na unidade dona, onde ele está ou para onde foi enviado. Por isso
 listagem filtra sigilo **só** com `sigilo.filtro_visivel(niveis)`, nunca com
 `Processo.nivel_sigilo.in_(niveis)`, que não enxerga o vínculo e esconde o processo da própria
 unidade (`tests/test_guarda_sigilo_restrito.py` reprova). Tipo e assunto têm sigilo **mínimo**
@@ -428,6 +428,13 @@ O agente `migrations-checker` (`.claude/agents/`) roda esse checklist; `frota-re
 - `lib/auth.tsx` (admin) e `lib/cidadao-auth.tsx` (cidadão) — providers separados, cookies separados (`aprimora_token` × `aprimora_cidadao_token`); dá para estar logado nos dois ao mesmo tempo. `middleware.ts` faz os guards de rota.
 - `components/CrudPage.tsx` — telas de cadastro simples derivam dela. Componentes por módulo em `components/<modulo>/`.
 - Ao enviar formulários, normalize `""` → `null` em campos opcionais/datas antes do POST/PUT.
+- **Data e hora passam por `lib/datas.ts`** (SI-41). O banco guarda UTC sem fuso e a API devolve
+  assim (`2026-12-16T16:19:00`); `new Date(v)` + `toLocale*` lê isso como hora local e mostra
+  3 horas a mais. Mostre com `fmtData`/`fmtDataHora`/`fmtHora` (sempre em `America/Fortaleza`),
+  compare dias com `diaEmBrasilia`/`hojeEmBrasilia`, e mande o que a pessoa digita com `paraApi`.
+  Data civil (`date`, ex.: vencimento) não é convertida. **Exceção:** os Relatórios (SI-34) já
+  devolvem hora de Brasília pronta e usam `lib/relatorios.ts` — converter de novo tira 3 horas.
+  No backend, texto e PDF para pessoa ler usam `relatorios_comum.hora_local`.
 
 ### Adicionando um módulo — o que costuma ser esquecido
 

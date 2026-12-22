@@ -8,12 +8,16 @@ import { AvatarUsuario } from "@/components/perfil/AvatarUsuario";
 import { abrirSeletorDeFoto, FotoPerfil, MAX_FOTO_MB } from "@/components/perfil/FotoPerfil";
 import { PreferenciasNotificacoes } from "@/components/perfil/PreferenciasNotificacoes";
 import { SecaoPerfil } from "@/components/perfil/SecaoPerfil";
+import { useTutorial } from "@/components/tutorial/TutorialGuiado";
 import { DESCRICAO_TROCAR_SENHA, TrocarSenhaForm } from "@/components/TrocarSenhaCard";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { type TabDef, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { useBranding } from "@/lib/branding";
+import { TUTORIAL_INICIAL } from "@/lib/tutoriais";
 
 /*
  * SI-92 — "Meu perfil" deixou de ser página e virou um modal que abre por
@@ -194,12 +198,12 @@ export function PerfilModal({
         </div>
 
         <TabPanel value="conta" className={painel}>
-          <AbaConta />
+          <AbaConta onFechar={onFechar} />
         </TabPanel>
         <TabPanel value="aparencia" className={painel}>
           <SecaoPerfil
             titulo="Aparência"
-            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos.'}
+            descricao={'Claro ou escuro vale para todas as telas; "Sistema" segue o seu computador. O tema muda as cores da tela e vale nos dois modos. O menu lateral pode ficar expandido, recolhido ou automático, com fundo sólido ou de vidro.'}
           >
             <PreferenciasAparencia />
           </SecaoPerfil>
@@ -220,8 +224,9 @@ export function PerfilModal({
   );
 }
 
-function AbaConta() {
+function AbaConta({ onFechar }: { onFechar: () => void }) {
   const { user } = useAuth();
+  const tutorial = useTutorial();
   if (!user) return null;
   // A sessão já traz as lotações com nome; a principal é a unidade do cadastro.
   // Sem ela na lista, o número cru é melhor que nada.
@@ -258,7 +263,75 @@ function AbaConta() {
         ))}
       </dl>
     </SecaoPerfil>
+    <MinhaTelaInicial />
+    {tutorial && (
+      <SecaoPerfil
+        titulo="Tutorial"
+        descricao={'Mostra de novo onde fica o principal do sistema. As telas de trabalho também têm o seu, no botão "Como usar esta tela".'}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onFechar();
+            tutorial.abrir(TUTORIAL_INICIAL);
+          }}
+        >
+          Rever o tutorial inicial
+        </Button>
+      </SecaoPerfil>
+    )}
     </>
+  );
+}
+
+/**
+ * "Minha tela inicial" (complemento do SI-111): para onde o login leva a
+ * pessoa. Vence a tela do perfil; "Padrão do perfil" volta a ela. O cardápio
+ * vem do servidor, só com as telas que a pessoa alcança — escolher uma tela
+ * que dá erro não é opção.
+ */
+export function MinhaTelaInicial() {
+  const { user, escolherTelaInicial } = useAuth();
+  const [estado, setEstado] = useState<"parado" | "salvando" | "salvo" | "erro">("parado");
+  const opcoes = user?.telas_iniciais ?? [];
+  if (!user || opcoes.length === 0) return null;
+  const padrao = user.tela_inicial_do_perfil ?? "Início";
+  return (
+    <SecaoPerfil
+      titulo="Tela inicial"
+      descricao="A tela que abre quando você entra no sistema. Sem escolha, vale a do seu perfil."
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          aria-label="Minha tela inicial"
+          className="w-auto min-w-[16rem]"
+          value={user.tela_inicial_escolhida ?? ""}
+          disabled={estado === "salvando"}
+          onChange={async (e) => {
+            setEstado("salvando");
+            try {
+              await escolherTelaInicial(e.target.value || null);
+              setEstado("salvo");
+            } catch {
+              setEstado("erro");
+            }
+          }}
+        >
+          <option value="">Padrão do perfil ({padrao})</option>
+          {opcoes.map((t) => (
+            <option key={t.chave} value={t.chave}>
+              {t.rotulo}
+            </option>
+          ))}
+        </Select>
+        <span role="status" className="text-xs text-foreground-muted">
+          {estado === "salvando" && "Salvando…"}
+          {estado === "salvo" && "Salvo. Vale a partir da próxima entrada."}
+          {estado === "erro" && <span className="text-danger">Não foi possível salvar. Tente de novo.</span>}
+        </span>
+      </div>
+    </SecaoPerfil>
   );
 }
 

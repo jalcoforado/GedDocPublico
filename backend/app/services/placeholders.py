@@ -29,6 +29,7 @@ from ..models import (
     Usuario,
 )
 from ..schemas.manifestante import telefone_para_exibir
+from ..utils.relogio import agora_utc
 
 _TOKEN_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
 
@@ -61,7 +62,13 @@ PLACEHOLDERS_DISPONIVEIS: list[dict[str, str]] = [
 
 
 def _fmt_data(dt: datetime | None) -> str:
-    return dt.strftime("%d/%m/%Y") if dt is not None else ""
+    """Dia em Brasília (SI-41): o documento redigido às 22h não pode sair
+    datado do dia seguinte, que é o dia em UTC."""
+    if dt is None:
+        return ""
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(dt).strftime("%d/%m/%Y")
 
 
 async def build_context(
@@ -136,7 +143,7 @@ async def build_context(
         "unidade.nome": (unidade.unidade_trabalho if unidade else "") or "",
         "unidade.sigla": (unidade.sigla if unidade else "") or "",
         "servico.nome": (servico.nome if servico else "") or "",
-        "data_hoje": _fmt_data(datetime.now()),
+        "data_hoje": _fmt_data(agora_utc()),
         "usuario.nome": usuario.nome or "",
         "tenant.nome": (tenant.nome if tenant else "") or "",
         "destinatario.nome": destinatario or "",

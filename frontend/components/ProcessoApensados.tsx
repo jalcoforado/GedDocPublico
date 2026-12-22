@@ -30,14 +30,10 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useBuscaNoServidor } from "@/lib/busca-no-servidor";
 import { cn } from "@/lib/utils";
+import { fmtDataHora } from "@/lib/datas";
 
 function fmtDateTime(s: string | null) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmtDataHora(s);
 }
 
 interface Props {

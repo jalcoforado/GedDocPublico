@@ -9,7 +9,7 @@ duplicar aqui, ver `workflow_engine.compute_contexto`).
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -26,6 +26,7 @@ from .transporte_regulado import (
 )
 from . import workflow_engine as engine
 from .workflow_engine import WorkflowEngineError, register_context_provider
+from ..utils.relogio import hoje_brasilia
 
 
 async def _contexto_ocorrencia(
@@ -84,7 +85,7 @@ async def _contexto_alvara(
         # que não há prazo a vigiar, em vez de um número pequeno arbitrário.
         dias_para_vencer = 9999
     else:
-        dias_para_vencer = (alv.data_validade - date.today()).days
+        dias_para_vencer = (alv.data_validade - hoje_brasilia()).days
 
     titular_suspenso = await titular_tem_convocacao_suspensa(
         db,
@@ -107,7 +108,7 @@ async def _contexto_convocacao(
     conv = await obter_convocacao(
         db, tenant_id=instance.tenant_id, convocacao_id=instance.entidade_id
     )
-    dias_para_prazo = (conv.prazo - date.today()).days
+    dias_para_prazo = (conv.prazo - hoje_brasilia()).days
 
     itens = await estado_do_checklist(
         db, tenant_id=instance.tenant_id, convocacao_id=conv.id

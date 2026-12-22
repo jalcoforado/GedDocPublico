@@ -12,7 +12,7 @@
 import type { ComponentProps } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const onde = { pathname: "/m/frota/veiculos" };
@@ -107,28 +107,38 @@ describe("menu único", () => {
     expect(cadastros.map((a) => a.getAttribute("href"))).toEqual(["/cadastros"]);
   });
 
-  it("seções por ÁREA (não por módulo), Administração por último e fechada", async () => {
+  // O cabeçalho da seção traz o nome e o contador de telas ("Mobilidade7").
+  const nome = (el: Element) => (el.textContent ?? "").trim().replace(/\d+$/, "");
+  const fixas = () => Array.from(document.querySelectorAll("[data-secao-fixa]")).map(nome);
+  const administracao = () =>
+    screen.getAllByRole("button").find((b) => b.hasAttribute("aria-expanded") && nome(b) === "Administração")!;
+
+  it("seções por ÁREA (não por módulo); as três principais sempre abertas, Administração por último e fechada", async () => {
     renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
     await screen.findByRole("link", { name: "Caixas de trabalho" });
-    const botoes = screen
-      .getAllByRole("button")
-      .filter((b) => b.hasAttribute("aria-expanded") && /^(Atendimento|Financeiro|Mobilidade|Protocolo|Pagamentos|Frota|Transporte Regulado|Administração)$/.test(b.textContent?.trim() ?? ""));
-    expect(botoes.map((b) => b.textContent?.trim())).toEqual([
-      "Atendimento",
-      "Financeiro",
-      "Mobilidade",
-      "Administração",
-    ]);
-    const adm = botoes[botoes.length - 1];
-    expect(adm.getAttribute("aria-expanded")).toBe("false");
-    for (const b of botoes.slice(0, -1)) expect(b.getAttribute("aria-expanded")).toBe("true");
+    expect(fixas()).toEqual(["Atendimento", "Financeiro", "Mobilidade"]);
+    // Sempre abertas = sem botão de recolher.
+    expect(
+      screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-expanded") && ["Atendimento", "Financeiro", "Mobilidade"].includes(nome(b))),
+    ).toEqual([]);
+    expect(administracao().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("dentro da Administração, ela abre sozinha (o item atual nunca fica escondido)", async () => {
+  it("Administração abre e fecha no clique", async () => {
+    renderSidebar({ modulo: "frota", open: true, onClose: () => {} });
+    await screen.findByRole("link", { name: "Caixas de trabalho" });
+    fireEvent.click(administracao());
+    expect(administracao().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(administracao());
+    expect(administracao().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("dentro da Administração ela continua fechada, com o ponto 'você está aqui'", async () => {
     onde.pathname = "/m/administracao/usuarios";
     renderSidebar({ modulo: "administracao", open: true, onClose: () => {} });
-    const usuarios = await screen.findByRole("link", { name: "Usuários" });
-    await waitFor(() => expect(usuarios.closest("[id^='nav-group-']")?.className).not.toMatch(/\bhidden\b/));
+    await screen.findByRole("link", { name: "Caixas de trabalho" });
+    await waitFor(() => expect(administracao().getAttribute("aria-expanded")).toBe("false"));
+    expect(within(administracao()).getByTitle("Você está aqui")).toBeTruthy();
   });
 
   it("o cabeçalho de troca de módulo saiu — a barra já é a troca", async () => {

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
@@ -48,6 +48,7 @@ from .sigilo import (
     pode_acessar,
     tem_vinculo,
 )
+from ..utils.relogio import hoje_brasilia
 
 log = logging.getLogger(__name__)
 
@@ -151,7 +152,7 @@ def devolvido_sem_reenvio():
 def pedido_com_prazo_vencido():
     """Pedido pendente com prazo antes de hoje — o filtro "prazo vencido" das
     caixas e o indicador do Panorama (SI-81): uma regra só para os dois."""
-    return and_(AvaliacaoPedido.situacao == "pendente", AvaliacaoPedido.prazo < date.today())
+    return and_(AvaliacaoPedido.situacao == "pendente", AvaliacaoPedido.prazo < hoje_brasilia())
 
 
 async def _devolvido_sem_reenvio_da_cadeia(
@@ -341,7 +342,7 @@ async def criar_pedido(
         raise AvaliacaoNaoEncontrada("Processo não encontrado")
     if processo.situacao == "rascunho":
         raise AvaliacaoConflito("Processo em rascunho: protocole-o antes de pedir avaliação.")
-    if dados.prazo is not None and dados.prazo < date.today():
+    if dados.prazo is not None and dados.prazo < hoje_brasilia():
         raise AvaliacaoInvalida("O prazo não pode ser uma data passada.")
 
     avaliador = await _validar_avaliador(
@@ -555,11 +556,16 @@ async def listar_meus(
         )
     if f.prazo_vencido:
         filtro.append(pedido_com_prazo_vencido())
-    if f.criado_de:
-        filtro.append(AvaliacaoPedido.criado_em >= datetime.combine(f.criado_de, time.min))
-    if f.criado_ate:
-        ate = datetime.combine(f.criado_ate + timedelta(days=1), time.min)
-        filtro.append(AvaliacaoPedido.criado_em < ate)
+    if f.criado_de or f.criado_ate:
+        # Dias de Brasília → limites em UTC, o relógio de `criado_em` (SI-41).
+        # Comparar a data direto deixava de fora o pedido feito depois das 21h.
+        from .relatorios_comum import intervalo_utc  # lazy: evita ciclo de import
+
+        inicio, fim = intervalo_utc(f.criado_de, f.criado_ate)
+        if inicio is not None:
+            filtro.append(AvaliacaoPedido.criado_em >= inicio)
+        if fim is not None:
+            filtro.append(AvaliacaoPedido.criado_em < fim)
     if f.prazo_de:
         filtro.append(AvaliacaoPedido.prazo >= f.prazo_de)
     if f.prazo_ate:

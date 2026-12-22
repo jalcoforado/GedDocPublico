@@ -3,36 +3,32 @@
 import { Info, LucideIcon, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import * as React from "react";
 
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { cn } from "@/lib/utils";
 
 type Intent = "default" | "success" | "warning" | "danger" | "info";
 
 const INTENT_CLASSES: Record<
   Intent,
-  { iconBg: string; iconColor: string; valueColor: string }
+  { iconColor: string; valueColor: string }
 > = {
   default: {
-    iconBg: "bg-brand/10 dark:bg-brand/20",
     iconColor: "text-brand dark:text-brand-light",
     valueColor: "text-foreground",
   },
   success: {
-    iconBg: "bg-success/10",
     iconColor: "text-success-soft-foreground",
     valueColor: "text-foreground",
   },
   warning: {
-    iconBg: "bg-warning/15",
     iconColor: "text-warning-soft-foreground",
     valueColor: "text-foreground",
   },
   danger: {
-    iconBg: "bg-danger/10",
     iconColor: "text-danger-soft-foreground",
     valueColor: "text-foreground",
   },
   info: {
-    iconBg: "bg-info-soft",
     iconColor: "text-info-soft-foreground",
     valueColor: "text-foreground",
   },
@@ -42,6 +38,14 @@ interface KpiCardProps {
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
+  /** Complemento do número (ex.: a barra de proporção do painel). Fica logo
+   *  abaixo dele, e não no rodapé, para não empurrar a divisória do rodapé
+   *  para cima só nos cards que o têm. */
+  detalhe?: React.ReactNode;
+  /** Dentro de uma grade (pai direto, ou com cada embrulho no meio também em
+   *  subgrid): rótulo, número, detalhe e rodapé na mesma altura em todos os
+   *  cards da linha, mesmo com dica de duas linhas. */
+  alinhar?: boolean;
   /**
    * O que este número significa e de onde ele vem. Opcional: nenhum card
    * existente muda de aparência por causa disto.
@@ -59,6 +63,11 @@ interface KpiCardProps {
   previous?: number | null;
   lowerIsBetter?: boolean;
   className?: string;
+  /** Abre o drill-down do número (SI-85): o card vira botão e ganha "Ver detalhe". */
+  aoAbrir?: () => void;
+  /** Texto do sinal de clique quando o card está dentro de um link (SI-110).
+   *  Com `aoAbrir` o sinal já aparece sozinho. */
+  sinal?: string;
 }
 
 interface DeltaInfo {
@@ -121,7 +130,7 @@ function TrendBadge({
 
 /**
  * Card de KPI premium pra dashboards. Diferenças vs antigo:
- * - Borda gradient sutil ao hover (brand→accent)
+ * - Borda gradient sutil ao hover (brand→accent), só no card clicável
  * - Número grande na fonte dos títulos (`font-display`), que é a do tema do
  *   município: padrão Montserrat, a do protótipo, e trocável em Aparência.
  *   Era `font-mono`: destoava do resto da tela e, por ser mais larga, cortava
@@ -134,6 +143,8 @@ export function KpiCard({
   label,
   value,
   hint,
+  detalhe,
+  alinhar,
   definicao,
   icon: Icon,
   intent = "default",
@@ -141,27 +152,51 @@ export function KpiCard({
   previous,
   lowerIsBetter = false,
   className,
+  aoAbrir,
+  sinal = aoAbrir && "Ver detalhe",
 }: KpiCardProps) {
   const i = INTENT_CLASSES[intent];
   const delta = computeDelta(current, previous);
+  // Com `aoAbrir` (SI-85) o card inteiro abre o drill-down do número.
+  const Raiz = aoAbrir ? "button" : "div";
 
   return (
-    <div
+    <Raiz
+      {...(aoAbrir
+        ? { type: "button" as const, onClick: aoAbrir, "aria-haspopup": "dialog" as const }
+        : {})}
       className={cn(
-        "group relative overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
-        "transition-all duration-base hover:-translate-y-0.5 hover:shadow-card-hover",
-        "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r",
-        "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
-        "hover:before:opacity-100 before:transition-opacity before:duration-base",
+        // Coluna: botão esticado pela grade centraliza o conteúdo, e o card mais
+        // curto da linha ficava com rótulo e número fora de alinhamento.
+        "group relative flex h-full flex-col overflow-hidden rounded-card border border-border bg-surface-1 p-4 shadow-card",
+        aoAbrir &&
+          "w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // Só o card clicável reage ao mouse: card parado que levanta parece botão (SI-110).
+        sinal && [
+          "transition-all duration-base hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover",
+          "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r",
+          "before:from-transparent before:via-brand/40 before:to-accent/40 before:opacity-0",
+          "hover:before:opacity-100 before:transition-opacity before:duration-base",
+        ],
+        alinhar && "row-span-4 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
         className,
       )}
     >
-      {/* O ícone divide a linha só com o rótulo. O valor fica abaixo, com a
-          largura inteira do card: ao lado do ícone, um valor em reais de sete
-          dígitos não cabia e era cortado. */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-foreground-muted">
+      {/* Anatomia do card do IAnalisys (KpiCardV2): ícone sem caixa na linha
+          do rótulo, número com a largura inteira embaixo (valor em reais de
+          sete dígitos não cabia ao lado do ícone) e a dica num rodapé com
+          `mt-auto`, para que rótulo, número e rodapé fiquem na mesma altura em
+          todos os cards da linha. */}
+      <div className="flex items-start gap-2">
+        {Icon && (
+          <Icon
+            className={cn("h-5 w-5 shrink-0", i.iconColor)}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="text-[11px] font-semibold uppercase leading-tight tracking-wider text-foreground-muted">
             {label}
           </span>
           {definicao && (
@@ -178,30 +213,30 @@ export function KpiCard({
               <span className="sr-only">{definicao}</span>
             </>
           )}
-          <TrendBadge delta={delta} lowerIsBetter={lowerIsBetter} />
         </div>
-        {Icon && (
-          <div
-            className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-              i.iconBg,
-            )}
-          >
-            <Icon className={cn("h-5 w-5", i.iconColor)} aria-hidden="true" />
-          </div>
-        )}
+        <TrendBadge delta={delta} lowerIsBetter={lowerIsBetter} />
       </div>
       <div
         data-testid="kpi-valor"
         className={cn(
-          "mt-1 font-display text-[26px] font-bold leading-tight tabular-nums tracking-tight",
+          "mt-3 font-display text-[28px] font-bold leading-none tabular-nums tracking-tight",
           "[overflow-wrap:anywhere]",
           i.valueColor,
         )}
       >
         {value}
       </div>
-      {hint && <div className="mt-2 text-xs text-foreground-subtle">{hint}</div>}
-    </div>
+      {/* Com `alinhar` a linha do detalhe existe mesmo vazia: a subgrid conta
+          filhos, e o rodapé de quem não tem detalhe cairia na linha dele. */}
+      {(detalhe || alinhar) && <div>{detalhe}</div>}
+      {(hint || sinal) && (
+        <div className={cn("mt-auto pt-4", alinhar && "mt-0")}>
+          <div className="flex items-end gap-2 border-t border-border pt-2.5">
+            <div className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{hint}</div>
+            {sinal && <SinalClique soIcone>{sinal}</SinalClique>}
+          </div>
+        </div>
+      )}
+    </Raiz>
   );
 }

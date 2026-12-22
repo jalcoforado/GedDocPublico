@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from ..utils.relogio import hoje_brasilia
 
 TipoServico = Literal[
     "taxi",
@@ -1508,7 +1509,7 @@ class OcorrenciaCreate(OcorrenciaBase):
     @field_validator("data_fato")
     @classmethod
     def _data_fato_nao_futura(cls, v: date) -> date:
-        if v > date.today():
+        if v > hoje_brasilia():
             raise ValueError("A data do fato não pode ser futura.")
         return v
 
@@ -1570,7 +1571,7 @@ class DenunciaCidadaoCreate(BaseModel):
     @field_validator("data_fato")
     @classmethod
     def _data_fato_nao_futura(cls, v: date) -> date:
-        if v > date.today():
+        if v > hoje_brasilia():
             raise ValueError("A data do fato não pode ser futura.")
         return v
 

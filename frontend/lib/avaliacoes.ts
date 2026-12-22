@@ -5,6 +5,7 @@
  * de anexos, para mostrar o selo e o botão certos em cada linha.
  */
 import type { AnexoNoProcesso, AvaliacaoItem, AvaliacaoPedido, SituacaoAvaliacao } from "@/lib/api";
+import { fmtData, hojeEmBrasilia } from "@/lib/datas";
 
 export interface AvaliacaoDoAnexo {
   pedido: AvaliacaoPedido;
@@ -70,18 +71,17 @@ export function rotaDoPedido(pedidoId: number): string {
   return `/m/protocolo/avaliacoes/${pedidoId}`;
 }
 
-/** Prazo vencido: a data (AAAA-MM-DD) é anterior a hoje no fuso local. */
+/** Prazo vencido: a data (AAAA-MM-DD) é anterior a hoje em Brasília. */
 export function prazoVencido(prazo: string | null, hoje: Date = new Date()): boolean {
   if (!prazo) return false;
-  const h = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
-  return prazo < h;
+  return prazo < hojeEmBrasilia(hoje);
 }
 
-/** "28/11/2026" a partir de "2026-11-28", sem passar por `Date` (fuso). */
+/** "28/11/2026". Prazo (data civil) sai como está; `criado_em`/`concluido_em`
+ *  são instantes em UTC e saem no dia de Brasília (SI-41) — fatiar o texto
+ *  mostrava o dia seguinte para o que foi feito depois das 21h. */
 export function dataCurta(iso: string | null): string {
-  if (!iso) return "—";
-  const [a, m, d] = iso.slice(0, 10).split("-");
-  return `${d}/${m}/${a}`;
+  return fmtData(iso);
 }
 
 export interface ContagemDocumentos {

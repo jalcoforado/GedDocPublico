@@ -49,7 +49,7 @@ export function AbasCaixas({ caixa }: { caixa: CaixaProcesso | undefined }) {
   ];
 
   return (
-    <nav aria-label="Caixas de trabalho" className="border-b border-border">
+    <nav data-tutorial="abas" aria-label="Caixas de trabalho" className="border-b border-border">
       <ul ref={lista} className="relative -mb-px flex gap-0.5 overflow-x-auto">
         {abas.map((a) => {
           const Icone = a.icone;

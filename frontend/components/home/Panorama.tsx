@@ -47,9 +47,11 @@ import {
   fmtBRLCurto,
   fmtNum,
 } from "@/components/home/graficos";
+import { SinalClique } from "@/components/ui/sinal-clique";
 import { api, dashboardApi, type DashboardKpis, type PagamentosDashboard } from "@/lib/api";
 import { EIXO, GRAFICO, corDaSerie } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl, hojeEmBrasilia } from "@/lib/datas";
 
 const PERIODOS = [
   { value: 7, label: "7 dias" },
@@ -121,7 +123,7 @@ export function Panorama({ acesso }: { acesso: AcessoPanorama }) {
       {acesso.pagamentos && (
         <div className="grid gap-5 xl:grid-cols-3">
           <FluxoDeCaixa q={pagQ} className="xl:col-span-2" />
-          <QuadroGrafico
+          <QuadroGrafico alinhar
             pergunta="Para onde vai o dinheiro?"
             resposta="Despesas por natureza nos últimos 12 meses."
             acao={{ href: "/m/pagamentos/dashboard", label: "Despesa" }}
@@ -148,7 +150,7 @@ export function Panorama({ acesso }: { acesso: AcessoPanorama }) {
       {(acesso.protocolo || acesso.frota || acesso.transporte) && (
         <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {acesso.protocolo && (
-            <QuadroGrafico
+            <QuadroGrafico alinhar
               pergunta="Do que tratam os processos?"
               resposta={`Os assuntos que mais entraram nos últimos ${periodo} dias.`}
               acao={{ href: "/dashboard", label: "Dashboard" }}
@@ -187,14 +189,10 @@ function Falhou() {
   return <p className="py-6 text-center text-sm text-danger-soft-foreground">Não foi possível carregar agora.</p>;
 }
 
-/** `YYYY-MM-DD` → Date local (sem o deslocamento de fuso do `new Date(iso)`). */
-function dia(iso: string): Date {
-  const [a, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return new Date(a, m - 1, d);
-}
-
-function isoLocal(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Rótulo de um dia da série. `dia` é o balde do `date_trunc('day')` do
+ *  backend — um DIA, não um instante: lido como data civil, sem conversão. */
+function rotuloDia(iso: string, opts: Intl.DateTimeFormatOptions): string {
+  return fmtDataIntl(iso.slice(0, 10), opts);
 }
 
 /**
@@ -203,11 +201,11 @@ function isoLocal(d: Date): string {
  */
 function serieCompleta(serie: { dia: string; count: number }[], periodo: number) {
   const porDia = new Map(serie.map((s) => [s.dia.slice(0, 10), s.count]));
-  const hoje = new Date();
+  // Hoje em Brasília (SI-41), não no relógio da máquina de quem abre.
+  const [a, m, d] = hojeEmBrasilia().split("-").map(Number);
   const out: { dia: string; count: number }[] = [];
   for (let i = periodo - 1; i >= 0; i--) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - i);
-    const k = isoLocal(d);
+    const k = new Date(Date.UTC(a, m - 1, d - i)).toISOString().slice(0, 10);
     out.push({ dia: k, count: porDia.get(k) ?? 0 });
   }
   return out;
@@ -243,7 +241,7 @@ function FaixaDeTendencias({
     const p = d?.prazos;
     const comPrazo = p ? p.dentro_do_prazo + p.vencendo + p.atrasado : 0;
     cartoes.push(
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="abertos"
         rotulo="Processos abertos"
         icone={FileInput}
@@ -254,7 +252,7 @@ function FaixaDeTendencias({
         desenho={<Sparkline valores={serie} />}
         dica={`nos últimos ${periodo} dias`}
       />,
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="concluidos"
         rotulo="Concluídos"
         icone={CheckCircle2}
@@ -273,7 +271,7 @@ function FaixaDeTendencias({
             : "sem processos abertos no período"
         }
       />,
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="prazo"
         rotulo="No prazo agora"
         icone={Clock}
@@ -311,7 +309,7 @@ function FaixaDeTendencias({
     const ult = saidas.at(-1);
     const pen = saidas.at(-2);
     cartoes.push(
-      <CartaoTendencia
+      <CartaoTendencia alinhar
         key="pago"
         rotulo="Pago no mês"
         icone={Wallet}
@@ -331,7 +329,7 @@ function FaixaDeTendencias({
       const saldo = k ? Number(k.saldo_total) : 0;
       const disp = k ? Number(k.disponivel_total) : 0;
       cartoes.push(
-        <CartaoTendencia
+        <CartaoTendencia alinhar
           key="disponivel"
           rotulo="Disponível em caixa"
           icone={Landmark}
@@ -402,7 +400,7 @@ function EntradaDeProcessos({
   const mediaDia = dados.length ? total / dados.length : 0;
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       className={className}
       pergunta="Quantos processos entraram?"
       resposta={
@@ -411,7 +409,7 @@ function EntradaDeProcessos({
             ? `Nenhum processo nos últimos ${periodo} dias.`
             : `${fmtNum(total)} em ${periodo} dias — ${mediaDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por dia${
                 pico && pico.count > 0
-                  ? `; o pico foi ${dia(pico.dia).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} (${pico.count}).`
+                  ? `; o pico foi ${rotuloDia(pico.dia, { day: "2-digit", month: "2-digit" })} (${pico.count}).`
                   : "."
               }`
           : undefined
@@ -437,7 +435,7 @@ function EntradaDeProcessos({
                 dataKey="dia"
                 {...EIXO}
                 minTickGap={24}
-                tickFormatter={(v: string) => dia(v).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                tickFormatter={(v: string) => rotuloDia(v, { day: "2-digit", month: "2-digit" })}
               />
               <YAxis {...EIXO} allowDecimals={false} width={40} />
               {mediaDia > 0 && (
@@ -453,7 +451,7 @@ function EntradaDeProcessos({
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const p = payload[0].payload as (typeof dados)[number];
-                  const data = dia(p.dia).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+                  const data = rotuloDia(p.dia, { weekday: "long", day: "2-digit", month: "long" });
                   return (
                     <DicaGrafico
                       titulo={data.charAt(0).toUpperCase() + data.slice(1)}
@@ -535,7 +533,7 @@ function PrazosAgora({ q }: { q: { data?: DashboardKpis; isLoading: boolean; isE
   const destaque = ativo != null ? fatias[ativo] : null;
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Os processos estão no prazo?"
       resposta="Os que estão ativos agora, pelo prazo de cada um."
       acao={{ href: "/m/protocolo/protocolo/vencendo-prazo", label: "Vencendo" }}
@@ -650,15 +648,16 @@ function FluxoDeCaixa({
   ];
 
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       className={className}
       pergunta="Como o dinheiro entrou e saiu?"
       resposta={
         q.data
-          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas. Clique num mês para abrir o caixa.`
+          ? `Em 12 meses: ${fmtBRLCurto(totalE)} de entradas e ${fmtBRLCurto(totalS)} de saídas.`
           : undefined
       }
       acao={{ href: "/m/pagamentos/caixa", label: "Caixa" }}
+      sinal={dados.length > 0 && !q.isError && <SinalClique discreto>Clique no gráfico para abrir o caixa</SinalClique>}
     >
       {q.isLoading ? (
         <Esqueleto altura="h-60" />
@@ -680,7 +679,7 @@ function FluxoDeCaixa({
                 <YAxis {...EIXO} width={64} tickFormatter={(v: number) => fmtBRLCurto(v)} />
                 <ReferenceLine y={0} stroke={GRAFICO.eixo} />
                 <Tooltip
-                  cursor={{ fill: GRAFICO.cursor, opacity: 0.6 }}
+                  cursor={false}
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const d = payload[0].payload as (typeof dados)[number];
@@ -697,10 +696,10 @@ function FluxoDeCaixa({
                   }}
                 />
                 {!ocultas.has("entradas") && (
-                  <Bar dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="entradas" fill={GRAFICO.positivo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saidas") && (
-                  <Bar dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
+                  <Bar className="barra-clicavel" dataKey="saidas" fill={GRAFICO.negativo} radius={[3, 3, 0, 0]} maxBarSize={18} animationDuration={500} />
                 )}
                 {!ocultas.has("saldo") && (
                   <Line
@@ -757,7 +756,7 @@ function FrotaAgora() {
   const v = q.data ?? [];
   const conta = (s: string) => v.filter((x) => x.situacao === s).length;
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Como está a frota agora?"
       resposta={q.data ? `${v.length} ${v.length === 1 ? "veículo cadastrado" : "veículos cadastrados"}.` : undefined}
       acao={{ href: "/m/frota/veiculos", label: "Veículos" }}
@@ -790,7 +789,7 @@ function AlvarasAgora() {
   });
   const k = q.data;
   return (
-    <QuadroGrafico
+    <QuadroGrafico alinhar
       pergunta="Os alvarás estão em dia?"
       resposta={
         k

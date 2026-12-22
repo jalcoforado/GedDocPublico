@@ -12,11 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type AnexoNoProcesso, type AvaliacaoPedido } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { hojeEmBrasilia } from "@/lib/datas";
 
-/** Hoje em AAAA-MM-DD no fuso local (o `min` do campo de prazo). */
+/** Hoje em AAAA-MM-DD, em Brasília (o `min` do campo de prazo). */
 function hojeIso(): string {
-  const h = new Date();
-  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`;
+  return hojeEmBrasilia();
 }
 
 /**

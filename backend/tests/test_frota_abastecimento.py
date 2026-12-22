@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.schemas.frota import (
     MotoristaCreate,
     VeiculoAbastecimentoCreate,
@@ -30,8 +31,8 @@ from app.services.provisioning_tenant import provisionar_tenant
 # gerada pelo SERVIDOR: a suíte roda por horas e, quando cruza a meia-noite, o
 # servidor devolve o dia seguinte e a comparação estoura. Aconteceu em
 # 2026-08-15→16, em cinco testes de frota, numa rodada de 7 h 22. Nesses casos
-# compare com `date.today()` avaliado NA HORA da asserção.
-HOJE = date.today()
+# compare com `hoje_brasilia()` avaliado NA HORA da asserção.
+HOJE = hoje_brasilia()
 _placa_seq = itertools.count(1)
 
 
@@ -172,7 +173,7 @@ async def test_listar_e_resumo(admin_engine):
     assert resumo["total_litros"] == 100.0
     assert resumo["total_valor"] == 780.0
     assert resumo["media_valor_litro"] == round(780.0 / 100.0, 4)
-    assert resumo["ultimo_abastecimento"] == date.today()  # server-side; ver a nota de HOJE
+    assert resumo["ultimo_abastecimento"] == hoje_brasilia()  # server-side; ver a nota de HOJE
 
 
 async def test_resumo_vazio(admin_engine):

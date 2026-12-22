@@ -43,6 +43,26 @@ export const GRAFICO = {
   cursor: "hsl(var(--muted))",
 } as const;
 
+/**
+ * Barra sob o mouse (SI-102). O destaque padrão do recharts é o `cursor` do
+ * Tooltip: um retângulo cinza do tamanho da faixa INTEIRA da categoria — no
+ * painel de Despesa, 231 px de largura para uma barra de 46 px, que no tema
+ * escuro parecia uma seleção solta ao lado da barra. Em gráfico de barras,
+ * use `<Tooltip cursor={false} />` e `<Bar activeBar={BARRA_ATIVA} />`: quem
+ * se destaca é a própria barra, com opacidade cheia e um contorno discreto.
+ * (Em gráfico de linha o cursor é a linha vertical, e continua.)
+ *
+ * Barra que se CLICA não usa isto, e sim `className="barra-clicavel"` (SI-110):
+ * o recharts muda a barra ativa de camada no SVG, o elemento sai de baixo do
+ * dedo no meio do toque e o clique não acontece.
+ */
+export const BARRA_ATIVA = {
+  fillOpacity: 1,
+  stroke: "hsl(var(--foreground))",
+  strokeOpacity: 0.45,
+  strokeWidth: 1.5,
+} as const;
+
 /** Props comuns de eixo (recharts): texto pequeno, discreto, sem linha. */
 export const EIXO = {
   tick: { fill: "hsl(var(--foreground-subtle))", fontSize: 11 },

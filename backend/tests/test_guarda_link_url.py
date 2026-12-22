@@ -33,7 +33,9 @@ SLUGS = ("protocolo", "pagamentos", "frota", "transporte", "administracao", "com
 
 # As transversais da D5, que moram na raiz de `app/(app)/` de propósito: elas
 # agregam ATRAVÉS dos módulos, e prefixá-las com um slug seria mentira.
-TRANSVERSAIS = ("/home", "/dashboard", "/perfil", "/para-assinar")
+TRANSVERSAIS = ("/home", "/dashboard", "/perfil", "/para-assinar", "/suporte")
+# `/suporte` (Atendimento, 0167): o chamado é sobre o SISTEMA, de qualquer
+# módulo — e é aberto justamente quando a tela do módulo não funciona.
 
 # O realm do cidadão (`app/cidadao/`) não tem prefixo de módulo — não existe
 # `/m/<slug>/` no portal, porque o portal não é gateado por contratação de

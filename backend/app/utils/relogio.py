@@ -24,9 +24,63 @@ esconde essa decisão em vez de declará-la.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
+
+# O fuso da prefeitura. Sobral e Itaitinga são do Ceará: America/Fortaleza é
+# UTC-3 o ano todo, sem horário de verão — o mesmo que Brasília hoje.
+FUSO_BRASILIA = ZoneInfo("America/Fortaleza")
 
 
 def agora_utc() -> datetime:
     """Instante atual em UTC, sem `tzinfo` — o formato de `TIMESTAMP` sem fuso."""
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def utc_ingenuo(dt: datetime | None) -> datetime | None:
+    """Instante recebido da API → UTC sem `tzinfo`, o formato da coluna (SI-41).
+
+    Com fuso (`2026-12-10T00:00:00-03:00`, `…Z`): converte para UTC. Sem fuso:
+    fica como veio — é o contrato antigo (o valor já é UTC), mantido para não
+    mudar o resultado de quem ainda manda hora sem fuso.
+    """
+    if dt is None or dt.tzinfo is None:
+        return dt
+    return dt.astimezone(UTC).replace(tzinfo=None)
+
+
+def hoje_brasilia() -> date:
+    """O dia de hoje em Brasília (SI-101).
+
+    `date.today()` e `agora_utc().date()` dão o dia do RELÓGIO DO CONTAINER,
+    que roda em UTC: das 21h à meia-noite de Brasília eles já respondem
+    amanhã — prazo que vence "hoje" aparece vencido, data padrão de registro
+    sai com o dia seguinte. Todo "hoje" do backend vem daqui.
+
+    Lê `agora_utc()` deste módulo em tempo de chamada, para que um teste
+    possa congelar o relógio num lugar só.
+    """
+    return dia_brasilia(agora_utc())
+
+
+def dia_brasilia(instante: datetime) -> date:
+    """O dia, em Brasília, de um instante guardado em UTC sem `tzinfo`.
+
+    `instante.date()` daria o dia de Londres: o que acontece depois das 21h
+    cairia no dia seguinte. Com `tzinfo`, converte pelo fuso que traz.
+    """
+    if instante.tzinfo is None:
+        instante = instante.replace(tzinfo=UTC)
+    return instante.astimezone(FUSO_BRASILIA).date()
+
+
+def inicio_do_dia_utc(dia: date) -> datetime:
+    """Meia-noite de `dia` em Brasília, como UTC sem `tzinfo` (o formato da coluna).
+
+    Para comparar um DIA local com coluna que guarda instante em UTC.
+    """
+    return (
+        datetime.combine(dia, time.min, tzinfo=FUSO_BRASILIA)
+        .astimezone(UTC)
+        .replace(tzinfo=None)
+    )

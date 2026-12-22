@@ -25,6 +25,12 @@ class Usuario(Base):
     cargo: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # SI-93 — nome do arquivo da foto de perfil (`services/foto_usuario.py`).
     foto_arquivo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # SI-112 — quando a pessoa viu (ou pulou) o tutorial inicial. Nulo = ele
+    # abre sozinho na próxima entrada.
+    tutorial_visto_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Tela inicial escolhida pela própria pessoa em Meu perfil (chave de
+    # `services/tela_inicial.py`). Nulo = vale a do perfil. Vence a do perfil.
+    tela_inicial: Mapped[str | None] = mapped_column(String(40), nullable=True)
     app: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # Fase 16 — necessário pra canal whatsapp. Formato livre (sugerido E.164).
     telefone: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -48,3 +54,6 @@ class Usuario(Base):
     email_verificado_em: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, server_default=func.now()
     )
+    # 0167 — gravada a cada login (senha, 2FA, Google) por
+    # `services.acessos.registrar_acesso`. UTC sem fuso. NULL = nunca entrou.
+    ultimo_acesso_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

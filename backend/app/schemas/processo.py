@@ -32,6 +32,9 @@ class ProcessoCreate(BaseModel):
     # Emitido no primeiro encaminhar(). Exige os mesmos campos obrigatórios
     # de hoje (assunto/manifestante/unidade) — só o número falta.
     rascunho: bool = False
+    # SI-97 — abre em RESPOSTA a um ofício circular: id da linha da unidade
+    # na circular (`processo_corresponsavel`). O processo nasce nessa unidade.
+    id_circular_resposta: int | None = None
 
 
 class RascunhoUpdate(BaseModel):
@@ -79,6 +82,8 @@ class EncaminharRequest(BaseModel):
     # Strict workflow override: super-usuário pode quebrar o trilho do
     # workflow informando motivo. Será auditado.
     override_motivo: str | None = Field(default=None, max_length=500)
+    # SI-96 — "Com cópia para": unidades que passam a acompanhar (só leitura).
+    ids_unidades_copia: list[int] = Field(default_factory=list, max_length=20)
 
 
 class RecusarEncaminhamentoRequest(BaseModel):
@@ -198,6 +203,9 @@ class ProcessoListItem(BaseModel):
     # unidade/responsável. Default `False`/`[]` pelo mesmo motivo do bloco
     # acima: schema montado à mão (teste, fixture) sem favorito é o normal.
     favorito: bool = False
+    # SI-96 — o processo está em cópia para quem consulta (pessoa ou lotação):
+    # só acompanha; selo na lista e no detalhe.
+    em_copia: bool = False
     marcadores: list[MarcadorMini] = Field(default_factory=list)
 
 
@@ -268,6 +276,8 @@ class CaixaProcesso(str, Enum):
     enviado_para_assinatura = "enviado_para_assinatura"
     arquivados = "arquivados"
     recusados = "recusados"
+    # SI-97 — circulares para a unidade dar ciência (`services/circular.py`).
+    ciencia = "ciencia"
 
 
 class CaixasContagem(BaseModel):
@@ -281,6 +291,7 @@ class CaixasContagem(BaseModel):
     enviado_para_assinatura: int = 0
     arquivados: int = 0
     recusados: int = 0
+    ciencia: int = 0
 
 
 class PrazosDaUnidade(BaseModel):
@@ -414,6 +425,13 @@ class LoteResultado(BaseModel):
     itens: list[ItemDoLote]
     concluidos: int
     falhas: int
+
+
+class DocumentoObrigatorioPendente(BaseModel):
+    """SI-65 — tipo de anexo que o assunto exige e o processo ainda não tem."""
+
+    id_tipo_anexo: int
+    tipo_anexo: str | None = None
 
 
 class AnexoNoProcesso(BaseModel):
@@ -588,6 +606,13 @@ class ProcessoDetail(ProcessoListItem):
 
     # F6 — orçamento de anexação, sempre presente.
     cota_anexacao: CotaAnexacaoOut
+
+    # SI-65 — documentos que o assunto exige e ainda não foram anexados. É
+    # aviso, não barreira: a abertura não tem campo de anexo, e os documentos
+    # chegam depois. Lista vazia = nada a cobrar (ou o assunto não exige nada).
+    documentos_obrigatorios_pendentes: list[DocumentoObrigatorioPendente] = Field(
+        default_factory=list
+    )
 
     # O que QUEM CONSULTA pode decidir sobre o encaminhamento pendente
     # (`acoes_processo.pode_decidir_encaminhamento`, a mesma regra dos atos).

@@ -19,6 +19,10 @@ import type { NavGroup, NavItem } from "./tipos";
  * módulos — nada disso muda. Módulo não contratado não aparece; item sem
  * permissão é podado na barra pela mesma `canSeeItem`.
  *
+ * ORDEM (SI-113): dentro da área, os itens seguem a jornada — primeiro o que a
+ * pessoa mais abre no dia, por último consulta e configuração. O Ctrl+K lê a
+ * ordem do menu do módulo, então mudou aqui, mude lá (o teste cobra).
+ *
  * Duas redes de segurança, para nada sumir em silêncio:
  * - tela "barra" de um módulo que nenhuma área cita entra no FIM da área do
  *   módulo (o teste `menus-por-area.test.ts` cobra que hoje não haja nenhuma);
@@ -53,9 +57,9 @@ export const AREAS: Area[] = [
       // 2026-10-20, referência: Painel de Controle do SEI) — fica.
       { modulo: "protocolo", href: "/m/protocolo/painel" },
       { modulo: "protocolo", href: ROTA_PROCESSOS },
+      { modulo: "protocolo", href: "/m/protocolo/protocolo/balcao" },
       // SI-74 — caixas "Para avaliar" e "Avaliações solicitadas" (abas).
       { modulo: "protocolo", href: "/m/protocolo/avaliacoes" },
-      { modulo: "protocolo", href: "/m/protocolo/protocolo/balcao" },
       { modulo: "protocolo", href: "/m/protocolo/relatorios" },
     ],
   },
@@ -78,8 +82,8 @@ export const AREAS: Area[] = [
         icon: Truck,
         itens: [
           { modulo: "frota", href: "/m/frota" },
-          { modulo: "frota", href: "/m/frota/veiculos" },
           { modulo: "frota", href: "/m/frota/solicitacoes" },
+          { modulo: "frota", href: "/m/frota/veiculos" },
         ],
       },
       {

@@ -15,7 +15,13 @@ class Grupo(Base):
     id_nivel: Mapped[int] = mapped_column(ForeignKey("utils.nivel.id"), nullable=False)
     id_sistema: Mapped[int] = mapped_column(ForeignKey("utils.sistema.id"), nullable=False)
     grupo: Mapped[str] = mapped_column(String(255), nullable=False)
+    # SI-111 — chave de `services/tela_inicial.py::TELAS`; nulo = Início.
+    tela_inicial: Mapped[str | None] = mapped_column(String(40), nullable=True)
     excluido: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Migration 0167 — o que o perfil é e a cor do chip na tela "Usuários e
+    # acessos". Opcionais: grupo antigo segue sem elas.
+    descricao: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    cor: Mapped[str | None] = mapped_column(String(7), nullable=True)
 
 
 class Transacao(Base):
@@ -87,6 +93,10 @@ class UsuarioGrupo(Base):
     id_unidade_trabalho: Mapped[int | None] = mapped_column(
         ForeignKey("utils.unidade_trabalho.id"), nullable=True
     )
+    # Coluna LEGADA (está em ci/legacy-schema.sql), mapeada no SI-94: quem
+    # criou ou desfez o vínculo. A trilha completa (antes/depois) fica no
+    # `audit_log` (`usuario.grupos_alterados`); esta é a marca na própria linha.
+    id_usuario_auditoria: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class UsuarioUnidadeTrabalho(Base):

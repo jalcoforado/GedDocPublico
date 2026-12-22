@@ -86,6 +86,7 @@ export const KEYWORDS_POR_HREF: Record<string, string[]> = {
   "/m/transporte/linhas": ["linha", "itinerario", "horario", "distrital", "escolar"],
   "/m/transporte/ocorrencias": ["ocorrencia", "fiscalizacao", "denuncia", "infracao"],
   "/perfil/notificacoes": ["email", "whatsapp"],
+  "/m/pagamentos/indices": ["saúde", "educação", "15%", "25%", "mínimo", "fundeb", "receitas", "tribunal"],
 };
 
 /* ---------- Tipos ---------- */

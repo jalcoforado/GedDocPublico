@@ -9,15 +9,14 @@ import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { PageHeader } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
 import { GRAFICO } from "@/lib/chart-theme";
+import { fmtData } from "@/lib/datas";
 
 const fmtBRL = (v: number | string) =>
   Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-const fmtData = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR");
 
 const pct = (parte: number, todo: number) => (todo <= 0 ? 0 : (parte / todo) * 100);
 
@@ -86,7 +85,7 @@ function Conteudo({ d }: { d: NonNullable<Awaited<ReturnType<typeof api.pagament
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tutorial="quadros" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Em caixa hoje"
           value={fmtBRL(d.saldo_atual)}
@@ -186,7 +185,7 @@ function Conteudo({ d }: { d: NonNullable<Awaited<ReturnType<typeof api.pagament
               <li key={c.id_conta} className="py-3">
                 <Link
                   href={`/m/pagamentos/caixa?conta=${c.id_conta}`}
-                  className="flex items-baseline justify-between gap-3 rounded-card transition-colors duration-fast hover:bg-surface-2"
+                  className="group flex items-baseline justify-between gap-3 rounded-card transition-colors duration-fast hover:bg-surface-2"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-foreground">
@@ -204,6 +203,7 @@ function Conteudo({ d }: { d: NonNullable<Awaited<ReturnType<typeof api.pagament
                     </span>
                     <span className="block text-xs text-foreground-subtle">em 90 dias</span>
                   </span>
+                  <SetaClique className="self-center" />
                 </Link>
               </li>
             ))}

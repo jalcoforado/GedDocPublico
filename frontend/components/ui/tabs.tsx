@@ -174,6 +174,7 @@ export function TabList({
     <div
       ref={barra}
       role="tablist"
+      data-tutorial="abas"
       aria-orientation={vertical ? "vertical" : undefined}
       {...aria}
       onKeyDown={onKeyDown}

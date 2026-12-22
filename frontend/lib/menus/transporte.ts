@@ -26,14 +26,6 @@ export const menuTransporte: MenuModulo = {
       items: [
         // Índice do módulo (`lib/transporte-hub.ts`): os cartões dela levam ao que não está na barra.
         { label: "Visão geral", href: "/m/transporte", icon: Bus, perm: "transporte_regulado" },
-        // Mapa dos três caminhos do módulo: alvará, recadastramento e ocorrência.
-        {
-          label: "Fluxo do processo",
-          href: "/m/transporte/fluxo",
-          icon: Workflow,
-          perm: "transporte_regulado",
-          lugar: "hub",
-        },
         {
           label: "Permissionários",
           href: "/m/transporte/permissionarios",
@@ -41,11 +33,22 @@ export const menuTransporte: MenuModulo = {
           perm: "transporte_regulado",
         },
         {
-          label: "Empresas",
-          href: "/m/transporte/empresas",
-          icon: Building2,
+          label: "Alvarás",
+          href: "/m/transporte/alvaras",
+          icon: ScrollText,
           perm: "transporte_regulado",
-          lugar: "hub",
+        },
+        {
+          label: "Ocorrências",
+          href: "/m/transporte/ocorrencias",
+          icon: AlertOctagon,
+          perm: "transporte_regulado",
+        },
+        {
+          label: "Recadastramento",
+          href: "/m/transporte/recadastramento",
+          icon: RefreshCw,
+          perm: "transporte_regulado",
         },
         {
           label: "Veículos",
@@ -55,10 +58,11 @@ export const menuTransporte: MenuModulo = {
           lugar: "hub",
         },
         {
-          label: "Alvarás",
-          href: "/m/transporte/alvaras",
-          icon: ScrollText,
+          label: "Empresas",
+          href: "/m/transporte/empresas",
+          icon: Building2,
           perm: "transporte_regulado",
+          lugar: "hub",
         },
         {
           label: "Pontos e Vagas",
@@ -82,21 +86,17 @@ export const menuTransporte: MenuModulo = {
           lugar: "hub",
         },
         {
-          label: "Ocorrências",
-          href: "/m/transporte/ocorrencias",
-          icon: AlertOctagon,
-          perm: "transporte_regulado",
-        },
-        {
-          label: "Recadastramento",
-          href: "/m/transporte/recadastramento",
-          icon: RefreshCw,
-          perm: "transporte_regulado",
-        },
-        {
           label: "Relatório de alvarás",
           href: "/m/transporte/relatorio",
           icon: BarChart3,
+          perm: "transporte_regulado",
+          lugar: "hub",
+        },
+        // Mapa dos três caminhos do módulo: alvará, recadastramento e ocorrência.
+        {
+          label: "Fluxo do processo",
+          href: "/m/transporte/fluxo",
+          icon: Workflow,
           perm: "transporte_regulado",
           lugar: "hub",
         },

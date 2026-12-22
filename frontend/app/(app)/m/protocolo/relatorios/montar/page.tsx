@@ -338,6 +338,7 @@ export default function MontarRelatorioPage() {
       {mostrarParametros && (
       <form
         id="parametros-relatorio"
+        data-tutorial="parametros"
         aria-label="Montar relatório"
         className="space-y-4"
         onSubmit={(e) => {

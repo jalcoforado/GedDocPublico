@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.schemas.pagamentos import (
     AlcadaCreate, BloqueioSaldoCreate, ContaCreate, DebitoCreate, FonteCreate,
     FornecedorCreate, GrupoAutorizacaoIn, NaturezaCreate, ParcelaCreate,
@@ -68,7 +69,7 @@ async def test_bloqueio_reduz_disponivel_projetado(admin_engine):
             "SELECT id FROM utils.usuario WHERE tenant_id=:t LIMIT 1"), {"t": t.id})).scalar_one()
         await bloq.criar_bloqueio(s, tenant_id=t.id, usuario_id=uid, payload=BloqueioSaldoCreate(
             id_conta=conta.id, valor="300.00", motivo="Reserva judicial",
-            periodo_inicio=date.today()))
+            periodo_inicio=hoje_brasilia()))
     async with _sm(admin_engine)() as s:
         saldo = await caixa.saldo_conta(s, tenant_id=t.id, conta_id=conta.id)
     assert saldo.bloqueado == Decimal("300.00")
@@ -80,7 +81,7 @@ async def test_bloqueio_reduz_disponivel_projetado(admin_engine):
 async def test_bloqueio_fora_do_periodo_nao_afeta(admin_engine):
     t = await _provisionar(admin_engine)
     _fonte, conta = await _conta(admin_engine, t.id, saldo="1000.00")
-    futuro = date.today() + timedelta(days=10)
+    futuro = hoje_brasilia() + timedelta(days=10)
     async with _sm(admin_engine)() as s:
         uid = (await s.execute(text(
             "SELECT id FROM utils.usuario WHERE tenant_id=:t LIMIT 1"), {"t": t.id})).scalar_one()
@@ -116,8 +117,8 @@ async def test_snapshot_saldos_idempotente(admin_engine):
     async with _sm(admin_engine)() as s:
         linhas = (await s.execute(text(
             "SELECT saldo_bancario FROM pagamentos.saldo_historico "
-            "WHERE tenant_id=:t AND id_conta=:c AND data=CURRENT_DATE"),
-            {"t": t.id, "c": conta.id})).all()
+            "WHERE tenant_id=:t AND id_conta=:c AND data=:hoje"),
+            {"t": t.id, "c": conta.id, "hoje": hoje_brasilia()})).all()
     assert len(linhas) == 1
     assert linhas[0][0] == Decimal("500.00")
 

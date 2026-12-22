@@ -74,6 +74,7 @@ from ..services.temporalidade import (
     calcular_temporalidade,
     sugerir_ccd_por_assunto,
 )
+from ..utils.relogio import hoje_brasilia
 
 router = APIRouter(prefix="/protocolo", tags=["protocolo"])
 
@@ -782,7 +783,7 @@ async def relatorio_vencendo_prazo(
         Processo.id_ccd_classe.is_not(None),
     )
     ids = [row.id for row in (await db.execute(classes_set_stmt)).all()]
-    limite = date.today() + timedelta(days=dias)
+    limite = hoje_brasilia() + timedelta(days=dias)
     out: list[TemporalidadeOut] = []
     for pid in ids:
         try:

@@ -67,7 +67,7 @@ function painelBase(): PainelUnidade {
   return {
     caixas: {
       entrada: 3, saida: 2, analise: 12, externos: 1, aguardando_assinatura: 5,
-      enviado_para_assinatura: 1, arquivados: 40, recusados: 2,
+      enviado_para_assinatura: 1, arquivados: 40, recusados: 2, ciencia: 0,
     },
     atribuidos_a_mim: 4,
     sem_responsavel: 6,
@@ -419,7 +419,7 @@ describe("painel de controle — mais perto do SEI", () => {
       ...painelBase(),
       caixas: {
         entrada: 0, saida: 0, analise: 0, externos: 0, aguardando_assinatura: 2,
-        enviado_para_assinatura: 0, arquivados: 0, recusados: 0,
+        enviado_para_assinatura: 0, arquivados: 0, recusados: 0, ciencia: 0,
       },
     };
     await abrir();
@@ -435,7 +435,7 @@ describe("painel de controle — mais perto do SEI", () => {
       ...painelBase(),
       caixas: {
         entrada: 0, saida: 0, analise: 0, externos: 0, aguardando_assinatura: 0,
-        enviado_para_assinatura: 0, arquivados: 0, recusados: 0,
+        enviado_para_assinatura: 0, arquivados: 0, recusados: 0, ciencia: 0,
       },
     };
     await abrir();
@@ -450,7 +450,7 @@ describe("painel de controle — mais perto do SEI", () => {
       ...painelBase(),
       caixas: {
         entrada: 0, saida: 0, analise: 0, externos: 0, aguardando_assinatura: 0,
-        enviado_para_assinatura: 0, arquivados: 1, recusados: 0,
+        enviado_para_assinatura: 0, arquivados: 1, recusados: 0, ciencia: 0,
       },
     };
     await abrir();

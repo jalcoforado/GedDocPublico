@@ -7,10 +7,11 @@
  *
  * Cor vem sempre de lib/chart-theme ou de token semântico — nada de hex.
  */
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Inbox, Minus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
+import { SetaClique, SinalClique } from "@/components/ui/sinal-clique";
 import { GRAFICO } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
 
@@ -180,63 +181,122 @@ export function CartaoTendencia({
   dica,
   desenho,
   carregando,
+  aoAbrir,
+  alinhar,
+  rotuloAcao = "Ver detalhe",
+  grande = false,
 }: {
   rotulo: string;
   valor: React.ReactNode;
   icone: LucideIcon;
   href?: string;
+  /** SI-84: abre o drill-down (os itens por trás do número) em vez de
+   *  navegar. Tem precedência sobre `href`. */
+  aoAbrir?: () => void;
   variacao?: Variacao;
   dica?: React.ReactNode;
   desenho?: React.ReactNode;
   carregando?: boolean;
+  /** Dentro de uma grade: rótulo, número e rodapé ficam na mesma altura em
+   *  todos os cartões da linha (subgrid), mesmo com rótulo de duas linhas. */
+  alinhar?: boolean;
+  /** O texto do convite ao detalhe (SI-105: "Ver detalhes"). */
+  rotuloAcao?: string;
+  /** SI-105: os cards do topo da Visão geral da Despesa — número maior,
+   *  mais respiro e o convite escrito por extenso (o Ramom pediu o "Ver
+   *  detalhes" à mostra), no mesmo desenho do SI-110. */
+  grande?: boolean;
 }) {
   const conteudo = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">{rotulo}</span>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand/10 text-brand dark:bg-brand/20">
-          <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+      {/* Mesma anatomia do KpiCard (a do IAnalisys): ícone sem caixa na linha
+          do rótulo, número embaixo e rodapé com `mt-auto`, alinhado entre os
+          cards da linha. */}
+      <div className="flex items-start gap-2">
+        <Icone className="h-5 w-5 shrink-0 text-brand dark:text-brand-light" strokeWidth={1.75} aria-hidden="true" />
+        <span className={cn(
+            "min-w-0 flex-1 pt-0.5 font-semibold uppercase leading-tight tracking-wider text-foreground-muted",
+            grande ? "text-xs" : "text-[11px]",
+          )}>
+          {rotulo}
         </span>
       </div>
       {carregando ? (
-        <div className="h-[4.5rem] animate-pulse rounded bg-muted motion-reduce:animate-none" aria-hidden="true" />
+        <div className="mt-3 h-[4.5rem] animate-pulse rounded bg-muted motion-reduce:animate-none" aria-hidden="true" />
       ) : (
-        <>
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-display text-2xl font-semibold tabular-nums text-foreground">{valor}</span>
+        <div>
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "font-display font-bold leading-none tabular-nums tracking-tight text-foreground",
+                grande ? "text-[34px]" : "text-[28px]",
+              )}
+            >
+              {valor}
+            </span>
             {variacao && <VariacaoPill {...variacao} />}
           </div>
-          {desenho}
-          {dica && <span className="text-xs text-foreground-muted">{dica}</span>}
-        </>
+          {desenho && <div className="mt-3">{desenho}</div>}
+        </div>
       )}
-      {href && (
-        <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-foreground-subtle transition-colors duration-fast group-hover:text-primary">
-          Ver detalhe
-          <ArrowRight className="h-3 w-3 transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
+      {((dica && !carregando) || href || aoAbrir) && (
+        <div className={cn("mt-auto pt-4", alinhar && "mt-0")}>
+          <div className="flex items-end gap-2 border-t border-border pt-2.5">
+            <span className="min-w-0 flex-1 text-xs leading-snug text-foreground-muted">{!carregando && dica}</span>
+            {(href || aoAbrir) &&
+              (grande ? <SinalClique>{rotuloAcao}</SinalClique> : <SinalClique soIcone>{rotuloAcao}</SinalClique>)}
+          </div>
+        </div>
       )}
     </>
   );
-  const caixa = "flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface-1 p-4 shadow-card";
+  const caixa = cn(
+    "flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-1 shadow-card",
+    grande ? "p-5" : "p-4",
+    alinhar && "row-span-3 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
+  );
+  const clicavel = cn(
+    "group",
+    caixa,
+    "transition-[box-shadow,border-color,transform] duration-fast ease-out",
+    "hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-card-hover",
+    "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+  );
+  if (aoAbrir) {
+    return (
+      <button
+        type="button"
+        onClick={aoAbrir}
+        aria-haspopup="dialog"
+        className={cn(
+          clicavel,
+          "text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        )}
+      >
+        {conteudo}
+      </button>
+    );
+  }
   if (!href) return <div className={caixa}>{conteudo}</div>;
   return (
-    <Link
-      href={href}
-      className={cn(
-        "group",
-        caixa,
-        "transition-[box-shadow,border-color,transform] duration-fast ease-out",
-        "hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover",
-        "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-      )}
-    >
+    <Link href={href} className={clicavel}>
       {conteudo}
     </Link>
   );
 }
 
 /* ----------------------------------------------------- moldura de gráfico -- */
+
+/** O "nada no período" de todo quadro: centrado no espaço que o gráfico
+ *  ocuparia, para quadros vazios lado a lado ficarem na mesma altura. */
+export function Vazio({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
+      <Inbox className="h-6 w-6 text-foreground-subtle" strokeWidth={1.5} aria-hidden="true" />
+      <p className="max-w-[16rem] text-sm text-foreground-muted">{children}</p>
+    </div>
+  );
+}
 
 /**
  * O cartão de cada gráfico. O título é a PERGUNTA que o gráfico responde
@@ -247,36 +307,52 @@ export function QuadroGrafico({
   pergunta,
   resposta,
   acao,
+  sinal,
+  alinhar,
   children,
   className,
 }: {
   pergunta: string;
   resposta?: React.ReactNode;
   acao?: { href: string; label: string };
+  /** `<SinalClique discreto>` dizendo o que o clique no gráfico faz (SI-110). Só em gráfico clicável. */
+  sinal?: React.ReactNode;
+  /** Dentro de uma grade: o cabeçalho tem a mesma altura em todos os quadros
+   *  da linha (subgrid), e as divisórias ficam alinhadas mesmo quando uma
+   *  resposta é mais longa. Só use com a grade como pai direto. */
+  alinhar?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <section
       aria-label={pergunta}
-      className={cn("flex min-w-0 flex-col rounded-card border border-border bg-surface-1 shadow-card", className)}
+      className={cn(
+        "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface-1 shadow-card",
+        alinhar && "row-span-2 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0",
+        className,
+      )}
     >
-      <header className="flex items-start justify-between gap-3 px-5 pt-4">
-        <div className="min-w-0">
-          <h3 className="font-display text-sm font-semibold text-foreground">{pergunta}</h3>
-          {resposta && <p className="mt-0.5 text-xs text-foreground-muted">{resposta}</p>}
+      {/* Cabeçalho do SectionCard do IAnalisys: pergunta e ação dividem só a
+          primeira linha; a resposta usa a largura inteira embaixo (ao lado da
+          ação ela virava uma coluna estreita de cinco linhas). */}
+      <header className="border-b border-border px-5 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="min-w-0 font-display text-sm font-semibold leading-snug text-foreground">{pergunta}</h3>
+          {acao && (
+            <Link
+              href={acao.href}
+              className="-mr-1.5 -mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
+            >
+              {acao.label}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          )}
         </div>
-        {acao && (
-          <Link
-            href={acao.href}
-            className="-mx-1.5 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
-          >
-            {acao.label}
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
-        )}
+        {resposta && <p className="mt-1 text-xs leading-relaxed text-foreground-muted">{resposta}</p>}
+        {sinal && <div className="mt-1.5 flex">{sinal}</div>}
       </header>
-      <div className="flex-1 px-5 pb-4 pt-3">{children}</div>
+      <div className="flex flex-1 flex-col px-5 py-4">{children}</div>
     </section>
   );
 }
@@ -300,7 +376,7 @@ export function ListaDeBarras({
   cor?: string;
   vazio?: string;
 }) {
-  if (itens.length === 0) return <p className="py-6 text-center text-sm text-foreground-muted">{vazio}</p>;
+  if (itens.length === 0) return <Vazio>{vazio}</Vazio>;
   const max = Math.max(...itens.map((i) => i.valor)) || 1;
   const total = itens.reduce((s, i) => s + i.valor, 0) || 1;
   return (
@@ -380,7 +456,7 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
             />
           ))}
       </div>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-1">
         {segmentos.map((s) => {
           const linha = (
             <>
@@ -388,7 +464,10 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: s.cor }} aria-hidden="true" />
                 <span className="truncate">{s.rotulo}</span>
               </span>
-              <span className="text-sm font-semibold tabular-nums text-foreground">{s.valor}</span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums text-foreground">
+                {s.valor}
+                {s.href && s.valor > 0 && <SetaClique />}
+              </span>
             </>
           );
           const classe = cn(
@@ -399,7 +478,7 @@ export function BarraSegmentada({ segmentos, unidade }: { segmentos: Segmento[];
           return (
             <li key={s.rotulo} onMouseEnter={() => setAtivo(s.rotulo)} onMouseLeave={() => setAtivo(null)}>
               {s.href && s.valor > 0 ? (
-                <Link href={s.href} className={cn(classe, "hover:bg-muted")}>
+                <Link href={s.href} className={cn(classe, "group hover:bg-muted")}>
                   {linha}
                 </Link>
               ) : (

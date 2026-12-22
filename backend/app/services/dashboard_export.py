@@ -30,6 +30,14 @@ GREEN = HexColor("#16a34a")
 RED = HexColor("#dc2626")
 
 
+def _agora_brasilia() -> datetime:
+    """Export lido fora do navegador: a hora sai em Brasília (SI-41)."""
+    from ..utils.relogio import agora_utc
+    from .relatorios_comum import hora_local  # lazy: evita ciclo de import
+
+    return hora_local(agora_utc())
+
+
 def _fmt_num(n: float | int | None, decimals: int = 0) -> str:
     if n is None:
         return "—"
@@ -64,7 +72,7 @@ def to_csv(payload: dict[str, Any], nome_tenant: str = "") -> str:
         buf.write(f"# Tenant: {nome_tenant}\n")
     buf.write(f"# Período: últimos {payload['periodo_dias']} dias\n")
     buf.write(f"# Unidade: {payload.get('id_unidade') or 'Todas'}\n")
-    buf.write(f"# Gerado em: {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}\n")
+    buf.write(f"# Gerado em: {_agora_brasilia().strftime('%d/%m/%Y %H:%M:%S')} (hora de Brasília)\n")
     buf.write("\n")
 
     # Volume
@@ -298,7 +306,7 @@ def to_pdf(payload: dict[str, Any], nome_tenant: str = "") -> bytes:
     sub.append(
         f"Unidade: {payload.get('id_unidade') or 'Todas'}"
     )
-    sub.append(f"Gerado em {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+    sub.append(f"Gerado em {_agora_brasilia().strftime('%d/%m/%Y %H:%M')} (hora de Brasília)")
     story.append(Paragraph(" · ".join(sub), small))
     story.append(Spacer(1, 0.4 * cm))
 

@@ -10,12 +10,15 @@ from .observability.sentry import init_sentry
 from .services.transporte_workflow import registrar_providers as _registrar_providers_transporte_workflow
 from .routers import (
     admin_tenants,
+    suporte,
     anexos,
     avaliacoes,
+    circular,
     corresponsaveis,
     assinaturas,
     assuntos,
     audit,
+    acessos,
     auth,
     auth_govbr,
     auth_google_login,
@@ -44,6 +47,7 @@ from .routers import (
     pagamentos_conciliacao,
     pagamentos_contabil,
     pagamentos_debitos,
+    pagamentos_indices,
     pagamentos_integracao,
     pagamentos_lotes,
     pagamentos_retencoes,
@@ -115,6 +119,7 @@ app.include_router(usuarios.router, prefix="/api/v2")
 app.include_router(foto_usuario.router, prefix="/api/v2")
 app.include_router(unidades.router, prefix="/api/v2")
 app.include_router(grupos.router, prefix="/api/v2")
+app.include_router(acessos.router, prefix="/api/v2")
 app.include_router(localizacao.router, prefix="/api/v2")
 app.include_router(manifestantes.router, prefix="/api/v2")
 app.include_router(marcadores.router, prefix="/api/v2")
@@ -124,10 +129,12 @@ app.include_router(protocolo.router, prefix="/api/v2")
 app.include_router(anexos.router, prefix="/api/v2")
 app.include_router(avaliacoes.router, prefix="/api/v2")
 app.include_router(corresponsaveis.router, prefix="/api/v2")
+app.include_router(circular.router, prefix="/api/v2")
 app.include_router(assinaturas.router, prefix="/api/v2")
 app.include_router(validacao_publica.router, prefix="/api/v2")
 app.include_router(admin_tenants.router, prefix="/api/v2")
 app.include_router(relatorios.router, prefix="/api/v2")
+app.include_router(suporte.router, prefix="/api/v2")
 app.include_router(jobs.router, prefix="/api/v2")
 app.include_router(notificacoes.router, prefix="/api/v2")
 app.include_router(dashboard.router, prefix="/api/v2")
@@ -176,6 +183,7 @@ app.include_router(pagamentos_conciliacao.router, prefix="/api/v2")
 app.include_router(pagamentos_contabil.contabil_router, prefix="/api/v2")
 app.include_router(pagamentos_debitos.debitos_router, prefix="/api/v2")
 app.include_router(pagamentos_debitos.operacoes_router, prefix="/api/v2")
+app.include_router(pagamentos_indices.indices_router, prefix="/api/v2")
 app.include_router(pagamentos_integracao.router, prefix="/api/v2")
 app.include_router(pagamentos_lotes.router, prefix="/api/v2")
 app.include_router(pagamentos_retencoes.router, prefix="/api/v2")

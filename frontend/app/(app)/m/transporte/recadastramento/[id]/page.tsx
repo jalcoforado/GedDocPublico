@@ -36,6 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { api, type RecadastramentoConvocacao } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { hojeEmBrasilia } from "@/lib/datas";
 
 interface PageParams {
   params: Promise<{ id: string }>;
@@ -62,7 +63,8 @@ const SITUACOES_ABERTAS = ["convocado", "em_analise"];
 
 function emAtraso(c: RecadastramentoConvocacao): boolean {
   if (!SITUACOES_ABERTAS.includes(c.situacao)) return false;
-  return c.prazo < new Date().toISOString().slice(0, 10);
+  // Hoje no dia de Brasília: `toISOString()` virava o dia às 21h (SI-41).
+  return c.prazo < hojeEmBrasilia();
 }
 
 export default function CicloRecadastramentoPage({ params }: PageParams) {

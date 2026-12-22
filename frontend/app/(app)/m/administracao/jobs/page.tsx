@@ -28,16 +28,11 @@ import { useToast } from "@/components/ui/toast";
 import { api, jobResultadoUrl, type JobOut, type JobStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TabList, TabPanel, Tabs } from "@/components/ui/tabs";
+import { fmtDataHora } from "@/lib/datas";
 
 // dd/mm/aaaa hh:mm — o segundo não ajuda a ler a lista, só a alarga.
 function fmtDateTime(s: string | null) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
 function statusBadge(status: JobStatus) {

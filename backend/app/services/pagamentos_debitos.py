@@ -18,6 +18,7 @@ from . import pagamentos_cronologia as cron
 from . import pagamentos_estados as est
 from . import pagamentos_guardas as grd
 from . import pagamentos_versionamento as pv
+from ..utils.relogio import hoje_brasilia
 
 
 def _utcnow() -> datetime:
@@ -179,7 +180,7 @@ def _filtro_debitos(*, tenant_id: int, tramitacao_f: str | None = None,
                     solicitante_id: int | None = None, id_fonte: int | None = None,
                     id_natureza: int | None = None, id_fornecedor: int | None = None,
                     id_contrato: int | None = None, urgente: bool | None = None,
-                    competencia: str | None = None):
+                    competencia: str | None = None, id_unidade: int | None = None):
     """O `SELECT` de débitos com os filtros do painel (RF-PNL-02), sem ordem
     nem corte. Fonte única da listagem inteira, da página e da contagem — três
     consultas com `WHERE` copiado divergiriam, e o sintoma seria total que não
@@ -215,6 +216,9 @@ def _filtro_debitos(*, tenant_id: int, tramitacao_f: str | None = None,
         stmt = stmt.where(Debito.urgente.is_(urgente))
     if competencia:
         stmt = stmt.where(Debito.competencia == competencia)
+    if id_unidade is not None:
+        # Secretaria de origem (SI-95): a fila do painel filtrada por ela.
+        stmt = stmt.where(Debito.id_unidade == id_unidade)
     return stmt
 
 
@@ -789,7 +793,7 @@ async def confirmar_liquidacao(db: AsyncSession, *, tenant_id: int, debito_id: i
     que regrava o marco e deixa histórico `MARCO_REGRAVADO`."""
     d = await obter_debito(db, tenant_id=tenant_id, debito_id=debito_id)
     _exigir_pre_autorizacao(d)
-    data_liquidacao = data_liquidacao or _utcnow().date()
+    data_liquidacao = data_liquidacao or hoje_brasilia()
 
     contrato = await cron.obter_contrato(db, tenant_id=tenant_id, id_contrato=d.id_contrato)
     if cron.categoria_do_debito(d, contrato) is None:

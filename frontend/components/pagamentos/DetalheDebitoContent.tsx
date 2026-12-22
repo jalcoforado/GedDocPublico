@@ -49,6 +49,7 @@ import {
 } from "@/components/pagamentos/ChecklistDebito";
 import { TRAMITACOES_EDITAVEIS } from "@/components/pagamentos/EditarDebitoContent";
 import { EtapasFluxo } from "@/components/pagamentos/EtapasFluxo";
+import { PedirPrioridade } from "@/components/pagamentos/PedirPrioridade";
 import { CATEGORIAS_DEBITO } from "@/components/pagamentos/FormularioDebito";
 import { ProximaAcao } from "@/components/pagamentos/ProximaAcao";
 import { SituacoesDebito } from "@/components/pagamentos/SituacoesDebito";
@@ -75,6 +76,7 @@ import {
   type TipoAjuste,
   type TipoRetencao,
 } from "@/lib/api";
+import { hojeEmBrasilia } from "@/lib/datas";
 import { useAuth } from "@/lib/auth";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -154,10 +156,9 @@ const ACAO_DIALOGO: Record<string, { titulo: string; descricao?: string; verbo: 
   },
 };
 
-/** "aaaa-mm-dd" de hoje no horário local (o toISOString() é UTC). */
+/** "aaaa-mm-dd" de hoje em Brasília (o toISOString() é UTC) — `lib/datas.ts`. */
 function hojeLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return hojeEmBrasilia();
 }
 
 /**
@@ -780,6 +781,14 @@ export function DetalheDebitoContent({ id }: { id: number }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge intent={rotulo.intent} icon={rotulo.icon}>{rotulo.label}</Badge>
+            {/* SI-109: a marca para todos; o botão só se pode pedir agora. */}
+            <PedirPrioridade
+              idDebito={debito.id}
+              rotulo={`Solicitação #${debito.id} — ${debito.nome_fornecedor ?? ""}`}
+              prioridade={debitoQ.data?.prioridade}
+              podePedir={debitoQ.data?.pode_pedir_prioridade ?? false}
+              comMensagem
+            />
             {podeEditar && (
               <Button asChild variant="secondary" size="sm">
                 <Link href={`/m/pagamentos/solicitacoes/${debito.id}/editar`}>
@@ -793,9 +802,11 @@ export function DetalheDebitoContent({ id }: { id: number }) {
       />
 
       {/* Stepper */}
-      <SectionCard title="Progresso do fluxo" icon={ClipboardList}>
-        <EtapasFluxo tramitacao={debito.situacao_tramitacao} />
-      </SectionCard>
+      <div data-tutorial="progresso">
+        <SectionCard title="Progresso do fluxo" icon={ClipboardList}>
+          <EtapasFluxo tramitacao={debito.situacao_tramitacao} />
+        </SectionCard>
+      </div>
 
       {/* Três dimensões */}
       <SituacoesDebito
@@ -1407,27 +1418,29 @@ export function DetalheDebitoContent({ id }: { id: number }) {
               Marcar como enviado ao banco
             </Button>
           )}
-          <ProximaAcao
-            tramitacao={debito.situacao_tramitacao}
-            perfis={perfis}
-            onAction={(acao, etapa) => {
-              setJustificativa("");
-              resetFormAjuste();
-              setContaPagadora("");
-              setSemSaldoAutorizado(false);
-              setJustificativaExcecao("");
-              // Quem ajusta: quase sempre a unidade que pediu — vem preenchido.
-              setAjusteTransacao("pagamento_solicitar");
-              vAcao.reiniciar();
-              setAcaoSelecionada(acao);
-              setEtapaSelecionada(
-                etapa === "GESTOR" || etapa === "VALIDACAO" || etapa === "AUTORIDADE"
-                  ? etapa
-                  : null,
-              );
-              setOpenDialog(true);
-            }}
-          />
+          <div data-tutorial="proxima-acao">
+            <ProximaAcao
+              tramitacao={debito.situacao_tramitacao}
+              perfis={perfis}
+              onAction={(acao, etapa) => {
+                setJustificativa("");
+                resetFormAjuste();
+                setContaPagadora("");
+                setSemSaldoAutorizado(false);
+                setJustificativaExcecao("");
+                // Quem ajusta: quase sempre a unidade que pediu — vem preenchido.
+                setAjusteTransacao("pagamento_solicitar");
+                vAcao.reiniciar();
+                setAcaoSelecionada(acao);
+                setEtapaSelecionada(
+                  etapa === "GESTOR" || etapa === "VALIDACAO" || etapa === "AUTORIDADE"
+                    ? etapa
+                    : null,
+                );
+                setOpenDialog(true);
+              }}
+            />
+          </div>
         </div>
       </div>
 

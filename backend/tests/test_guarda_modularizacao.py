@@ -110,6 +110,13 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     # `usuario/atualizar` (`/usuarios/{usuario_id}/foto`).
     ("PUT", "/api/v2/auth/me/foto"),
     ("DELETE", "/api/v2/auth/me/foto"),
+    # SI-112 — marcar o tutorial inicial como visto na PRÓPRIA conta (sem id na
+    # rota): todo usuário passa por ele, qualquer que seja a permissão.
+    ("PUT", "/api/v2/auth/me/tutorial-visto"),
+    # Meu perfil › "Minha tela inicial" (complemento do SI-111): escolha sobre
+    # a PRÓPRIA conta, sem id na rota; a chave é conferida contra as telas que
+    # a pessoa já alcança (422 se não), então não abre porta nenhuma.
+    ("PUT", "/api/v2/auth/me/tela-inicial"),
     # SI-93 — ver a foto de um colega é ver o avatar dele, que aparece em toda
     # tela; exigir transação esconderia o rosto de quem a pessoa trabalha junto.
     # O tenant é conferido (usuário de outro município dá 404).
@@ -243,6 +250,22 @@ ENDPOINTS_TRANSVERSAIS: set[tuple[str, str]] = {
     ("GET", "/api/v2/integracao/pagamentos/debitos"),
     ("GET", "/api/v2/integracao/pagamentos/ordens"),
     ("GET", "/api/v2/integracao/pagamentos/baixas"),
+    # -- Atendimento (0167, `routers/suporte.py`): pedir ajuda não pode
+    # depender de permissão nem de módulo contratado — o servidor sem nenhuma
+    # transação, ou num município sem o módulo da tela que quebrou, é
+    # justamente quem precisa abrir chamado. O acesso é decidido no service:
+    # quem abriu vê o seu, a equipe (`suporte_equipe`, mantida por CLI) vê
+    # todos, e o resto leva 404. `test_suporte_chamados.py` trava isso com
+    # usuários sem grupo nenhum e com o super-usuário fora da equipe.
+    ("GET", "/api/v2/suporte/contexto"),
+    ("GET", "/api/v2/suporte/chamados"),
+    ("POST", "/api/v2/suporte/chamados"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("POST", "/api/v2/suporte/chamados/{chamado_id}/mensagens"),
+    ("PATCH", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.md"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.zip"),
+    ("GET", "/api/v2/suporte/anexos/{anexo_id}"),
 }
 
 
@@ -322,6 +345,16 @@ LEITURA_SEM_PERMISSAO_DECIDIDA: frozenset[tuple[str, str]] = frozenset({
     # Resposta constante sobre a própria sessão (`is_platform_admin` é `false`
     # fixo desde SEC-01A). Não lê dado de ninguém.
     ("GET", "/api/v2/admin/me"),
+    # -- Atendimento (0167): mesma razão registrada em ENDPOINTS_TRANSVERSAIS.
+    # O sujeito é o próprio chamado do requisitante ou a fila da equipe, que
+    # não é transação (todo grupo é SU hoje: o SU passaria pelo gate e todo
+    # mundo seria equipe).
+    ("GET", "/api/v2/suporte/contexto"),
+    ("GET", "/api/v2/suporte/chamados"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.md"),
+    ("GET", "/api/v2/suporte/chamados/{chamado_id}/pacote.zip"),
+    ("GET", "/api/v2/suporte/anexos/{anexo_id}"),
 })
 
 
@@ -596,8 +629,14 @@ ROTAS_POR_MODULO: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/v2/catalogo/tipos-unidade"): "administracao",
     ("GET", "/api/v2/catalogo/transacoes"): "administracao",
     ("GET", "/api/v2/grupos"): "administracao",
+    ("GET", "/api/v2/grupos/telas-iniciais"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}"): "administracao",
     ("GET", "/api/v2/grupos/{grupo_id}/transacoes"): "administracao",
+    # Tela "Usuários e acessos" (2026-12-18): o router inteiro exige
+    # `administracao`, como os /grupos que ele substitui na tela.
+    ("GET", "/api/v2/acessos/catalogo"): "administracao",
+    ("GET", "/api/v2/acessos/perfis"): "administracao",
+    ("GET", "/api/v2/acessos/pessoas"): "administracao",
     ("GET", "/api/v2/jobs"): "protocolo",
     ("GET", "/api/v2/jobs/agenda"): "protocolo",
     ("GET", "/api/v2/jobs/{job_id}"): "protocolo",

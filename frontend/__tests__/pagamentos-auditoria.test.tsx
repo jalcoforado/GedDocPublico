@@ -88,8 +88,9 @@ describe("trilha de auditoria de pagamentos", () => {
     fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-10-11" } });
     await waitFor(() =>
       expect(ultimaChamada()).toEqual({
-        acao: "pagamento.parcela_paga", desde: "2026-10-01T00:00:00",
-        ate: "2026-10-11T23:59:59", id_usuario: undefined, page: 1, page_size: 50,
+        // Dias de Brasília viram instantes UTC, como a coluna guarda (SI-41).
+        acao: "pagamento.parcela_paga", desde: "2026-10-01T03:00:00",
+        ate: "2026-10-12T02:59:59", id_usuario: undefined, page: 1, page_size: 50,
       }),
     );
   });

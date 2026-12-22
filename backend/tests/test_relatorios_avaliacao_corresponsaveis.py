@@ -9,6 +9,7 @@ Pela API e com usuários COMUNS, no cenário do SI-73
 não alcança o processo não os vê.
 """
 from __future__ import annotations
+from app.utils.relogio import hoje_brasilia
 
 import json
 from datetime import date, timedelta
@@ -67,13 +68,13 @@ async def test_indicadores_batem_com_a_caixa_para_avaliar(admin_engine, ctx):
     a = ctx
     projeto, memorial, art = await _tres_documentos(admin_engine, a)
     r = await _pedir(admin_engine, a, [projeto, memorial, art],
-                     prazo=(date.today() + timedelta(days=3)).isoformat())
+                     prazo=(hoje_brasilia() + timedelta(days=3)).isoformat())
     assert r.status_code == 201, r.text
     pedido = r.json()
     # O prazo não aceita data passada na criação: vence "por fora".
     async with _sm(admin_engine)() as s:
         await s.execute(text("UPDATE protocolos.avaliacao_pedido SET prazo=:d WHERE id=:p"),
-                        {"d": date.today() - timedelta(days=1), "p": pedido["id"]})
+                        {"d": hoje_brasilia() - timedelta(days=1), "p": pedido["id"]})
         await s.commit()
 
     av = await _avaliacao(admin_engine, a, "avaliador")
@@ -128,7 +129,7 @@ async def test_corresponsaveis_no_montado_coluna_e_filtro(admin_engine, ctx):
                 VALUES (:t, :p, :u, :quem, now(), :rem_por, :rem_em)
             """), {"t": a["tenant"].id, "p": a["principal"], "u": uid, "quem": a["servidor"],
                    "rem_por": a["servidor"] if removido else None,
-                   "rem_em": None if not removido else date.today()})
+                   "rem_em": None if not removido else hoje_brasilia()})
         await s.commit()
 
     todos = await _montado(admin_engine, a, "servidor")

@@ -68,6 +68,19 @@ describe("THEME_INIT_SCRIPT — estado do colapso", () => {
     new Function(THEME_INIT_SCRIPT)();
     expect(document.documentElement.dataset.sidebarCollapsed).toBeUndefined();
   });
+
+  it("o modo do menu salvo (Expandido/Recolhido/Automático) vai para o <html>", () => {
+    localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "automatico", acrilico: 40 }));
+    new Function(THEME_INIT_SCRIPT)();
+    expect(document.documentElement.dataset.menuModo).toBe("automatico");
+    expect(document.documentElement.dataset.sidebarCollapsed).toBeUndefined();
+  });
+
+  it("modo desconhecido no storage não vira atributo", () => {
+    localStorage.setItem("aprimora.menu", JSON.stringify({ modo: "<script>" }));
+    new Function(THEME_INIT_SCRIPT)();
+    expect(document.documentElement.dataset.menuModo).toBeUndefined();
+  });
 });
 
 describe("Sidebar — nasce colapsada sem flash", () => {
@@ -85,10 +98,24 @@ describe("Sidebar — nasce colapsada sem flash", () => {
   });
 
   it("alternar o colapso atualiza a marca no <html> (próximo load pinta certo)", () => {
-    renderSidebar({ modulo: "frota", open: false, onClose: () => {} });
-    fireEvent.click(screen.getByRole("button", { name: /recolher sidebar/i }));
-    expect(document.documentElement.dataset.sidebarCollapsed).toBe("1");
-    fireEvent.click(screen.getByRole("button", { name: /expandir sidebar/i }));
-    expect(document.documentElement.dataset.sidebarCollapsed).toBeUndefined();
+    // Desktop: só nele existe a trilha (e o botão de expandir dela).
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q === "(min-width: 768px)",
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      renderSidebar({ modulo: "frota", open: false, onClose: () => {} });
+      fireEvent.click(screen.getByRole("button", { name: /recolher menu/i }));
+      expect(document.documentElement.dataset.sidebarCollapsed).toBe("1");
+      expect(document.documentElement.dataset.menuModo).toBe("recolhido");
+      fireEvent.click(screen.getByRole("button", { name: /expandir menu/i }));
+      expect(document.documentElement.dataset.sidebarCollapsed).toBeUndefined();
+      expect(document.documentElement.dataset.menuModo).toBe("expandido");
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

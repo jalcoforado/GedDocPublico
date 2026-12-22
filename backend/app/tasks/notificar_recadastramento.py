@@ -49,6 +49,7 @@ from ..models import (
 )
 from ..services.notificacoes import Destinatario, enviar as notificar_enviar
 from ..services.transporte_regulado import SITUACOES_ABERTAS
+from ..utils.relogio import hoje_brasilia
 from ._task_db import task_session_scope
 from .celery_app import celery_app
 
@@ -99,7 +100,7 @@ async def _processar_tenant(
     session_factory, tenant_id: int, dias_antes: int
 ) -> tuple[int, int]:
     """Retorna (convocacoes_avaliadas, notificacoes_enviadas)."""
-    hoje = date.today()
+    hoje = hoje_brasilia()
     limite_lembrete = hoje + timedelta(days=dias_antes)
 
     async with session_factory() as db:

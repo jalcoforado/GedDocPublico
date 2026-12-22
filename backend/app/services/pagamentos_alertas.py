@@ -32,6 +32,7 @@ from ..schemas.pagamentos import AlertaItem, AlertasOut
 from . import pagamentos_caixa as caixa
 from . import pagamentos_estados as est
 from . import pagamentos_filas as filas
+from ..utils.relogio import dia_brasilia, hoje_brasilia
 
 _ABERTAS = ("A_PAGAR", "LIBERADA")
 _TEM_RESERVA = and_(Debito.situacao_tramitacao == est.AUTORIZADA,
@@ -49,7 +50,7 @@ def _brl(v: Decimal) -> str:
 
 
 async def montar_alertas(db: AsyncSession, *, tenant_id: int) -> AlertasOut:
-    hoje = _utcnow().date()
+    hoje = hoje_brasilia()
     itens: list[AlertaItem] = []
     painel = await caixa.painel_caixa(db, tenant_id=tenant_id)
 
@@ -179,7 +180,7 @@ async def montar_alertas(db: AsyncSession, *, tenant_id: int) -> AlertasOut:
     for c in painel:
         atualizado = await caixa.ultima_atualizacao_conta(db, tenant_id=tenant_id,
                                                           conta_id=c.id_conta)
-        if atualizado is None or atualizado.date() < hoje:
+        if atualizado is None or dia_brasilia(atualizado) < hoje:
             desatualizadas.append(c.nome)
     if desatualizadas:
         qtd = len(desatualizadas)

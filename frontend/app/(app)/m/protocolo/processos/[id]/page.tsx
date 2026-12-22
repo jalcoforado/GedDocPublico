@@ -2,9 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CheckCircle2,
   Clock,
   Eye,
+  Reply,
   FileDown,
+  Forward,
   FileText,
   Hourglass,
   Inbox,
@@ -30,6 +33,7 @@ function isTabId(v: string | null): v is TabId {
 
 import { AcoesProcesso } from "@/components/AcoesProcesso";
 import { AnexosProcesso } from "@/components/AnexosProcesso";
+import { AvisoDocumentosPendentes } from "@/components/protocolo/DocumentosExigidos";
 import { separarVersoes } from "@/lib/versoes-anexo";
 import { CancelarComplementacaoDialog } from "@/components/CancelarComplementacaoDialog";
 import { ChecklistDocumentosCard } from "@/components/ChecklistDocumentosCard";
@@ -46,6 +50,10 @@ import { AssistenteProcesso } from "@/components/AssistenteProcesso";
 import { PermanenciaNoBadge, PermanenciaResumo } from "@/components/Permanencia";
 import { ResponsavelProcesso } from "@/components/ResponsavelProcesso";
 import { CorresponsaveisProcesso } from "@/components/CorresponsaveisProcesso";
+import { SeloEmCopia } from "@/components/protocolo/SeloEmCopia";
+import { eventosDeCopia, intercalarPorData, type EventoCopia } from "@/lib/eventos-copia";
+import { eventosDeCircular, type EventoCircular } from "@/lib/circular";
+import { OficioCircular } from "@/components/protocolo/OficioCircular";
 import { ProcessoTrail } from "@/components/ProcessoTrail";
 import { ProcessoWorkflowPanel } from "@/components/ProcessoWorkflowPanel";
 import { PdfViewerDialog } from "@/components/PdfViewerDialog";
@@ -73,20 +81,15 @@ import {
 } from "@/lib/api";
 import { prazoBadge, statusProcessoBadge } from "@/lib/badges";
 import { useAuth } from "@/lib/auth";
+import { fmtData, fmtDataHora } from "@/lib/datas";
 
 function fmtDateTime(s: string | null | undefined) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return (
-    d.toLocaleDateString("pt-BR") +
-    " " +
-    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-  );
+  return fmtDataHora(s);
 }
 
+/** Prazo do encaminhamento é data civil: sai como está, sem conversão. */
 function fmtDate(s: string | null | undefined) {
-  if (!s) return "—";
-  return new Date(s).toLocaleDateString("pt-BR");
+  return fmtData(s);
 }
 
 const ACAO_INTENT: Record<string, "info" | "warning" | "success" | "neutral" | "danger"> = {
@@ -117,6 +120,68 @@ interface ViewerState {
   title: string;
   src: string;
   downloadUrl: string;
+}
+
+/** SI-96 — "Cópia enviada/retirada" na timeline. Não é movimentação (não
+ *  conta permanência, por isso sem o selo de tempo): só o registro. */
+function EventoCopiaCard({ e }: { e: EventoCopia }) {
+  return (
+    <div className="border-l-2 border-dashed border-border-strong pl-4">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Badge intent={e.tipo === "enviada" ? "info" : "neutral"} icon={Forward}>
+          {e.tipo === "enviada" ? "Cópia enviada" : "Cópia retirada"}
+        </Badge>
+        <span className="text-xs text-muted-foreground tabular-nums">{fmtDateTime(e.em)}</span>
+      </div>
+      <div className="text-sm">
+        <span className="text-muted-foreground">{e.tipo === "enviada" ? "para" : "de"}</span>{" "}
+        <b className="text-foreground">{e.alvo}</b>
+        {e.tipoAlvo === "unidade" && <span className="text-muted-foreground"> (unidade)</span>}
+        {" · "}
+        <span className="text-muted-foreground">por</span>{" "}
+        <b className="text-foreground">{e.por ?? "—"}</b>
+      </div>
+    </div>
+  );
+}
+
+/** SI-97 — ciência e resposta de uma unidade ao ofício circular. Como a
+ *  cópia, não é movimentação: só o registro, sem selo de tempo. */
+function EventoCircularCard({ e }: { e: EventoCircular }) {
+  return (
+    <div className="border-l-2 border-dashed border-border-strong pl-4">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Badge
+          intent={e.tipo === "ciencia" ? "success" : "info"}
+          icon={e.tipo === "ciencia" ? CheckCircle2 : Reply}
+        >
+          {e.tipo === "ciencia" ? "Ciência da circular" : "Resposta à circular"}
+        </Badge>
+        <span className="text-xs text-muted-foreground tabular-nums">{fmtDateTime(e.em)}</span>
+      </div>
+      <div className="text-sm">
+        <b className="text-foreground">{e.unidade}</b>
+        {e.por && (
+          <>
+            {" · "}
+            <span className="text-muted-foreground">por</span>{" "}
+            <b className="text-foreground">{e.por}</b>
+          </>
+        )}
+        {e.idResposta && (
+          <>
+            {" · "}
+            <Link
+              className="text-primary underline-offset-2 hover:underline"
+              href={`/m/protocolo/processos/${e.idResposta}`}
+            >
+              processo {e.numeroResposta ?? `#${e.idResposta}`}
+            </Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MovimentacaoCard({
@@ -304,6 +369,20 @@ export default function ProcessoDetailPage() {
     queryFn: () => api.processos.checklistDocumentos(processoId),
     enabled: !!processoId,
   });
+  // SI-96 — eventos de cópia na timeline. Mesma chave do card "Quem
+  // acompanha": uma consulta só, e o card atualiza a timeline ao mudar.
+  const acompanhamQ = useQuery({
+    queryKey: ["corresponsaveis", processoId],
+    queryFn: () => api.corresponsaveis.doProcesso(processoId),
+    enabled: !!processoId,
+  });
+  // SI-97 — ciência e resposta da circular na timeline. Mesma chave do card
+  // "Ofício circular".
+  const circularQ = useQuery({
+    queryKey: ["circular", processoId],
+    queryFn: () => api.circular.painel(processoId),
+    enabled: !!processoId,
+  });
   // PR 4d — Complementação documental (histórico + ações servidor).
   const qc = useQueryClient();
   const complementacoesQ = useQuery({
@@ -457,6 +536,8 @@ export default function ProcessoDetailPage() {
               )}
               {/* PR 5b — badge de prazo (null em sem_prazo). */}
               <PrazoBadge prazo={p.prazo} />
+              {/* SI-96 — em cópia para quem consulta: só acompanha. */}
+              <SeloEmCopia emCopia={p.em_copia} />
             </div>
             {/* F5 — favorito e marcadores. Favoritar é preferência de leitura
                 (visível a qualquer um com acesso à página); marcadores só
@@ -567,11 +648,18 @@ export default function ProcessoDetailPage() {
           trajeto, e a pergunta "o que eu faço com este processo?" exigia
           rolar a página. Valem para todas as abas. */}
       <section
+        data-tutorial="acoes-do-processo"
         aria-label="Ações do processo"
         className="rounded-lg border border-border bg-surface-1 px-3 py-2.5"
       >
         <AcoesProcesso processo={p} />
       </section>
+
+      {/* SI-65 — aviso, não barreira: o processo abriu, os documentos vêm agora. */}
+      <AvisoDocumentosPendentes
+        pendentes={p.documentos_obrigatorios_pendentes}
+        onIrParaDocumentos={activeTab === "documentos" ? undefined : () => setTab("documentos")}
+      />
 
       <Tabs value={activeTab} onChange={(v) => setTab(v as TabId)}>
         <TabList
@@ -667,18 +755,40 @@ export default function ProcessoDetailPage() {
             </CardContent>
           </Card>
 
-          {/* SI-76 — corresponsáveis. Na Visão, logo abaixo dos dados: é
-              "quem acompanha", estado do processo como o responsável do
-              cabeçalho, e não um ato de tramitação. */}
+          {/* SI-97 — ofício circular: some quando não há circular e quem
+              consulta não pode enviar. Antes de "Quem acompanha" porque a
+              ciência pendente pede ação de quem recebeu. */}
+          {(can("processo", "atualizar") || (circularQ.data?.total ?? 0) > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Ofício circular</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <OficioCircular
+                  processoId={p.id}
+                  podeEnviar={can("processo", "atualizar")}
+                  rascunho={p.situacao === "rascunho"}
+                  numero={p.numero_processo}
+                  idAssunto={p.id_assunto ?? null}
+                  idManifestante={p.id_manifestante ?? null}
+                />
+              </CardContent>
+            </Card>
+          )}
+
+          {/* SI-76/SI-96 — quem acompanha (corresponsáveis e cópias). Na
+              Visão, logo abaixo dos dados: é estado do processo como o
+              responsável do cabeçalho, e não um ato de tramitação. */}
           <Card>
             <CardHeader>
-              <CardTitle>Corresponsáveis</CardTitle>
+              <CardTitle>Quem acompanha</CardTitle>
             </CardHeader>
             <CardContent>
               <CorresponsaveisProcesso
                 processoId={p.id}
                 podeEditar={can("processo", "atualizar")}
                 usuarioAtualId={user?.id ?? null}
+                minhasUnidades={(user?.lotacoes ?? []).map((l) => l.id)}
                 rascunho={p.situacao === "rascunho"}
               />
             </CardContent>
@@ -724,9 +834,23 @@ export default function ProcessoDetailPage() {
                 />
               ) : (
                 <div className="space-y-5">
-                  {p.movimentacoes.map((m) => (
-                    <MovimentacaoCard key={m.id} m={m} onOpenViewer={setViewer} />
-                  ))}
+                  {intercalarPorData(
+                    p.movimentacoes,
+                    (m) => m.data_hora_movimentacao,
+                    [
+                      ...eventosDeCopia(acompanhamQ.data ?? []),
+                      ...eventosDeCircular(circularQ.data),
+                    ],
+                    (e) => e.em,
+                  ).map((x) =>
+                    x.tipo === "a" ? (
+                      <MovimentacaoCard key={x.item.id} m={x.item} onOpenViewer={setViewer} />
+                    ) : "alvo" in x.item ? (
+                      <EventoCopiaCard key={x.item.chave} e={x.item} />
+                    ) : (
+                      <EventoCircularCard key={x.item.chave} e={x.item} />
+                    ),
+                  )}
                 </div>
               )}
             </CardContent>

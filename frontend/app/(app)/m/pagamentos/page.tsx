@@ -13,22 +13,31 @@ import {
   type LucideIcon,
   MessageSquareWarning,
   Stamp,
-  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CartaoTendencia } from "@/components/home/graficos";
+import { CardsDoTopo } from "@/components/pagamentos/CardsDoTopo";
+import { DisponibilidadeContas } from "@/components/pagamentos/DisponibilidadeContas";
+import { DrillDespesas, DrillParcelas } from "@/components/pagamentos/DrillDespesas";
+import { DrillDoPainel, type PedidoPainel } from "@/components/pagamentos/DrillDoPainel";
+import { FiltroSecretaria, useSecretariaDaUrl } from "@/components/pagamentos/FiltroSecretaria";
 import { fmtData, fmtMoeda } from "@/components/pagamentos/format";
+import { FluxoCaixaMensal } from "@/components/pagamentos/FluxoCaixaMensal";
 import { NavVisaoFinanceiro } from "@/components/pagamentos/NavVisaoFinanceiro";
 import { PanoramaVisaoGeral } from "@/components/pagamentos/PanoramaVisaoGeral";
+import { PedirPrioridade } from "@/components/pagamentos/PedirPrioridade";
+import { IndicesConstitucionais } from "@/components/pagamentos/IndicesConstitucionais";
+import { SecretariasECredores } from "@/components/pagamentos/SecretariasECredores";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useDrillDown } from "@/components/ui/drill-down";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { SetaClique } from "@/components/ui/sinal-clique";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { api, type Debito, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
+import { api, type Debito, type FiltrosDespesa, type ParcelaFila, type PendenciaAjuste } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 /**
@@ -63,6 +72,94 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
   { rotulo: "Pagar", legenda: "parcelas a pagar", icone: Banknote, filas: ["Tesouraria — a pagar"] },
 ];
 
+type Etapa = (typeof ETAPAS)[number];
+
+/** O que cada cartão de etapa abre (SI-84 no "Autorizar despesa", SI-85 nos
+ *  demais). */
+const DRILL_CARTAO: Record<string, { titulo: string; descricao: string; verTudo: string }> = {
+  Solicitar: {
+    titulo: "Meus rascunhos",
+    descricao: "Despesas que você começou e ainda não enviou ao gestor.",
+    verTudo: "Abrir as solicitações",
+  },
+  Aprovar: {
+    titulo: "Despesas a aprovar",
+    descricao: "Despesas que esperam a sua validação ou a sua decisão como gestor.",
+    verTudo: "Abrir a fila",
+  },
+  "Autorizar despesa": {
+    titulo: "Despesas a autorizar",
+    descricao: "Despesas que já passaram pelo gestor e pela validação e esperam a sua autorização.",
+    verTudo: "Abrir a fila de autorização",
+  },
+  "Liberar pagamento": {
+    titulo: "Parcelas a liberar",
+    descricao: "Parcelas de despesas autorizadas que esperam a sua liberação.",
+    verTudo: "Abrir a fila de liberação",
+  },
+  Pagar: {
+    titulo: "Parcelas a pagar",
+    descricao: "Parcelas liberadas que esperam o pagamento pela tesouraria.",
+    verTudo: "Abrir a tesouraria",
+  },
+};
+
+/** O valor em R$ de uma fila: o da despesa, ou o da parcela nas etapas de
+ *  parcela (é a parcela que anda depois de autorizada). */
+function valorDaFila(f: Fila): number {
+  if (f.tipo === "parcela") return (f.itens ?? []).reduce((s, p) => s + Number(p.valor), 0);
+  return (f.itens ?? []).reduce((s, d) => s + Number(d.valor_total), 0);
+}
+
+/** O número do cartão da etapa. Um lugar só: o cartão e a conferência do
+ *  drill-down leem daqui, senão a conferência conferiria a lista com ela mesma.
+ *  `valor` (SI-95) soma os mesmos itens que a quantidade conta. */
+function totalDaEtapa(e: Etapa, filas: Fila[]) {
+  const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
+  // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
+  const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
+  return {
+    minhas,
+    destino,
+    total: minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0),
+    valor: minhas.reduce((s, f) => s + valorDaFila(f), 0),
+  };
+}
+
+/** "R$ 206 mil" — compacto como no rótulo do gráfico; o exato vai no modal. */
+function fmtMoedaCompacta(v: number): string {
+  return v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    notation: "compact",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  });
+}
+
+/** O drill-down de um cartão: os itens já vieram com a fila, sem fetch. Uma
+ *  etapa é toda de débito ou toda de parcela ("Aprovar" junta duas filas de
+ *  débito). */
+function DrillDoCartao({ etapa, filas, onFechar }: { etapa: Etapa; filas: Fila[]; onFechar: () => void }) {
+  const { minhas, destino, total } = totalDaEtapa(etapa, filas);
+  const cfg = DRILL_CARTAO[etapa.rotulo];
+  if (!cfg || !destino) return null;
+  const comum = {
+    aberto: true,
+    onFechar,
+    titulo: cfg.titulo,
+    descricao: cfg.descricao,
+    conferencia: { valorNoCartao: total, medida: "quantidade" as const },
+    verTudo: { href: destino.href, rotulo: cfg.verTudo },
+  };
+  if (destino.tipo === "parcela") {
+    const itens = minhas.flatMap((f) => (f.tipo === "parcela" ? (f.itens ?? []) : []));
+    return <DrillParcelas {...comum} itens={itens} />;
+  }
+  const itens = minhas.flatMap((f) => (f.tipo === "debito" ? (f.itens ?? []) : []));
+  return <DrillDespesas {...comum} itens={itens} />;
+}
+
 /**
  * As etapas no mesmo cartão do Painel de controle do protocolo
  * (`CartaoTendencia`, SI-82). Antes as cinco dividiam um retângulo só,
@@ -70,25 +167,99 @@ const ETAPAS: { rotulo: string; legenda: string; icone: LucideIcon; filas: strin
  * sistema — com o rótulo pequeno demais ("Liberar pagamento").
  */
 function Etapas({ filas }: { filas: Fila[] }) {
+  const drill = useDrillDown<Etapa>();
   return (
     <nav aria-label="Etapas do pagamento" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {ETAPAS.map((e) => {
-        const minhas = filas.filter((f) => e.filas.includes(f.titulo) && f.itens !== null);
-        const total = minhas.reduce((s, f) => s + (f.itens?.length ?? 0), 0);
-        // Leva à primeira fila da etapa que tem algo; senão, à primeira dela.
-        const destino = minhas.find((f) => (f.itens?.length ?? 0) > 0) ?? minhas[0];
+        const { destino, total, valor } = totalDaEtapa(e, filas);
+        const comDrill = !!destino && e.rotulo in DRILL_CARTAO;
         return (
           <CartaoTendencia
             key={e.rotulo}
             rotulo={e.rotulo}
             icone={e.icone}
             href={destino?.href}
+            aoAbrir={comDrill ? () => drill.abrir(e) : undefined}
             valor={destino ? total : "—"}
+            // SI-95: o volume em R$ ao lado da quantidade ("R$ 206 mil ·
+            // 4 processos", pedido do Ramom).
+            desenho={
+              destino ? (
+                <span className="text-sm font-medium tabular-nums text-foreground" title={fmtMoeda(valor)}>
+                  {fmtMoedaCompacta(valor)} · {total} {total === 1 ? "processo" : "processos"}
+                </span>
+              ) : undefined
+            }
             dica={destino ? e.legenda : "sem acesso"}
           />
         );
       })}
+      {drill.pedido && <DrillDoCartao etapa={drill.pedido} filas={filas} onFechar={drill.fechar} />}
     </nav>
+  );
+}
+
+/**
+ * O caixa na Visão geral (SI-107, pedido do Ramom): o fluxo de caixa dos
+ * últimos 12 meses, com a frase do mês corrente, e a disponibilidade por
+ * conta — os dois trazidos da aba Indicadores, que continua com eles. A
+ * disponibilidade tomou o lugar da antiga tabela "Caixa", que repetia os
+ * mesmos números sem a fonte e o bloqueado.
+ *
+ * Mesma consulta da aba Indicadores no período padrão (mesma chave): quem
+ * troca de aba não espera de novo. A secretaria recorta só as saídas do
+ * fluxo; a disponibilidade é da conta e segue consolidada.
+ */
+const MESES_DO_FLUXO = 12;
+
+function CaixaDaVisaoGeral({ unidade }: { unidade?: number }) {
+  const filtros: FiltrosDespesa = unidade !== undefined ? { unidade } : {};
+  const q = useQuery({
+    queryKey: ["pag-dashboard", MESES_DO_FLUXO, filtros],
+    queryFn: () => api.pagamentos.dashboard(MESES_DO_FLUXO, filtros),
+    placeholderData: (anterior) => anterior,
+  });
+  const drill = useDrillDown<PedidoPainel>();
+  if (q.isLoading) {
+    return (
+      <div role="status" className="space-y-4">
+        <span className="sr-only">Carregando o caixa…</span>
+        <Skeleton aria-hidden="true" role="presentation" className="h-72 rounded-card" variant="shimmer" />
+      </div>
+    );
+  }
+  // Sem o caixa, o resto da Visão geral segue de pé: nada de erro em tela cheia.
+  if (q.isError || !q.data) return null;
+  const d = q.data;
+  return (
+    <>
+      <FluxoCaixaMensal
+        itens={d.fluxo_mensal}
+        comSecretaria={unidade !== undefined}
+        leituraDoMes
+        aoAbrir={(p) => drill.abrir({ tipo: "fluxo", ...p })}
+      />
+      <section aria-label="Disponibilidade por conta" className="space-y-2">
+        {unidade !== undefined && (
+          <p className="text-xs text-foreground-subtle">
+            A disponibilidade não se recorta por secretaria: saldo, disponível e comprometido são da conta
+            bancária.
+          </p>
+        )}
+        <DisponibilidadeContas
+          itens={d.disponibilidade_contas ?? []}
+          aoAbrirComprometido={(c) =>
+            drill.abrir({
+              tipo: "parcelas",
+              qual: "comprometido",
+              valor: Number(c.comprometido),
+              conta: { id: c.id_conta, nome: c.nome },
+            })
+          }
+        />
+      </section>
+      <DrillDoPainel pedido={drill.pedido} meses={MESES_DO_FLUXO} filtros={filtros} onFechar={drill.fechar} />
+    </>
   );
 }
 
@@ -109,7 +280,7 @@ function Linha({
     <li>
       <Link
         href={href}
-        className="flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
+        className="group flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{titulo}</span>
@@ -119,6 +290,7 @@ function Linha({
           <span className="text-sm font-medium tabular-nums text-foreground">{valor}</span>
           {extra}
         </span>
+        <SetaClique />
       </Link>
     </li>
   );
@@ -196,7 +368,7 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
             <Link
               href={`/m/pagamentos/solicitacoes/${p.id_debito}`}
               title={p.motivo}
-              className="flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
+              className="group flex items-center gap-4 px-5 py-3 transition-colors duration-fast hover:bg-surface-2"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{p.descricao_debito}</span>
@@ -207,6 +379,7 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
                   até {fmtData(p.prazo)}
                 </span>
               )}
+              <SetaClique />
             </Link>
           </li>
         ))}
@@ -216,23 +389,19 @@ function Pendencias({ itens }: { itens: PendenciaAjuste[] }) {
 }
 
 export default function PagamentosHomePage() {
+  // SI-95: a secretaria (na URL) recorta os gráficos, os cartões e a fila;
+  // a disponibilidade não, porque saldo é da conta bancária. No fluxo de
+  // caixa ela recorta só as saídas (SI-107).
+  const [unidade, setUnidade] = useSecretariaDaUrl();
+  // SI-109: quem autoriza ganha, em cada linha do "Autorizado e não pago", o
+  // "Pedir prioridade". A marca de quem já pediu fica na coluna do credor.
+  const autoriza = useAuth().can("pagamento_autorizar");
   const filaQ = useQuery({
-    queryKey: ["pag-fila"],
-    queryFn: () => api.pagamentos.minhaFila(),
+    queryKey: ["pag-fila", unidade],
+    queryFn: () => api.pagamentos.minhaFila(unidade),
+    placeholderData: (anterior) => anterior,
   });
-  // O painel de caixa exige `pagamento_cadastro` no backend. Para os demais
-  // perfis a consulta devolvia 403 e a seção aparecia como "Nenhuma conta
-  // cadastrada" — informação falsa. Quem não pode ver não consulta nem vê.
-  const { can } = useAuth();
-  const veCaixa = can("pagamento_cadastro");
-  const painelQ = useQuery({
-    queryKey: ["pag-caixa-painel"],
-    queryFn: () => api.pagamentos.caixa.painel(),
-    enabled: veCaixa,
-  });
-
   const fila = filaQ.data;
-  const painel = painelQ.data ?? [];
 
   // `null` numa fila = o perfil não alcança aquela etapa: ela some da lista
   // e a etapa aparece como "sem acesso".
@@ -256,20 +425,62 @@ export default function PagamentosHomePage() {
         title="Visão geral"
         description="O que espera por você em Despesa, do pedido ao pagamento."
         actions={
-          <Button asChild variant="secondary">
-            <Link href="/m/pagamentos/fluxo">
-              <GitBranch className="h-4 w-4" aria-hidden="true" />
-              Fluxo do processo
-            </Link>
-          </Button>
+          <>
+            <FiltroSecretaria valor={unidade} onChange={setUnidade} />
+            <Button asChild variant="secondary">
+              <Link href="/m/pagamentos/fluxo">
+                <GitBranch className="h-4 w-4" aria-hidden="true" />
+                Fluxo do processo
+              </Link>
+            </Button>
+          </>
         }
       />
       <NavVisaoFinanceiro />
 
+      {/* SI-105: os 4 números que o prefeito olha primeiro (saldo,
+          autorizado e não pago, não comprometido, aguardando autorização),
+          cada um com o seu "Ver detalhes". */}
+      <CardsDoTopo
+        unidade={unidade}
+        acaoAutorizado={
+          autoriza
+            ? (i) =>
+                i.prioridade ? null : (
+                  <PedirPrioridade
+                    idDebito={i.id_debito}
+                    rotulo={`${i.nome_fornecedor} — ${i.descricao}`}
+                    prioridade={null}
+                    podePedir
+                  />
+                )
+            : undefined
+        }
+      />
+
       {/* Os gráficos vêm ANTES das filas de propósito: quem abre esta tela
           quer saber "como está" em dois segundos, e as filas logo abaixo
-          dizem "o que me cabe fazer". */}
-      <PanoramaVisaoGeral />
+          dizem "o que me cabe fazer".
+          SI-107 (ordem pedida pelo Ramom em 17/12): cards → Despesas por
+          etapa → fluxo de caixa → disponibilidade por conta → (secretarias e
+          credores, SI-108) → espera e ritmo semanal → filas. */}
+      <PanoramaVisaoGeral
+        unidade={unidade}
+        depoisDasEtapas={
+          <>
+            <CaixaDaVisaoGeral unidade={unidade} />
+            {/* Item 4 da ordem do Ramom (SI-107): depois da disponibilidade e
+                antes dos gráficos de espera e ritmo. SI-108: secretarias
+                (tramitando, autorizado e não pago, pago no mês) e maiores
+                credores. */}
+            <SecretariasECredores unidade={unidade} />
+            {/* SI-114/SI-115: índices constitucionais de Saúde (15%) e
+                Educação (25%), aplicado × mínimo. É do município: não
+                recorta por secretaria. */}
+            <IndicesConstitucionais />
+          </>
+        }
+      />
 
       {!fila ? (
         <div role="status" className="space-y-6 animate-aparece-depois motion-reduce:animate-none">
@@ -284,6 +495,7 @@ export default function PagamentosHomePage() {
           {pendencias.length > 0 && <Pendencias itens={pendencias} />}
 
           <section
+            data-tutorial="na-sua-mesa"
             aria-labelledby="na-sua-mesa"
             className="overflow-hidden rounded-card border border-border bg-surface-1 shadow-card"
           >
@@ -297,7 +509,11 @@ export default function PagamentosHomePage() {
               <EmptyState
                 icon={CheckCircle2}
                 title="Nada esperando por você"
-                description="Quando um débito chegar a uma etapa sua, ele aparece aqui."
+                description={
+                  unidade !== undefined
+                    ? "Nenhuma despesa desta secretaria está numa etapa sua."
+                    : "Quando um débito chegar a uma etapa sua, ele aparece aqui."
+                }
                 className="rounded-none border-0"
               />
             ) : (
@@ -305,56 +521,6 @@ export default function PagamentosHomePage() {
             )}
           </section>
         </>
-      )}
-
-      {veCaixa && (
-        <section aria-labelledby="caixa-titulo" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 id="caixa-titulo" className="font-display text-base font-semibold text-foreground">
-              Caixa
-            </h2>
-            <Link
-              href="/m/pagamentos/caixa"
-              className="-mx-1.5 rounded px-1.5 py-0.5 text-sm font-medium text-foreground-muted transition-colors duration-fast hover:bg-muted hover:text-foreground"
-            >
-              ver caixa
-            </Link>
-          </div>
-          <Table>
-            <THead>
-              <TR>
-                <TH>Conta</TH>
-                <TH className="text-right">Disponível</TH>
-                <TH className="text-right">Comprometido</TH>
-                <TH className="text-right">Saldo atual</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {!painelQ.isLoading && painel.length === 0 && (
-                <TR>
-                  <TD colSpan={4} className="p-0">
-                    <EmptyState
-                      icon={Wallet}
-                      title="Nenhuma conta bancária cadastrada"
-                      description="As contas cadastradas em Contas bancárias aparecem aqui com o saldo."
-                      className="rounded-none border-0 bg-transparent"
-                    />
-                  </TD>
-                </TR>
-              )}
-              {painel.map((c) => (
-                <TR key={c.id_conta}>
-                  <TD>{c.nome}</TD>
-                  <TD className="text-right tabular-nums">{fmtMoeda(c.disponivel)}</TD>
-                  <TD className="text-right tabular-nums">{fmtMoeda(c.comprometido)}</TD>
-                  <TD className="text-right text-base font-semibold tabular-nums">
-                    {fmtMoeda(c.saldo_atual)}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </section>
       )}
     </div>
   );

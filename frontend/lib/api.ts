@@ -26,6 +26,8 @@ export interface LoginResponse {
   desafio?: string | null;
   /** Para onde o código foi, mascarado (`ad•••@prefeitura.gov.br`). */
   email_mascarado?: string | null;
+  /** SI-111 — caminho da tela inicial do perfil; nulo = `/home`. */
+  tela_inicial?: string | null;
 }
 
 /** Resposta das rotas de link por e-mail: para qual login mandar a pessoa. */
@@ -68,7 +70,17 @@ export interface MeResponse {
   must_change_password: boolean;
   /** SI-93 — URL da foto de perfil; nulo = sem foto (o avatar usa as iniciais). */
   foto_url?: string | null;
+  /** SI-112 — false = o tutorial inicial abre sozinho nesta entrada. */
+  tutorial_visto: boolean;
   is_super_usuario: boolean;
+  /** SI-111 — caminho da tela inicial (a da pessoa, senão a do perfil); nulo = `/home`. */
+  tela_inicial?: string | null;
+  /** Meu perfil › "Minha tela inicial": a chave que a pessoa escolheu; nulo = segue a do perfil. */
+  tela_inicial_escolhida?: string | null;
+  /** Nome da tela do perfil, para a opção "Padrão do perfil"; nulo = Início. */
+  tela_inicial_do_perfil?: string | null;
+  /** O cardápio de Meu perfil: só as telas que a pessoa alcança. */
+  telas_iniciais?: { chave: string; rotulo: string }[];
   permissoes: PermissaoItem[];
   /** E1 (benchmark SUiTE) — lotação ATIVA da sessão (pode divergir de
    * `id_unidade_trabalho` depois de um "alterar setor"). */
@@ -160,6 +172,13 @@ export interface Grupo {
   grupo: string;
   id_nivel: number;
   id_sistema: number;
+  /** SI-111 — chave de uma `TelaInicial`; nulo = Início. */
+  tela_inicial: string | null;
+}
+
+export interface TelaInicial {
+  chave: string;
+  rotulo: string;
 }
 
 export interface Transacao {
@@ -173,6 +192,75 @@ export interface GrupoTransacao {
   inserir: boolean;
   atualizar: boolean;
   excluir: boolean;
+}
+
+// ---- Usuários e acessos (`/api/v2/acessos`) --------------------------------
+// Espelham `backend/app/schemas/acessos.py`. Perfil = `utils.grupo`; o nível
+// de cada área é traduzido das flags de `grupo_transacao` pelo servidor.
+
+/** Nível de uma área. `personalizado` = combinação antiga de flags que nenhum
+ * nível descreve; o servidor a preserva até alguém escolher um nível. */
+export type NivelAcesso = "sem_acesso" | "consultar" | "operar" | "total" | "personalizado";
+
+/** `niveis`: Sem acesso → Total; `consulta`: só ver ou não; `poder`: sim/não
+ * (ligado grava `total`). */
+export type TipoAreaAcesso = "niveis" | "consulta" | "poder";
+
+export interface AreaAcesso {
+  chave: string;
+  modulo: string;
+  modulo_nome: string;
+  nome: string;
+  descricao: string;
+  tipo: TipoAreaAcesso;
+  /** Áreas que ganham pelo menos Consultar quando esta tem algum acesso. */
+  dependencias: string[];
+}
+
+export interface CatalogoAcessos {
+  areas: AreaAcesso[];
+  niveis: Record<string, string>;
+}
+
+export interface PerfilAcesso {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  cor: string | null;
+  administrador: boolean;
+  pessoas: number;
+  acessos: Record<string, NivelAcesso>;
+  resumo: string;
+}
+
+export interface PerfilAcessoInput {
+  nome?: string;
+  descricao?: string | null;
+  cor?: string | null;
+  administrador?: boolean;
+  acessos?: Record<string, NivelAcesso>;
+}
+
+export interface PreviaPerfil {
+  ganha: string[];
+  perde: string[];
+  pessoas: number;
+  resumo: string;
+}
+
+export type SituacaoPessoa = "ativo" | "convite_pendente" | "convite_expirado" | "inativo";
+
+export interface PessoaAcesso {
+  id: number;
+  nome: string;
+  email: string | null;
+  cargo: string | null;
+  lotacao: string | null;
+  perfis: number[];
+  administrador: boolean;
+  situacao: SituacaoPessoa;
+  ultimo_acesso_em: string | null;
+  foto_url: string | null;
 }
 
 export interface Nivel {
@@ -269,6 +357,14 @@ export interface TipoAnexo {
   id: number;
   tipo_anexo: string;
 }
+/** SI-65 — documento exigido que o processo ainda não tem. */
+export interface DocumentoObrigatorioPendente {
+  id_tipo_anexo: number;
+  tipo_anexo: string | null;
+}
+/** Regra do cadastro: é do assunto OU do tipo de processo inteiro, nunca dos
+ *  dois (CHECK no banco). `opcional` é herança do legado e espelha
+ *  `!obrigatorio` quando gravada por esta tela. */
 export interface AssuntoTipoAnexo {
   id: number;
   id_assunto: number | null;
@@ -323,6 +419,9 @@ export interface ProcessoListItem {
   /** F5 — acompanhamento pessoal de quem consultou. Default false: schema
    * montado à mão (teste, fixture) sem favorito é o normal. */
   favorito: boolean;
+  /** SI-96 — em cópia para quem consulta (ele ou uma lotação dele): só
+   *  acompanha. Selo na lista e no detalhe. */
+  em_copia?: boolean;
   marcadores: MarcadorMini[];
 }
 
@@ -524,10 +623,18 @@ export interface AvaliadorOpcao {
   cargo: string | null;
 }
 
-/** SI-76 — uma linha do histórico de corresponsáveis (`ativo=false` = removido). */
+/** SI-76/SI-96 — papel de quem acompanha o processo (estilo "compartilhar"). */
+export type PapelAcompanhante = "corresponsavel" | "copia";
+
+/** SI-76/SI-96 — uma linha do histórico de quem acompanha (`ativo=false` =
+ *  removido). Alvo é uma pessoa OU uma unidade (`tipo_alvo`); `nome` é o de
+ *  quem for o alvo e `unidade` é a lotação da pessoa. */
 export interface Corresponsavel {
   id: number;
-  id_usuario: number;
+  papel: PapelAcompanhante;
+  tipo_alvo: "pessoa" | "unidade";
+  id_usuario: number | null;
+  id_unidade: number | null;
   nome: string | null;
   unidade: string | null;
   ativo: boolean;
@@ -537,10 +644,70 @@ export interface Corresponsavel {
   id_usuario_removeu: number | null;
   nome_removeu: string | null;
   removido_em: string | null;
+  /** SI-97 — unidade que recebeu como ofício circular. */
+  circular?: boolean;
 }
 
-/** SI-76 — servidor que pode ser adicionado como corresponsável. */
-export type CorresponsavelOpcao = AvaliadorOpcao;
+/** SI-97 (RF-07) — uma unidade que recebeu o ofício circular. */
+export interface CircularDestino {
+  id: number; // linha de quem acompanha
+  id_unidade: number;
+  unidade: string | null;
+  ativo: boolean;
+  id_usuario_enviou: number;
+  nome_enviou: string | null;
+  enviado_em: string;
+  ciencia_em: string | null;
+  id_usuario_ciencia: number | null;
+  nome_ciencia: string | null;
+  id_processo_resposta: number | null;
+  numero_resposta: string | null;
+  respondido_em: string | null;
+  removido_em: string | null;
+  nome_removeu: string | null;
+}
+
+/** SI-97 — acompanhamento da circular no detalhe do processo. */
+export interface CircularPainel {
+  destinos: CircularDestino[];
+  total: number;
+  com_ciencia: number;
+  com_resposta: number;
+  /** Linhas em que quem consulta pode dar ciência (lotado, ainda sem ciência). */
+  minhas_pendentes: number[];
+  /** Linhas ativas das unidades de quem consulta (botão "Responder"). */
+  minhas_unidades: number[];
+}
+
+/** SI-97 — unidade do município para o seletor da circular (com pai e tipo,
+ *  para os atalhos do organograma). */
+export interface UnidadeDestinoOpcao {
+  id: number;
+  nome: string;
+  sigla: string | null;
+  id_unidade_pai: number | null;
+  id_tipo: number | null;
+  tipo: string | null;
+  /** Motivo de não poder receber agora (já recebeu / o processo está lá). */
+  indisponivel: string | null;
+}
+
+/** SI-97 — grupo de unidades salvo pelo próprio usuário. */
+export interface ListaUnidades {
+  id: number;
+  nome: string;
+  ids_unidade: number[];
+  atualizado_em: string;
+}
+
+/** SI-76/SI-96 — servidor ou unidade que pode passar a acompanhar. */
+export interface CorresponsavelOpcao {
+  id: number;
+  nome: string;
+  tipo: "pessoa" | "unidade";
+  unidade?: string | null;
+  cargo?: string | null;
+}
 
 export interface NovaVersaoInput {
   file: File;
@@ -676,6 +843,9 @@ export interface ProcessoDetail extends ProcessoListItem {
   permanencia: PermanenciaProcesso;
   /** F6 — orçamento de anexação, sempre presente. */
   cota_anexacao: CotaAnexacaoOut;
+  /** SI-65 — tipos de anexo que o assunto (ou o tipo de processo) exige e o
+   *  processo ainda não tem. Aviso, não barreira: vazio = nada a cobrar. */
+  documentos_obrigatorios_pendentes: DocumentoObrigatorioPendente[];
 }
 
 /** F6 — mostrado ANTES de tentar anexar, não só quando o upload já falhou. */
@@ -734,7 +904,8 @@ export type CaixaProcesso =
   | "aguardando_assinatura"
   | "enviado_para_assinatura"
   | "arquivados"
-  | "recusados";
+  | "recusados"
+  | "ciencia";
 
 /** Quantos processos em cada caixa — espelha `CaixasContagem` do backend. */
 export type CaixasContagem = Record<CaixaProcesso, number>;
@@ -823,6 +994,8 @@ export interface ProcessoCreateInput {
   /** E3 — nasce sem número (situacao='rascunho'). Ganha número em "Abrir
    *  processo" (SI-16) ou no 1º encaminhamento. */
   rascunho?: boolean;
+  /** SI-97 — abre em resposta a um ofício circular (id da linha da unidade). */
+  id_circular_resposta?: number | null;
 }
 
 /** SI-16 — edição do rascunho: o formulário de abertura inteiro, sem
@@ -835,6 +1008,8 @@ export interface EncaminharInput {
   quantidade_folhas?: number;
   data_prazo?: string | null;
   despacho?: string | null;
+  /** SI-96 — "Com cópia para": unidades que passam a acompanhar. */
+  ids_unidades_copia?: number[];
 }
 
 /** F3 — `restrito=false` é o comportamento de hoje (todas as unidades). */
@@ -1802,8 +1977,15 @@ export interface TemplateDocumento {
   corpo_html: string;
   placeholders_utilizados: string[] | null;
   ativo: boolean;
-  /** SI-53 — já vem selecionado ao redigir. No máximo um por prefeitura. */
+  /** SI-53 — padrão da prefeitura: vem selecionado ao redigir para quem não
+   *  escolheu o seu (`meu_padrao`). No máximo um por prefeitura. */
   padrao: boolean;
+  /** SI-87 — só quem criou vê e usa. Falso = de todos da prefeitura. */
+  so_para_mim: boolean;
+  /** SI-87 — o padrão que QUEM PEDIU escolheu ("Usar como meu padrão"). */
+  meu_padrao: boolean;
+  /** SI-87 — quem pediu é quem criou o modelo. */
+  eh_meu: boolean;
   id_usuario_criacao: number | null;
   criado_em: string;
   atualizado_em: string | null;
@@ -1828,6 +2010,8 @@ export interface TemplateDocumentoInput {
   ativo?: boolean;
   /** Marcar desmarca o padrão anterior da prefeitura. */
   padrao?: boolean;
+  /** SI-87 — sem `minuta_template.inserir`, o servidor só aceita `true`. */
+  so_para_mim?: boolean;
 }
 
 export interface Minuta {
@@ -1918,11 +2102,54 @@ export interface FonteRecursos {
   exercicio: number | null;
   esfera_origem: string | null;
   tipo_vinculacao: string | null;
+  /** SI-114 — a despesa paga com a fonte conta para este índice; nulo = nenhum. */
+  indice_aplicacao?: "SAUDE" | "EDUCACAO" | null;
   situacao: "ATIVA" | "SUSPENSA" | "ENCERRADA";
   vigencia_inicio: string | null;
   vigencia_fim: string | null;
   criado_em: string;
   atualizado_em: string | null;
+}
+
+/** Uma receita da base dos índices (catálogo do Ramom, SI-114/SI-115). */
+export interface TipoReceitaIndice {
+  chave: string;
+  rotulo: string;
+  base_saude: boolean;
+  base_educacao: boolean;
+  retencao_fundeb: boolean;
+}
+
+export interface ReceitasIndice {
+  exercicio: number;
+  tipos: TipoReceitaIndice[];
+  lancamentos: { mes: number; tipo: string; valor: string | number }[];
+}
+
+/** Saúde (15%) ou Educação (25%) no exercício, até `calculado_ate`. */
+export interface IndiceConstitucional {
+  chave: "saude" | "educacao";
+  rotulo: string;
+  minimo_pct: string | number;
+  base: string | number;
+  minimo: string | number;
+  aplicado: string | number;
+  /** Educação: os 20% retidos para o Fundeb, que já contam como aplicados. */
+  retencao_fundeb: string | number;
+  aplicado_proprio: string | number;
+  percentual: string | number | null;
+  falta: string | number;
+  atingido: boolean;
+}
+
+export interface IndicesConstitucionais {
+  exercicio: number;
+  /** Data civil do corte; nulo = nenhuma receita lançada no exercício. */
+  calculado_ate: string | null;
+  meses_lancados: number[];
+  indices: IndiceConstitucional[];
+  fontes_saude: number;
+  fontes_educacao: number;
 }
 
 export interface ContaBancaria {
@@ -2168,8 +2395,20 @@ export interface DebitoHistorico {
   criado_em: string;
 }
 
+/** Marca "prioridade pedida" de uma despesa (SI-109). `mensagem` só vem
+ *  para a tesouraria e para quem pediu; `tem_mensagem` diz só que existe. */
+export interface PrioridadePedida {
+  pedida_em: string;
+  id_usuario: number;
+  pedida_por: string | null;
+  tem_mensagem: boolean;
+  mensagem: string | null;
+}
+
 export interface DebitoDetalhe extends DebitoOut {
   parcelas: Parcela[]; historico: DebitoHistorico[];
+  prioridade?: PrioridadePedida | null;
+  pode_pedir_prioridade?: boolean;
 }
 
 // Tipos para o novo fluxo de pagamentos (F1, Tarefa 7+)
@@ -2440,6 +2679,7 @@ export interface ParcelaFilaLibItem {
   id: number; id_debito: number; nome_fornecedor: string; descricao_debito: string;
   numero: number; qtd_parcelas: number; valor: string; vencimento: string;
   vencida: boolean; dias_atraso: number; op_numero: string | null; op_id: number | null;
+  prioridade?: PrioridadePedida | null;
 }
 
 export interface ParcelaTesourariaItem extends ParcelaFilaLibItem {
@@ -2575,6 +2815,8 @@ export type FormaPagamentoLote = "PIX" | "TED" | "BOLETO" | "DINHEIRO" | "OUTRO"
 export interface ParcelaElegivel extends Parcela {
   nome_fornecedor?: string | null;
   descricao_debito?: string | null;
+  prioridade?: PrioridadePedida | null;
+  id_conta_pagadora?: number | null;
 }
 
 // ---------- dashboard financeiro ----------
@@ -2639,6 +2881,212 @@ export interface FluxoSemanalItem {
   rotulo: string;
   entraram: number;
   autorizadas: number;
+}
+
+/** Uma linha do drill-down do "Despesas por etapa" (SI-85). Nas etapas de
+ *  débito `id` é o débito; nas de parcela, a parcela (e `valor` é o dela).
+ *  `id_debito` é sempre para onde a linha leva. */
+export interface ItemEtapaPanorama {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  valor: string;
+  urgente: boolean;
+  criado_em: string;
+  parado_desde: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  vencimento: string | null;
+  vencida: boolean;
+  /** Só nas autorizações do gráfico de fluxo: quando o ato aconteceu. */
+  autorizado_em?: string | null;
+}
+
+/** Uma opção do filtro por secretaria do painel de Despesa (SI-95). */
+export interface SecretariaFiltro {
+  id: number;
+  sigla: string | null;
+  nome: string;
+}
+
+export interface ItensEtapaPanorama {
+  chave: string;
+  rotulo: string;
+  tipo: "debito" | "parcela";
+  itens: ItemEtapaPanorama[];
+}
+
+/** Uma linha do drill-down de pagamentos e movimentações do painel (SI-85).
+ *  Pagamento traz a despesa; aporte, receita e ajuste, não. */
+export interface ItemMovimentacao {
+  id: number;
+  data: string;
+  tipo: "ENTRADA" | "SAIDA" | string;
+  origem: string;
+  valor: string;
+  descricao: string | null;
+  id_conta: number;
+  nome_conta: string;
+  id_debito: number | null;
+  nome_fornecedor: string | null;
+  descricao_debito: string | null;
+}
+
+/** Uma conta ativa no drill-down de "Saldo total"/"Disponível" (SI-85). */
+export interface ItemConta {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  saldo_atual: string;
+  comprometido: string;
+  bloqueado: string;
+  disponivel: string;
+}
+
+export interface ItensMovimentacao {
+  chave: string;
+  rotulo: string;
+  itens: ItemMovimentacao[];
+}
+
+/** Uma conta ativa nos cards "Saldo nas contas" e "Saldo não comprometido"
+ *  (SI-105). `conta` vem mascarada; `nao_comprometido` = saldo −
+ *  comprometido − bloqueado (o "Disponível" do Caixa). */
+export interface ContaTopo {
+  id_conta: number;
+  nome: string;
+  banco: string;
+  agencia: string;
+  conta: string;
+  id_fonte: number | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  /** Fim do período do último extrato (ou o dia da importação). */
+  ultimo_extrato: string | null;
+  /** Quando esse extrato foi importado (instante da API, UTC sem fuso). */
+  ultimo_extrato_importado_em: string | null;
+  dias_sem_extrato: number | null;
+  saldo_atual: string | number;
+  comprometido: string | number;
+  bloqueado: string | number;
+  nao_comprometido: string | number;
+}
+
+/** O não comprometido das contas de uma fonte contra o que aguarda
+ *  autorização nela (SI-105). */
+export interface FonteTopo {
+  id_fonte: number;
+  codigo: string;
+  descricao: string;
+  nao_comprometido: string | number;
+  aguardando_autorizacao: string | number;
+  qtd_aguardando: number;
+  excede: boolean;
+}
+
+/** Uma parcela autorizada e não paga (SI-105). `id` é a parcela. */
+export interface ItemAutorizadoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  parcela_numero: number;
+  qtd_parcelas: number;
+  vencimento: string;
+  urgente: boolean;
+  autorizado_em: string | null;
+  dias_autorizado: number | null;
+  prioridade?: PrioridadePedida | null;
+}
+
+/** Uma despesa aguardando autorização (SI-105). */
+export interface ItemAguardandoTopo {
+  id: number;
+  id_debito: number;
+  nome_fornecedor: string;
+  descricao: string;
+  secretaria: string | null;
+  fonte_codigo: string | null;
+  fonte_descricao: string | null;
+  valor: string | number;
+  urgente: boolean;
+  parado_desde: string | null;
+  /** O valor sozinho passa do não comprometido da fonte (SI-106). */
+  acima_do_nao_comprometido: boolean;
+}
+
+/** Os 4 cards grandes do topo da Visão geral e o detalhe de cada um
+ *  (SI-105). Os totais são a soma das listas. */
+export interface TopoVisaoGeral {
+  saldo_total: string | number;
+  autorizado_nao_pago_total: string | number;
+  autorizado_nao_pago_qtd: number;
+  nao_comprometido_total: string | number;
+  aguardando_total: string | number;
+  aguardando_qtd: number;
+  fontes_excedidas: number;
+  contas: ContaTopo[];
+  fontes: FonteTopo[];
+  autorizado_nao_pago: ItemAutorizadoTopo[];
+  aguardando_autorizacao: ItemAguardandoTopo[];
+  apurado_em: string;
+}
+
+/** Uma barra de "Por secretaria" (SI-108). */
+export interface SecretariaVisaoGeral {
+  id_unidade: number | null;
+  nome: string;
+  em_tramitacao: string | number;
+  autorizado_nao_pago: string | number;
+  pago_no_mes: string | number;
+  total: string | number;
+  qtd_processos: number;
+}
+
+/** Uma linha de "Maiores credores" (SI-108). `id_fornecedor` null = "Demais credores". */
+export interface CredorVisaoGeral {
+  id_fornecedor: number | null;
+  nome: string;
+  cnpj_cpf: string | null;
+  qtd_pedidos: number;
+  em_aberto: string | number;
+  pago_no_mes: string | number;
+  participacao: string | number;
+}
+
+export interface SecretariasCredores {
+  secretarias: SecretariaVisaoGeral[];
+  credores: CredorVisaoGeral[];
+  total_em_tramitacao: string | number;
+  total_autorizado_nao_pago: string | number;
+  total_pago_no_mes: string | number;
+  total_credores: string | number;
+  fora_dos_credores: string | number;
+  apurado_em: string;
+}
+
+export type SituacaoSecretariaCredor = "tramitando" | "autorizado" | "pago_mes";
+
+/** Uma linha do detalhe de uma secretaria ou de um credor (SI-108). */
+export interface ItemSecretariaCredor {
+  chave: string;
+  situacao: SituacaoSecretariaCredor;
+  id: number;
+  id_debito: number;
+  secretaria: string | null;
+  nome_fornecedor: string;
+  cnpj_cpf: string | null;
+  descricao: string;
+  valor: string | number;
+  data: string | null;
+  parcela_numero: number | null;
+  qtd_parcelas: number | null;
+  situacao_tramitacao: string | null;
 }
 
 export interface PanoramaVisaoGeral {
@@ -4171,6 +4619,11 @@ export const api = {
     return request<{ foto_url: string | null }>("/auth/me/foto", { method: "PUT", body: fd });
   },
   removerFoto: () => request<void>("/auth/me/foto", { method: "DELETE" }),
+  /** SI-112 — terminou ou pulou o tutorial inicial: não abre mais sozinho. */
+  marcarTutorialVisto: () => request<void>("/auth/me/tutorial-visto", { method: "PUT" }),
+  /** Meu perfil › "Minha tela inicial": a chave escolhida, ou `null` para seguir a do perfil. */
+  escolherTelaInicial: (tela_inicial: string | null) =>
+    request<void>("/auth/me/tela-inicial", { method: "PUT", body: JSON.stringify({ tela_inicial }) }),
   alterarSenha: (senha_atual: string, nova_senha: string) =>
     request<void>("/auth/alterar-senha", {
       method: "POST",
@@ -4187,23 +4640,63 @@ export const api = {
   tiposUnidade: () => request<TipoUnidade[]>("/catalogo/tipos-unidade"),
   prioridades: () => request<Prioridade[]>("/catalogo/prioridades"),
 
-  /** SI-76 (RF-09) — corresponsáveis pelo processo. POST/DELETE devolvem a lista atualizada. */
+  /** SI-76 (RF-09) + SI-96 (RF-08) — quem acompanha o processo
+   *  (corresponsáveis e cópias). Todas as escritas devolvem a lista atualizada. */
   corresponsaveis: {
     doProcesso: (processoId: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`),
-    candidatos: (processoId: number, q?: string) =>
+    candidatos: (processoId: number, q?: string, tipo: "pessoa" | "unidade" = "pessoa") =>
       request<CorresponsavelOpcao[]>(
-        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q })}`,
+        `/processos/${processoId}/corresponsaveis/candidatos${qs({ q, tipo })}`,
       ),
-    adicionar: (processoId: number, idUsuario: number) =>
+    adicionar: (
+      processoId: number,
+      alvo: { id_usuario?: number; id_unidade?: number; papel?: PapelAcompanhante },
+    ) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis`, {
         method: "POST",
-        body: JSON.stringify({ id_usuario: idUsuario }),
+        body: JSON.stringify(alvo),
+      }),
+    trocarPapel: (processoId: number, linhaId: number, papel: PapelAcompanhante) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ papel }),
+      }),
+    removerLinha: (processoId: number, linhaId: number) =>
+      request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/linha/${linhaId}`, {
+        method: "DELETE",
       }),
     remover: (processoId: number, idUsuario: number) =>
       request<Corresponsavel[]>(`/processos/${processoId}/corresponsaveis/${idUsuario}`, {
         method: "DELETE",
       }),
+  },
+
+  /** SI-97 (RF-07) — ofício circular: envio a várias unidades, ciência por
+   *  unidade e listas de unidades salvas pelo usuário. A resposta é um
+   *  processo novo (`processos.create` com `id_circular_resposta`). */
+  circular: {
+    painel: (processoId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`),
+    unidades: (processoId: number) =>
+      request<UnidadeDestinoOpcao[]>(`/processos/${processoId}/circular/unidades`),
+    enviar: (processoId: number, idsUnidade: number[]) =>
+      request<CircularPainel>(`/processos/${processoId}/circular`, {
+        method: "POST",
+        body: JSON.stringify({ ids_unidade: idsUnidade }),
+      }),
+    darCiencia: (processoId: number, linhaId: number) =>
+      request<CircularPainel>(`/processos/${processoId}/circular/${linhaId}/ciencia`, {
+        method: "POST",
+      }),
+    listas: () => request<ListaUnidades[]>("/listas-unidades"),
+    criarLista: (nome: string, idsUnidade: number[]) =>
+      request<ListaUnidades>("/listas-unidades", {
+        method: "POST",
+        body: JSON.stringify({ nome, ids_unidade: idsUnidade }),
+      }),
+    excluirLista: (listaId: number) =>
+      request<void>(`/listas-unidades/${listaId}`, { method: "DELETE" }),
   },
 
   /** SI-73/SI-74 (RF-04) — pedido de avaliação e decisão por documento. */
@@ -4382,6 +4875,7 @@ export const api = {
 
   grupos: {
     list: () => request<Grupo[]>("/grupos"),
+    telasIniciais: () => request<TelaInicial[]>("/grupos/telas-iniciais"),
     get: (id: number) => request<Grupo>(`/grupos/${id}`),
     create: (data: Omit<Grupo, "id">) =>
       request<Grupo>("/grupos", { method: "POST", body: JSON.stringify(data) }),
@@ -4392,6 +4886,32 @@ export const api = {
       request<GrupoTransacao[]>(`/grupos/${id}/transacoes`, {
         method: "PUT",
         body: JSON.stringify({ transacoes }),
+      }),
+  },
+
+  acessos: {
+    catalogo: () => request<CatalogoAcessos>("/acessos/catalogo"),
+    perfis: () => request<PerfilAcesso[]>("/acessos/perfis"),
+    criarPerfil: (data: PerfilAcessoInput & { nome: string }) =>
+      request<PerfilAcesso>("/acessos/perfis", { method: "POST", body: JSON.stringify(data) }),
+    alterarPerfil: (id: number, data: PerfilAcessoInput) =>
+      request<PerfilAcesso>(`/acessos/perfis/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    previa: (id: number, data: Pick<PerfilAcessoInput, "administrador" | "acessos">) =>
+      request<PreviaPerfil>(`/acessos/perfis/${id}/previa`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    /** Perfil com pessoas exige `moverPara` (o servidor responde 422 sem ele). */
+    excluirPerfil: (id: number, moverPara?: number) =>
+      request<void>(
+        `/acessos/perfis/${id}${moverPara ? `?mover_para=${moverPara}` : ""}`,
+        { method: "DELETE" },
+      ),
+    pessoas: () => request<PessoaAcesso[]>("/acessos/pessoas"),
+    definirPerfis: (usuarioId: number, perfis: number[]) =>
+      request<PessoaAcesso>(`/acessos/pessoas/${usuarioId}/perfis`, {
+        method: "PUT",
+        body: JSON.stringify({ perfis }),
       }),
   },
 
@@ -5253,6 +5773,23 @@ export const api = {
         `/transporte-regulado/workflow/${entidadeTipo}/${entidadeId}`,
       ),
   },
+  /** SI-65 — documentos exigidos por assunto/tipo de processo. A lista
+   *  devolve todas as regras da prefeitura (são poucas); quem consome filtra. */
+  assuntoTipoAnexo: {
+    list: () => request<AssuntoTipoAnexo[]>("/assunto-tipo-anexo"),
+    create: (data: Omit<AssuntoTipoAnexo, "id">) =>
+      request<AssuntoTipoAnexo>("/assunto-tipo-anexo", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: { obrigatorio?: boolean; opcional?: boolean }) =>
+      request<AssuntoTipoAnexo>(`/assunto-tipo-anexo/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    remove: (id: number) =>
+      request<void>(`/assunto-tipo-anexo/${id}`, { method: "DELETE" }),
+  },
   tiposAnexo: {
     list: () => request<TipoAnexo[]>("/tipos-anexo"),
     create: (data: Omit<TipoAnexo, "id">) =>
@@ -5296,6 +5833,14 @@ export const api = {
       request<TemplateDocumento>(`/templates-documento/${id}/clonar`, {
         method: "POST",
       }),
+    /** SI-87 — "Usar como meu padrão": só para quem pede. */
+    definirMeuPadrao: (id: number) =>
+      request<TemplateDocumento>(`/templates-documento/${id}/meu-padrao`, {
+        method: "PUT",
+      }),
+    /** SI-87 — volta ao padrão da prefeitura. */
+    limparMeuPadrao: () =>
+      request<void>("/templates-documento/meu-padrao", { method: "DELETE" }),
     placeholders: () =>
       request<PlaceholderInfo[]>("/templates-documento/placeholders-disponiveis"),
     /** SI-30 — CSS com que o PDF final é impresso; a pré-visualização usa o mesmo.
@@ -5483,6 +6028,9 @@ export const api = {
     },
     caixa: {
       painel: () => request<ContaSaldoPainel[]>("/pagamentos/caixa/painel"),
+      /** As parcelas por trás do "Comprometido" de uma conta (SI-85). */
+      comprometido: (contaId: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/contas/${contaId}/comprometido`),
       /** Exportações (Onda C, C1.3). URL em vez de fetch+blob, como
        *  `ordens.pdfUrl`: o navegador baixa com o cookie de sessão e a barra
        *  de progresso é a dele — reimplementar isso em JS só acrescenta
@@ -5567,15 +6115,18 @@ export const api = {
       pagina: (params?: {
         situacao_tramitacao?: SituacaoTramitacao[]; q?: string;
         page?: number; page_size?: number;
+        /** Secretaria de origem da despesa (SI-106). */
+        unidade?: number;
       }) =>
         request<Paginated<DebitoOut>>(`/pagamentos/debitos/pagina${qs({
           situacao_tramitacao: params?.situacao_tramitacao, q: params?.q,
-          page: params?.page, page_size: params?.page_size,
+          page: params?.page, page_size: params?.page_size, unidade: params?.unidade,
         })}`),
-      /** Quantas solicitações há em cada situação, na mesma busca da página. */
-      contagemPorSituacao: (q?: string) =>
+      /** Quantas solicitações há em cada situação, na mesma busca da página
+       *  (e na mesma secretaria, SI-106). */
+      contagemPorSituacao: (q?: string, unidade?: number) =>
         request<Partial<Record<SituacaoTramitacao, number>>>(
-          `/pagamentos/debitos/contagem-por-situacao${qs({ q })}`),
+          `/pagamentos/debitos/contagem-por-situacao${qs({ q, unidade })}`),
       /** A listagem INTEIRA do recorte, sem página. Para fila limitada por
        *  natureza (as de etapa); a tela de Solicitações usa `pagina`. */
       list: (params?: {
@@ -5596,6 +6147,11 @@ export const api = {
           situacao_tramitacao: params?.situacao_tramitacao,
         })}`,
       get: (id: number) => request<DebitoDetalhe>(`/pagamentos/debitos/${id}`),
+      /** SI-109: 201 cria; 200 devolve o pedido que já existia (não duplica). */
+      pedirPrioridade: (id: number, mensagem: string | null) =>
+        request<PrioridadePedida>(`/pagamentos/debitos/${id}/prioridade`, {
+          method: "POST", body: JSON.stringify({ mensagem }),
+        }),
       create: (data: unknown) =>
         request<Debito>("/pagamentos/debitos", { method: "POST", body: JSON.stringify(data) }),
       update: (id: number, data: unknown) =>
@@ -5750,8 +6306,53 @@ export const api = {
       impacto: () =>
         request<ImpactoAutorizacoes>("/pagamentos/autorizacao/impacto"),
     },
-    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal. */
-    panorama: () => request<PanoramaVisaoGeral>("/pagamentos/panorama"),
+    /** Valor parado por etapa, envelhecimento da fila e ritmo semanal.
+     *  `unidade` (SI-95) recorta tudo pela secretaria de origem da despesa,
+     *  e vale igual para os drills abaixo. */
+    panorama: (unidade?: number) =>
+      request<PanoramaVisaoGeral>(`/pagamentos/panorama${qs({ unidade })}`),
+    /** Os 4 cards grandes do topo e o detalhe de cada um (SI-105). `unidade`
+     *  recorta só os cards de despesa; os de saldo são da conta. */
+    panoramaTopo: (unidade?: number) =>
+      request<TopoVisaoGeral>(`/pagamentos/panorama/topo${qs({ unidade })}`),
+    /** Índices constitucionais de Saúde (15%) e Educação (25%) — SI-114. */
+    indices: (exercicio?: number) =>
+      request<IndicesConstitucionais>(`/pagamentos/indices${qs({ exercicio })}`),
+    /** O catálogo de receitas da base e o que já foi lançado no exercício. */
+    receitasIndices: (exercicio: number) =>
+      request<ReceitasIndice>(`/pagamentos/indices/receitas${qs({ exercicio })}`),
+    /** Os valores BRUTOS de um mês, por tipo; `null` apaga o tipo. */
+    gravarReceitasIndices: (exercicio: number, mes: number, valores: Record<string, string | null>) =>
+      request<void>(`/pagamentos/indices/receitas/${exercicio}/${mes}`, {
+        method: "PUT",
+        body: JSON.stringify({ valores }),
+      }),
+    /** Por secretaria e maiores credores da Visão geral (SI-108). */
+    secretariasCredores: (unidade?: number) =>
+      request<SecretariasCredores>(`/pagamentos/panorama/secretarias-credores${qs({ unidade })}`),
+    /** O detalhe de uma barra (`id_unidade`) ou de um credor (`id_fornecedor`). */
+    detalheSecretariaCredor: (p: { unidade?: number; id_unidade?: number; id_fornecedor?: number }) =>
+      request<{ itens: ItemSecretariaCredor[] }>(
+        `/pagamentos/panorama/secretarias-credores/detalhe${qs(p)}`,
+      ),
+    /** As opções do filtro por secretaria (SI-95): unidades com despesa. */
+    secretarias: () => request<SecretariaFiltro[]>("/pagamentos/panorama/secretarias"),
+    /** Os itens por trás de uma barra do "Despesas por etapa" (SI-85), com o
+     *  mesmo filtro da barra: a soma dos itens é o número dela. */
+    itensDaEtapa: (chave: string, unidade?: number) =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/etapas/${encodeURIComponent(chave)}${qs({ unidade })}`,
+      ),
+    /** As despesas de uma faixa do envelhecimento (0 = "Até 3 dias"). */
+    itensDaFaixa: (indice: number, unidade?: number) =>
+      request<ItensEtapaPanorama>(`/pagamentos/panorama/envelhecimento/${indice}${qs({ unidade })}`),
+    /** Uma coluna do fluxo semanal: `semana` é a segunda-feira que o
+     *  panorama devolve; `entraram` = despesas criadas, `autorizadas` = atos
+     *  de autorização da semana. */
+    itensDaSemana: (semana: string, serie: "entraram" | "autorizadas", unidade?: number) =>
+      request<ItensEtapaPanorama>(
+        `/pagamentos/panorama/fluxo/${encodeURIComponent(semana)}/${serie}${qs({ unidade })}`,
+      ),
     /** Projeção de SAÍDA em 7/15/30/60/90 dias. Não inclui receita. */
     previsao: () => request<PrevisaoFinanceira>("/pagamentos/previsao"),
     /** Alertas gerenciais com impacto, origem e ação. */
@@ -5834,7 +6435,8 @@ export const api = {
       comprovanteDownloadUrl: (id: number) =>
         `${BROWSER_API_URL}/pagamentos/lotes/${id}/comprovante/download`,
     },
-    minhaFila: () => request<MinhaFila>("/pagamentos/minha-fila"),
+    /** `unidade` (SI-95): só as despesas daquela secretaria. */
+    minhaFila: (unidade?: number) => request<MinhaFila>(`/pagamentos/minha-fila${qs({ unidade })}`),
     // Ordem cronológica (F3, Task 3) — grupos por (unidade, fonte, categoria,
     // exercício), cada um com seus itens ordenados por `marco_em`.
     filaCronologica: (filtros?: {
@@ -5848,6 +6450,30 @@ export const api = {
       })}`),
     dashboard: (meses = 12, filtros: FiltrosDespesa = {}) =>
       request<PagamentosDashboard>(`/pagamentos/dashboard${qs({ meses, ...filtros })}`),
+    /** Drill-down dos números da aba Indicadores (SI-85): cada rota usa o
+     *  mesmo filtro do número, então a lista soma o que o cartão mostra.
+     *  `unidade` (SI-95) = a secretaria, nos cartões que vêm de despesa (o
+     *  comprometido é da conta e a ignora). */
+    dashboardDrill: {
+      parcelas: (tipo: "comprometido" | "a_vencer_30d" | "vencidas", conta?: number, unidade?: number) =>
+        request<ItensEtapaPanorama>(
+          `/pagamentos/dashboard/drill/parcelas/${tipo}${qs({ conta, unidade })}`,
+        ),
+      despesas: (tipo: "aguardando_aprovacao" | "aguardando_autorizacao", unidade?: number) =>
+        request<ItensEtapaPanorama>(`/pagamentos/dashboard/drill/despesas/${tipo}${qs({ unidade })}`),
+      contas: () => request<{ itens: ItemConta[] }>("/pagamentos/dashboard/drill/contas"),
+      pagoNoMes: (unidade?: number) =>
+        request<ItensMovimentacao>(`/pagamentos/dashboard/drill/pago-no-mes${qs({ unidade })}`),
+      pagoNoPeriodo: (meses = 12, filtros: FiltrosDespesa = {}) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/pago-no-periodo${qs({ meses, ...filtros })}`,
+        ),
+      /** `unidade` (SI-107) recorta as saídas; as entradas seguem consolidadas. */
+      fluxo: (mes: string, tipo: "ENTRADA" | "SAIDA", meses = 12, unidade?: number) =>
+        request<ItensMovimentacao>(
+          `/pagamentos/dashboard/drill/fluxo/${encodeURIComponent(mes)}/${tipo}${qs({ meses, unidade })}`,
+        ),
+    },
   },
 
   // Fase 3
@@ -7658,3 +8284,124 @@ export const workflowApi = {
 // Backward-compat exports
 export const apiLogin = api.login;
 export const apiMe = api.me;
+
+// ── Atendimento: chamados de suporte (backend `routers/suporte.py`, 0167) ──
+
+export type SuporteTipo = "duvida" | "erro" | "acesso" | "melhoria";
+export type SuporteStatus = "aberto" | "em_atendimento" | "resolvido";
+export type SuporteEscopo = "meus" | "fila" | "comigo" | "todos";
+
+export interface SuporteContexto {
+  equipe: boolean;
+  badge: number;
+}
+
+export interface SuporteAnexo {
+  id: number;
+  nome: string;
+  mime: string;
+  bytes: number;
+}
+
+export interface SuporteMensagem {
+  id: number;
+  lado: "usuario" | "equipe";
+  tipo: "mensagem" | "evento";
+  corpo: string;
+  interna: boolean;
+  autor_nome: string | null;
+  minha: boolean;
+  criado_em: string;
+  anexos: SuporteAnexo[];
+}
+
+export interface SuporteChamadoLinha {
+  id: number;
+  assunto: string;
+  tipo: SuporteTipo;
+  status: SuporteStatus;
+  solicitante_nome: string | null;
+  responsavel_nome: string | null;
+  tela_rotulo: string | null;
+  ultima_msg_em: string;
+  ultima_msg_lado: "usuario" | "equipe";
+  criado_em: string;
+  sua_vez: boolean;
+}
+
+export interface SuporteChamadoDetalhe extends SuporteChamadoLinha {
+  tela_rota: string | null;
+  contexto: Record<string, string> | null;
+  resolvido_em: string | null;
+  equipe: boolean;
+  acoes: {
+    responder: boolean;
+    mudar_status: boolean;
+    assumir: boolean;
+    excluir: boolean;
+    nota_interna: boolean;
+    pacote_claude: boolean;
+  };
+  mensagens: SuporteMensagem[];
+}
+
+export interface SuporteNovoChamado {
+  assunto: string;
+  descricao: string;
+  tipo: SuporteTipo;
+  tela_rotulo?: string | null;
+  tela_rota?: string | null;
+  contexto?: Record<string, string>;
+  arquivos?: File[];
+}
+
+function _formSuporte(campos: Record<string, string | null | undefined>, arquivos?: File[]): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(campos)) if (v != null && v !== "") fd.append(k, v);
+  for (const f of arquivos ?? []) fd.append("arquivos", f);
+  return fd;
+}
+
+export const suporteApi = {
+  contexto: () => request<SuporteContexto>(`/suporte/contexto`),
+  listar: (params: { escopo?: SuporteEscopo; status?: SuporteStatus; q?: string; page?: number; page_size?: number } = {}) =>
+    request<Paginated<SuporteChamadoLinha>>(`/suporte/chamados${qs(params)}`),
+  detalhe: (id: number) => request<SuporteChamadoDetalhe>(`/suporte/chamados/${id}`),
+  abrir: (d: SuporteNovoChamado) =>
+    request<SuporteChamadoDetalhe>(`/suporte/chamados`, {
+      method: "POST",
+      body: _formSuporte(
+        {
+          assunto: d.assunto,
+          descricao: d.descricao,
+          tipo: d.tipo,
+          tela_rotulo: d.tela_rotulo,
+          tela_rota: d.tela_rota,
+          contexto: d.contexto ? JSON.stringify(d.contexto) : null,
+        },
+        d.arquivos,
+      ),
+    }),
+  responder: (id: number, d: { corpo: string; interna?: boolean; arquivos?: File[] }) =>
+    request<SuporteChamadoDetalhe>(`/suporte/chamados/${id}/mensagens`, {
+      method: "POST",
+      body: _formSuporte({ corpo: d.corpo, interna: d.interna ? "true" : null }, d.arquivos),
+    }),
+  alterar: (id: number, d: { status?: SuporteStatus; assumir?: boolean; excluir?: boolean }) =>
+    request<SuporteChamadoDetalhe | null>(`/suporte/chamados/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(d),
+    }),
+  /** Markdown do pacote do Claude (só a equipe). Texto, não JSON. */
+  pacoteMarkdown: async (id: number): Promise<string> => {
+    const res = await fetch(`${baseUrl()}/suporte/chamados/${id}/pacote.md`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!res.ok) throw new ApiError(`Erro ${res.status}`, res.status);
+    return res.text();
+  },
+  // Auth pelo cookie `aprimora_token`, como `anexoDownloadUrl`.
+  pacoteZipUrl: (id: number) => `${BROWSER_API_URL}/suporte/chamados/${id}/pacote.zip`,
+  anexoUrl: (id: number) => `${BROWSER_API_URL}/suporte/anexos/${id}`,
+};

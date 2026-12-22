@@ -24,6 +24,7 @@ from .pagamentos_debitos import (
     validadores_do_debito,
 )
 from .pagamentos_guardas import assert_lock_version, assert_segregacao
+from ..utils.relogio import hoje_brasilia
 
 # Traduções de status legado (§4.5) para as três dimensões — F5. Só o que
 # este arquivo precisa; não viraram funções compartilhadas em
@@ -386,7 +387,7 @@ async def liberar_parcelas(db: AsyncSession, *, tenant_id: int, usuario_id: int,
             p = parcelas_por_id[pid]
             if p.id_debito != d_id:
                 continue
-            p.status = "LIBERADA"; p.data_liberacao = _utcnow().date()
+            p.status = "LIBERADA"; p.data_liberacao = hoje_brasilia()
             p.id_usuario_liberacao = usuario_id; p.data_prevista_pagamento = data_prevista
             p.atualizado_em = _utcnow()
 
@@ -481,7 +482,7 @@ async def pagar_parcela(db: AsyncSession, *, tenant_id: int, usuario_id: int, pa
     # Mesma segregação que `enviar_lote` exige: sem ela o avulso, com a mesma
     # permissão `pagamento_pagar`, era um desvio trivial da regra do lote.
     assert_segregacao(d, usuario_id=usuario_id, ato="PAGAR")
-    quando = data_pagamento or _utcnow().date()
+    quando = data_pagamento or hoje_brasilia()
     if d.id_conta_pagadora is None:
         raise PagamentoDebitoError(
             "Débito sem conta pagadora definida (não autorizado corretamente).",
@@ -546,7 +547,7 @@ async def estornar_parcela(db: AsyncSession, *, tenant_id: int, usuario_id: int,
         raise PagamentoDebitoError("Só parcelas pagas podem ser estornadas.", status.HTTP_409_CONFLICT)
     mov = MovimentacaoConta(tenant_id=tenant_id, id_conta=d.id_conta_pagadora, tipo="ENTRADA",
                             valor=p.valor, origem="ESTORNO", id_debito=d.id, id_parcela=p.id,
-                            data=_utcnow().date(), id_usuario=usuario_id,
+                            data=hoje_brasilia(), id_usuario=usuario_id,
                             descricao=f"Estorno parcela {p.numero} — débito #{d.id}: {justificativa}"[:255],
                             criado_em=_utcnow())
     db.add(mov)

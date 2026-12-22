@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
@@ -15,11 +15,15 @@ from ..models import (
 )
 from ..schemas.pagamentos import (
     ComposicaoItem, ContaAlertaItem, ContaDesatualizadaItem, DashboardAlertas, DashboardKpis, DashboardOut,
-    ContaDisponibilidadeItem, DebitoResumoItem, FluxoMensalItem, ParcelaAlertaItem,
+    ContaDisponibilidadeItem, DebitoResumoItem, FluxoMensalItem, ItemConta, ItemMovimentacao,
+    ItensContasOut, SaldoConta,
+    ItensEtapaPanoramaOut, ItensMovimentacaoOut, ParcelaAlertaItem,
 )
 from . import pagamentos_caixa as caixa
 from . import pagamentos_debitos as deb
 from . import pagamentos_estados as est
+from . import pagamentos_panorama as panorama
+from ..utils.relogio import dia_brasilia, hoje_brasilia
 
 # Traduções de status legado (§4.5) para as três dimensões — F5.
 # "Tem reserva na conta pagadora": autorizada e nem paga nem conciliada
@@ -44,6 +48,11 @@ def _utcnow() -> datetime:
     return datetime.utcnow()
 
 
+def _meses_validos(meses: int) -> int:
+    """A janela do painel vai de 3 a 24 meses."""
+    return max(3, min(24, meses))
+
+
 def _mes_inicial(hoje: date, meses: int) -> date:
     """Primeiro dia do mês `meses - 1` meses antes do mês corrente (aritmética
     manual — sem dateutil)."""
@@ -54,13 +63,18 @@ def _mes_inicial(hoje: date, meses: int) -> date:
 
 async def montar_dashboard(db: AsyncSession, *, tenant_id: int, meses: int = 12,
                            filtros: dict[str, int] | None = None) -> DashboardOut:
-    meses = max(3, min(24, meses))
-    hoje = _utcnow().date()
+    meses = _meses_validos(meses)
+    hoje = hoje_brasilia()
     inicio = _mes_inicial(hoje, meses)
 
-    fluxo_mensal = await _fluxo_mensal(db, tenant_id=tenant_id, inicio=inicio, meses=meses, hoje=hoje)
-    kpis = await _kpis(db, tenant_id=tenant_id, hoje=hoje)
     filtros = {k: v for k, v in (filtros or {}).items() if v is not None}
+    # SI-107: a secretaria recorta as SAÍDAS do fluxo de caixa (os pagamentos
+    # das despesas dela); as entradas seguem consolidadas.
+    fluxo_mensal = await _fluxo_mensal(db, tenant_id=tenant_id, inicio=inicio, meses=meses, hoje=hoje,
+                                       unidade=filtros.get("unidade"))
+    # SI-95: a secretaria (e só ela) também recorta os cartões que vêm de
+    # DESPESA; os de saldo seguem consolidados (são da conta bancária).
+    kpis = await _kpis(db, tenant_id=tenant_id, hoje=hoje, unidade=filtros.get("unidade"))
     por_natureza = await _composicao_natureza(db, tenant_id=tenant_id, inicio=inicio, filtros=filtros)
     por_fonte = await _composicao_fonte(db, tenant_id=tenant_id, inicio=inicio, filtros=filtros)
     por_secretaria = await _por_secretaria(db, tenant_id=tenant_id, inicio=inicio, filtros=filtros)
@@ -96,11 +110,11 @@ async def montar_dashboard(db: AsyncSession, *, tenant_id: int, meses: int = 12,
                         filtros_ativos=filtros, total_filtrado=Decimal(total_filtrado))
 
 
-async def _fluxo_mensal(db, *, tenant_id: int, inicio: date, meses: int, hoje: date) -> list[FluxoMensalItem]:
-    mes_col = func.to_char(func.date_trunc("month", MovimentacaoConta.data), "YYYY-MM")
+async def _fluxo_mensal(db, *, tenant_id: int, inicio: date, meses: int, hoje: date,
+                       unidade: int | None = None) -> list[FluxoMensalItem]:
+    mes_col = _mes_de(MovimentacaoConta.data)
     stmt = (select(mes_col, MovimentacaoConta.tipo, func.sum(MovimentacaoConta.valor))
-            .where(MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
-                   MovimentacaoConta.data >= inicio)
+            .where(filtro_fluxo(tenant_id, inicio, unidade))
             .group_by(mes_col, MovimentacaoConta.tipo))
     rows = (await db.execute(stmt)).all()
     valores: dict[str, dict[str, Decimal]] = {}
@@ -120,48 +134,132 @@ async def _fluxo_mensal(db, *, tenant_id: int, inicio: date, meses: int, hoje: d
     return itens
 
 
-async def _kpis(db, *, tenant_id: int, hoje: date) -> DashboardKpis:
+# --------------------------------------------------------------------------
+# Filtros dos números do painel. Um lugar só para cada número: o cartão (ou a
+# barra) e o drill-down dos itens por trás dele (SI-85) leem daqui, e por isso
+# a lista do drill soma o número por construção.
+# --------------------------------------------------------------------------
+TIPOS_PARCELA = ("comprometido", "a_vencer_30d", "vencidas")
+TIPOS_DESPESA = ("aguardando_aprovacao", "aguardando_autorizacao")
+
+
+def _filtro_parcelas_abertas(tenant_id: int):
+    """Parcelas em aberto de despesas com reserva (join com `Debito`)."""
+    return and_(Parcela.tenant_id == tenant_id, Parcela.excluido.is_(False),
+                Parcela.status.in_(("A_PAGAR", "LIBERADA")), Debito.excluido.is_(False),
+                _TEM_RESERVA)
+
+
+def _contas_ativas(tenant_id: int):
+    return select(ContaBancaria.id).where(
+        ContaBancaria.tenant_id == tenant_id, ContaBancaria.excluido.is_(False),
+        ContaBancaria.ativa.is_(True))
+
+
+def filtro_parcelas(tenant_id: int, tipo: str, hoje: date, conta_id: int | None = None,
+                    unidade: int | None = None):
+    """O que cada cartão de parcela conta.
+
+    - `comprometido`: o comprometido de cada conta ATIVA (o cartão soma
+      `caixa.comprometido_conta` conta a conta) — ou de uma conta só. É
+      número de CONTA e não se recorta por secretaria (SI-95);
+    - `a_vencer_30d`: vencem de hoje até 30 dias (as vencidas têm cartão próprio);
+    - `vencidas`: já venceram e seguem em aberto.
+    `unidade` (SI-95) recorta as duas últimas pela secretaria da despesa.
+    """
+    if tipo == "comprometido":
+        if conta_id is not None:
+            return caixa._filtro_comprometido(tenant_id, conta_id)
+        return and_(_filtro_parcelas_abertas(tenant_id),
+                    Debito.id_conta_pagadora.in_(_contas_ativas(tenant_id)))
+    if tipo == "a_vencer_30d":
+        return and_(_filtro_parcelas_abertas(tenant_id), Parcela.vencimento >= hoje,
+                    Parcela.vencimento <= hoje + timedelta(days=30), panorama.da_unidade(unidade))
+    if tipo == "vencidas":
+        return and_(_filtro_parcelas_abertas(tenant_id), Parcela.vencimento < hoje,
+                    panorama.da_unidade(unidade))
+    raise ValueError(tipo)
+
+
+def filtro_despesas(tenant_id: int, tipo: str, unidade: int | None = None):
+    """O que os cartões "Aguardando aprovação/autorização" contam."""
+    base = and_(Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
+                panorama.da_unidade(unidade))
+    if tipo == "aguardando_aprovacao":
+        return and_(base, Debito.situacao_tramitacao.in_(
+            (est.AGUARDANDO_GESTOR, est.AGUARDANDO_VALIDACAO)))
+    if tipo == "aguardando_autorizacao":
+        return and_(base, Debito.situacao_tramitacao == est.AGUARDANDO_AUTORIDADE)
+    raise ValueError(tipo)
+
+
+def _mes_de(coluna):
+    return func.to_char(func.date_trunc("month", coluna), "YYYY-MM")
+
+
+def filtro_pago_no_mes(tenant_id: int, hoje: date, unidade: int | None = None):
+    """O cartão "Pago no mês": saídas de origem PAGAMENTO no mês corrente.
+    Não exige débito (o cartão nunca exigiu) — só com secretaria (SI-95), e
+    aí por subconsulta, porque o drill junta `Debito` por fora."""
+    cond = [MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
+            MovimentacaoConta.origem == "PAGAMENTO",
+            func.date_trunc("month", MovimentacaoConta.data) == func.date_trunc("month", hoje)]
+    if unidade is not None:
+        cond.append(MovimentacaoConta.id_debito.in_(select(Debito.id).where(
+            Debito.tenant_id == tenant_id, Debito.id_unidade == unidade)))
+    return and_(*cond)
+
+
+def filtro_fluxo(tenant_id: int, inicio: date, unidade: int | None = None):
+    """O gráfico "Fluxo de caixa mensal": toda movimentação desde `inicio`.
+
+    `unidade` (SI-107, decisão do usuário) recorta SÓ as saídas: ficam as
+    ligadas a despesa da secretaria (`Debito.id_unidade`, a régua do SI-95);
+    saída sem despesa (tarifa, ajuste) sai do recorte. As entradas seguem
+    consolidadas — dinheiro que entra na conta não tem secretaria.
+    """
+    base = and_(MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
+                MovimentacaoConta.data >= inicio)
+    if unidade is None:
+        return base
+    despesas_da_unidade = select(Debito.id).where(
+        Debito.tenant_id == tenant_id, Debito.excluido.is_(False), Debito.id_unidade == unidade)
+    return and_(base, or_(MovimentacaoConta.tipo != "SAIDA",
+                          MovimentacaoConta.id_debito.in_(despesas_da_unidade)))
+
+
+async def _saldos_contas_ativas(db, *, tenant_id: int) -> list[tuple[ContaBancaria, SaldoConta]]:
+    """Cada conta ATIVA com o seu saldo. Um lugar só: os cartões "Saldo
+    total", "Disponível" e "Comprometido" somam esta lista, e o drill-down
+    das contas (SI-85) a devolve linha a linha."""
     contas = (await db.execute(select(ContaBancaria).where(
         ContaBancaria.tenant_id == tenant_id, ContaBancaria.excluido.is_(False),
-        ContaBancaria.ativa.is_(True)))).scalars().all()
+        ContaBancaria.ativa.is_(True)).order_by(ContaBancaria.nome, ContaBancaria.id))).scalars().all()
+    return [(c, await caixa.saldo_conta(db, tenant_id=tenant_id, conta_id=c.id)) for c in contas]
+
+
+async def _kpis(db, *, tenant_id: int, hoje: date, unidade: int | None = None) -> DashboardKpis:
     saldo_total = Decimal("0"); disponivel_total = Decimal("0"); comprometido_total = Decimal("0")
-    for conta in contas:
-        saldo = await caixa.saldo_conta(db, tenant_id=tenant_id, conta_id=conta.id)
+    for _conta, saldo in await _saldos_contas_ativas(db, tenant_id=tenant_id):
         saldo_total += saldo.saldo_atual
         disponivel_total += saldo.disponivel
         comprometido_total += saldo.comprometido
 
-    pago_no_mes = (await db.execute(select(func.coalesce(func.sum(MovimentacaoConta.valor), 0)).where(
-        MovimentacaoConta.tenant_id == tenant_id, MovimentacaoConta.excluido.is_(False),
-        MovimentacaoConta.origem == "PAGAMENTO",
-        func.date_trunc("month", MovimentacaoConta.data) == func.date_trunc("month", hoje),
-    ))).scalar_one()
+    pago_no_mes = (await db.execute(select(func.coalesce(func.sum(MovimentacaoConta.valor), 0))
+                                    .where(filtro_pago_no_mes(tenant_id, hoje, unidade)))).scalar_one()
 
-    limite_30d = hoje + timedelta(days=30)
-
-    def _soma_qtd_parcelas(*extra):
+    def _soma_qtd_parcelas(tipo: str):
         return (select(func.coalesce(func.sum(Parcela.valor), 0), func.count(Parcela.id))
                 .join(Debito, Debito.id == Parcela.id_debito)
-                .where(Parcela.tenant_id == tenant_id, Parcela.excluido.is_(False),
-                       Parcela.status.in_(("A_PAGAR", "LIBERADA")), Debito.excluido.is_(False),
-                       _TEM_RESERVA, *extra))
+                .where(filtro_parcelas(tenant_id, tipo, hoje, unidade=unidade)))
 
-    # prospectivo: só parcelas ainda não vencidas (vencidas têm KPI próprio)
-    a_pagar_30d, _qtd_30d = (await db.execute(
-        _soma_qtd_parcelas(Parcela.vencimento >= hoje,
-                           Parcela.vencimento <= limite_30d))).one()
-
-    vencidas_valor, vencidas_qtd = (await db.execute(
-        _soma_qtd_parcelas(Parcela.vencimento < hoje))).one()
+    a_pagar_30d, _qtd_30d = (await db.execute(_soma_qtd_parcelas("a_vencer_30d"))).one()
+    vencidas_valor, vencidas_qtd = (await db.execute(_soma_qtd_parcelas("vencidas"))).one()
 
     aguardando_aprovacao_qtd = (await db.execute(select(func.count(Debito.id)).where(
-        Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
-        Debito.situacao_tramitacao.in_((est.AGUARDANDO_GESTOR, est.AGUARDANDO_VALIDACAO)),
-    ))).scalar_one()
+        filtro_despesas(tenant_id, "aguardando_aprovacao", unidade)))).scalar_one()
     aguardando_autorizacao_qtd = (await db.execute(select(func.count(Debito.id)).where(
-        Debito.tenant_id == tenant_id, Debito.excluido.is_(False),
-        Debito.situacao_tramitacao == est.AGUARDANDO_AUTORIDADE,
-    ))).scalar_one()
+        filtro_despesas(tenant_id, "aguardando_autorizacao", unidade)))).scalar_one()
 
     return DashboardKpis(
         saldo_total=saldo_total, disponivel_total=disponivel_total,
@@ -424,10 +522,106 @@ async def _alertas(db, *, tenant_id: int, hoje: date, limite: int = 10,
     contas_desatualizadas: list[ContaDesatualizadaItem] = []
     for c in painel:
         atualizado = await caixa.ultima_atualizacao_conta(db, tenant_id=tenant_id, conta_id=c.id_conta)
-        if atualizado is None or atualizado.date() < hoje:
+        if atualizado is None or dia_brasilia(atualizado) < hoje:
             contas_desatualizadas.append(ContaDesatualizadaItem(
                 id_conta=c.id_conta, nome=c.nome, atualizado_em=atualizado))
 
     return DashboardAlertas(parcelas_vencidas=parcelas_vencidas, parcelas_7dias=parcelas_7dias,
                             contas_abaixo_minimo=contas_abaixo_minimo,
                             contas_desatualizadas=contas_desatualizadas)
+
+
+# --------------------------------------------------------------------------
+# Drill-down dos números do painel (SI-85). Cada função usa o MESMO filtro do
+# número que explica; `None` = tipo desconhecido (a rota devolve 404).
+# --------------------------------------------------------------------------
+_ROTULO_PARCELAS = {"comprometido": "Comprometido", "a_vencer_30d": "A vencer em 30 dias",
+                    "vencidas": "Vencidas"}
+_ROTULO_DESPESAS = {"aguardando_aprovacao": "Aguardando aprovação",
+                    "aguardando_autorizacao": "Aguardando autorização"}
+
+
+async def drill_parcelas(db: AsyncSession, *, tenant_id: int, tipo: str,
+                         conta_id: int | None = None,
+                         unidade: int | None = None) -> ItensEtapaPanoramaOut | None:
+    if tipo not in TIPOS_PARCELA or (conta_id is not None and tipo != "comprometido"):
+        return None
+    # O comprometido é da conta: não aceita secretaria (o cartão não a aplica).
+    if tipo == "comprometido":
+        unidade = None
+    hoje = hoje_brasilia()
+    itens = await panorama.itens_de_parcela(
+        db, tenant_id=tenant_id,
+        filtro=filtro_parcelas(tenant_id, tipo, hoje, conta_id, unidade=unidade))
+    return ItensEtapaPanoramaOut(chave=tipo, rotulo=_ROTULO_PARCELAS[tipo], tipo="parcela",
+                                 itens=itens)
+
+
+async def drill_contas(db: AsyncSession, *, tenant_id: int) -> ItensContasOut:
+    """As contas por trás de "Saldo total" e "Disponível" (SI-85)."""
+    return ItensContasOut(itens=[
+        ItemConta(id_conta=c.id, nome=c.nome, banco=c.banco, saldo_atual=s.saldo_atual,
+                  comprometido=s.comprometido, bloqueado=s.bloqueado, disponivel=s.disponivel)
+        for c, s in await _saldos_contas_ativas(db, tenant_id=tenant_id)])
+
+
+async def drill_despesas(db: AsyncSession, *, tenant_id: int, tipo: str,
+                         unidade: int | None = None) -> ItensEtapaPanoramaOut | None:
+    if tipo not in TIPOS_DESPESA:
+        return None
+    itens = await panorama.itens_de_debito(db, tenant_id=tenant_id,
+                                           filtro=filtro_despesas(tenant_id, tipo, unidade))
+    return ItensEtapaPanoramaOut(chave=tipo, rotulo=_ROTULO_DESPESAS[tipo], tipo="debito",
+                                 itens=itens)
+
+
+async def _itens_movimentacao(db: AsyncSession, filtro: tuple, *, tenant_id: int) -> list[ItemMovimentacao]:
+    """Movimentações com a conta e, quando é pagamento, a despesa e o credor.
+    Os joins com débito/fornecedor são externos: aporte e receita não têm
+    despesa, e o número que o drill explica (pago no mês, fluxo) os conta."""
+    linhas = (await db.execute(
+        select(MovimentacaoConta, ContaBancaria.nome, Debito.descricao, Fornecedor.nome)
+        .join(ContaBancaria, ContaBancaria.id == MovimentacaoConta.id_conta)
+        .outerjoin(Debito, and_(Debito.id == MovimentacaoConta.id_debito,
+                                Debito.tenant_id == tenant_id))
+        .outerjoin(Fornecedor, Fornecedor.id == Debito.id_fornecedor)
+        .where(*filtro)
+        .order_by(MovimentacaoConta.data.desc(), MovimentacaoConta.id.desc()))).all()
+    return [ItemMovimentacao(
+        id=m.id, data=m.data, tipo=m.tipo, origem=m.origem, valor=m.valor,
+        descricao=m.descricao, id_conta=m.id_conta, nome_conta=conta,
+        id_debito=m.id_debito, nome_fornecedor=credor, descricao_debito=objeto)
+        for m, conta, objeto, credor in linhas]
+
+
+async def drill_pago_no_mes(db: AsyncSession, *, tenant_id: int,
+                            unidade: int | None = None) -> ItensMovimentacaoOut:
+    hoje = hoje_brasilia()
+    itens = await _itens_movimentacao(db, (filtro_pago_no_mes(tenant_id, hoje, unidade),),
+                                      tenant_id=tenant_id)
+    return ItensMovimentacaoOut(chave="pago_no_mes", rotulo="Pago no mês", itens=itens)
+
+
+async def drill_pago_no_periodo(db: AsyncSession, *, tenant_id: int, meses: int,
+                                filtros: dict[str, int] | None) -> ItensMovimentacaoOut:
+    """Os pagamentos dos gráficos de despesa paga, com o recorte ativo: a soma
+    é o "Pago no recorte" e o total de cada gráfico."""
+    hoje = hoje_brasilia()
+    inicio = _mes_inicial(hoje, _meses_validos(meses))
+    filtros = {k: v for k, v in (filtros or {}).items() if v is not None}
+    itens = await _itens_movimentacao(db, _filtro_pago(tenant_id, inicio, filtros), tenant_id=tenant_id)
+    return ItensMovimentacaoOut(chave="pago_no_periodo", rotulo="Pago no período", itens=itens)
+
+
+async def drill_fluxo(db: AsyncSession, *, tenant_id: int, meses: int, mes: str,
+                      tipo: str, unidade: int | None = None) -> ItensMovimentacaoOut | None:
+    """Uma barra do "Fluxo de caixa mensal": as entradas ou saídas do mês.
+    `unidade` (SI-107) recorta as saídas, como o gráfico."""
+    if tipo not in ("ENTRADA", "SAIDA"):
+        return None
+    hoje = hoje_brasilia()
+    inicio = _mes_inicial(hoje, _meses_validos(meses))
+    itens = await _itens_movimentacao(
+        db, (filtro_fluxo(tenant_id, inicio, unidade), _mes_de(MovimentacaoConta.data) == mes,
+             MovimentacaoConta.tipo == tipo), tenant_id=tenant_id)
+    return ItensMovimentacaoOut(chave=f"{mes}:{tipo}", rotulo=mes, itens=itens)

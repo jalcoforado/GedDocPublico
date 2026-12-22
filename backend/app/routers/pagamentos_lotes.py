@@ -19,6 +19,7 @@ from ..schemas.pagamentos import (
 from ..services import pagamentos_debitos as debitos_svc
 from ..services import pagamentos_lotes as lotes
 from ..services import pagamentos_notificacoes as notif
+from ..services import pagamentos_prioridade as prioridade
 
 router = APIRouter(prefix="/pagamentos", tags=["pagamentos-lotes"])
 
@@ -34,14 +35,19 @@ async def _detalhe(db: AsyncSession, *, tenant_id: int, lote_id: int) -> LoteDet
 
 @router.get("/lotes/elegiveis", response_model=list[ParcelaElegivelOut])
 async def listar_elegiveis(id_conta_pagadora: int | None = None,
-                           _: Usuario = Depends(require_permission("pagamento_pagar")),
+                           usuario: Usuario = Depends(require_permission("pagamento_pagar")),
                            tenant_id: int = Depends(require_tenant_id),
                            db: AsyncSession = Depends(get_db)):
+    """Parcelas liberadas da conta. Com prioridade pedida (SI-109): marca com
+    a mensagem (quem chega aqui é a tesouraria) e sobe para o topo."""
     parcelas = await lotes.parcelas_elegiveis_para_lote(
         db, tenant_id=tenant_id, id_conta_pagadora=id_conta_pagadora)
     debitos = await lotes.debitos_das_parcelas(db, tenant_id=tenant_id, parcelas=parcelas)
     nomes = await debitos_svc.nomes_fornecedores(
         db, tenant_id=tenant_id, ids={d.id_fornecedor for d in debitos.values()})
+    marcas = await prioridade.prioridades(
+        db, tenant_id=tenant_id, debito_ids={p.id_debito for p in parcelas},
+        usuario_id=usuario.id, ve_mensagens=True)
     out = []
     for p in parcelas:
         item = ParcelaElegivelOut.model_validate(p)
@@ -49,7 +55,11 @@ async def listar_elegiveis(id_conta_pagadora: int | None = None,
         if d is not None:
             item.nome_fornecedor = nomes.get(d.id_fornecedor)
             item.descricao_debito = d.descricao
+            item.id_conta_pagadora = d.id_conta_pagadora
+        item.prioridade = marcas.get(p.id_debito)
         out.append(item)
+    # sort estável: dentro de cada lado, a ordem por data prevista/vencimento se mantém.
+    out.sort(key=lambda i: i.prioridade is None)
     return out
 
 

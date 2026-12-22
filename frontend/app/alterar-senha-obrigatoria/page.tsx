@@ -13,9 +13,9 @@ import { Carregando } from "@/components/ui/carregando";
  * Fluxo:
  *  - Mount → GET /auth/me (whitelist do Commit 2).
  *    - 401 / erro → /login.
- *    - flag=false → /home (não precisa estar aqui).
+ *    - flag=false → tela inicial do perfil ou /home (não precisa estar aqui).
  *    - flag=true → mostra o form.
- *  - Sucesso na troca → /home (AuthProvider revalida e libera as rotas).
+ *  - Sucesso na troca → tela inicial do perfil ou /home (AuthProvider revalida e libera as rotas).
  *  - Botão Sair → /auth/logout → /login.
  *
  * Não exibe senha temporária. Não persiste qualquer estado de senha
@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 import { TrocarSenhaCard } from "@/components/TrocarSenhaCard";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, type MeResponse } from "@/lib/api";
+import { DESTINO_PADRAO } from "@/lib/destino-login";
 import { Providers } from "@/lib/providers";
 
 function Inner() {
@@ -40,7 +41,7 @@ function Inner() {
       .then((u) => {
         if (!u.must_change_password) {
           // Usuário já trocou (ou nunca precisou) — não tem o que fazer aqui.
-          router.replace("/home");
+          router.replace(u.tela_inicial ?? DESTINO_PADRAO);
           return;
         }
         setMe(u);
@@ -78,7 +79,7 @@ function Inner() {
 
         <TrocarSenhaCard
           successMessage="Senha alterada. Você já pode acessar o sistema."
-          onSuccess={() => router.replace("/home")}
+          onSuccess={() => router.replace(me.tela_inicial ?? DESTINO_PADRAO)}
         />
 
         <div className="text-center">

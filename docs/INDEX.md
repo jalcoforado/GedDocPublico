@@ -36,7 +36,8 @@ travar um comportamento, escreva a guarda — a lista delas está no fim.
 | **mexer em relatório de protocolo** | [relatorios-protocolo](relatorios-protocolo.md) · `CLAUDE.md` §Sigilo gradual | Cada seção conta pela sua data; o número da seção tem de ser o total da lista dela. Sigilo vale nos totais, não só nas listas. Período em dia de Brasília. |
 | **mexer em anexo/documento do processo** | [versoes-de-documento](versoes-de-documento.md) · `CLAUDE.md` §Sigilo gradual | Versão nova entra no fim e a anterior fica (folha não se renumera). A substituída não se exclui; a vigente sim, se não assinada. Upload, versão e exclusão passam pelo guard de sigilo. |
 | **mexer em avaliação de documento** | [avaliacao-de-documentos](avaliacao-de-documentos.md) · [versoes-de-documento](versoes-de-documento.md) | A decisão aponta para a versão exata. Só o avaliador designado decide. Documento aguardando não recebe versão nova; documento avaliado não se exclui. |
-| **mexer em corresponsáveis / filtro "Meus"** | [corresponsaveis](corresponsaveis.md) | Corresponsável só faz o processo aparecer no "Meus" e conta como vínculo do restrito; não dá poder de tramitar. Mesmo município, conferido no service. Remover não apaga. |
+| **mexer em corresponsáveis, cópias / filtro "Meus"** | [corresponsaveis](corresponsaveis.md) | Quem acompanha tem papel: corresponsável (pessoa, entra no "Meus") ou em cópia (pessoa ou unidade, selo "Em cópia"). Os dois são vínculo do restrito e não dão poder de tramitar. Mesmo município, conferido no service. Remover não apaga. A cópia não grava `protocolos.movimentacao`. |
+| **mexer no ofício circular / caixa "Ciência pendente"** | [oficio-circular](oficio-circular.md) | A circular é CÓPIA com ciência, não tramitação: o processo fica em um lugar. Ciência uma por unidade, por lotado. Resposta = processo novo ligado à linha. A unidade não sai sozinha. |
 | **mexer em sigilo / nível restrito** | [sigilo-restrito](sigilo-restrito.md) · `CLAUDE.md` §Sigilo gradual | Restrito é visto por vínculo (unidade dona, por onde passou, quem abriu). Listagem filtra só por `sigilo.filtro_visivel`, nunca por `nivel_sigilo.in_`. O mínimo do assunto é obrigatório. |
 | **mexer em tipo de processo/assunto** | [catalogo-protocolo](catalogo-protocolo.md) | O processo guarda só o assunto: mover assunto de tipo muda processos já abertos. A abertura carrega no máximo 200 assuntos. |
 | **mexer em permissão/RBAC** | `CLAUDE.md` §Modularização · [RUNBOOK](../RUNBOOK.md) | Todo grupo é SU hoje; o gate está inerte. Quem criar o primeiro grupo não-SU precisa conceder leitura também. |
@@ -82,6 +83,7 @@ contrato — e o leitor precisa saber a diferença antes de agir.
 | [versoes-de-documento](versoes-de-documento.md) | Versão nova de documento: onde cada versão aparece, o que fica bloqueado. |
 | [avaliacao-de-documentos](avaliacao-de-documentos.md) | Pedido de avaliação, decisão por documento, reenvio do devolvido e o que fica travado. |
 | [corresponsaveis](corresponsaveis.md) | Corresponsáveis pelo processo (RF-09): quem pode ser, quem adiciona, o "Meus" e o sigilo. |
+| [oficio-circular](oficio-circular.md) | Ofício circular (RF-07): envio a várias unidades como cópia com ciência, caixa "Ciência pendente", resposta em processo novo, listas de unidades salvas. |
 | [catalogo-protocolo](catalogo-protocolo.md) | Tipo de processo × assunto, o catálogo sugerido de demonstração e o que ele não faz. |
 | [sigilo-restrito](sigilo-restrito.md) | Nível restrito (quem vê), sigilo mínimo por tipo/assunto, registro de acesso. |
 

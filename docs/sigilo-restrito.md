@@ -36,7 +36,7 @@ deles, vê quem tem **vínculo**:
 
 - quem abriu o processo;
 - o responsável atribuído;
-- os corresponsáveis ativos (SI-76, ver [corresponsaveis](corresponsaveis.md));
+- os corresponsáveis ativos (SI-76) e quem está em cópia: a pessoa, ou as lotações na unidade em cópia (SI-96), inclusive a unidade que recebeu um ofício circular (SI-97) — ver [corresponsaveis](corresponsaveis.md) e [oficio-circular](oficio-circular.md);
 - quem tem lotação (principal **ou** secundária) na unidade dona, na unidade
   onde o processo está, ou numa unidade para onde ele foi enviado: recebido,
   ou ainda a caminho. Sem isso o destino não conseguiria recebê-lo. Envio

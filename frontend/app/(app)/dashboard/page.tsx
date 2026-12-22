@@ -51,8 +51,9 @@ import {
   type ApiError,
   type DashboardKpis,
 } from "@/lib/api";
-import { EIXO, GRAFICO, SERIES } from "@/lib/chart-theme";
+import { BARRA_ATIVA, EIXO, GRAFICO, SERIES } from "@/lib/chart-theme";
 import { cn } from "@/lib/utils";
+import { fmtDataIntl } from "@/lib/datas";
 
 const PERIODOS = [
   { value: 7, label: "7 dias" },
@@ -90,9 +91,11 @@ function fmtPct(n: number | null | undefined): string {
   return `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
+/** Rótulo do ponto da série. `dia` é o balde do `date_trunc('day')` do
+ *  backend (`2026-12-16T00:00:00`): um DIA, não um instante — converter de
+ *  fuso o jogaria para a véspera. Lido como data civil. */
 function fmtDia(s: string): string {
-  const d = new Date(s);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+  return fmtDataIntl(s.slice(0, 10), { day: "2-digit", month: "short" });
 }
 
 
@@ -628,8 +631,8 @@ export default function DashboardPage() {
                       width={120}
                       {...EIXO}
                     />
-                    <Tooltip {...DICA} />
-                    <Bar dataKey="count" fill={GRAFICO.principal} />
+                    <Tooltip {...DICA} cursor={false} />
+                    <Bar activeBar={BARRA_ATIVA} dataKey="count" fill={GRAFICO.principal} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -665,8 +668,8 @@ export default function DashboardPage() {
                     width={160}
                     {...EIXO}
                   />
-                  <Tooltip {...DICA} />
-                  <Bar dataKey="count" fill={GRAFICO.secundaria} />
+                  <Tooltip {...DICA} cursor={false} />
+                  <Bar activeBar={BARRA_ATIVA} dataKey="count" fill={GRAFICO.secundaria} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

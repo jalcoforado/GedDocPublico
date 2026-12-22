@@ -51,6 +51,8 @@ import { useAssuntosAll } from "@/lib/assuntos";
 import { ativosOuEscolhido } from "@/lib/catalogo-ativo";
 import { useManifestantesBusca } from "@/lib/manifestantes";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SetaClique } from "@/components/ui/sinal-clique";
+import { fmtHora } from "@/lib/datas";
 
 type FormState = {
   id_especie_documental: number | "";
@@ -112,12 +114,6 @@ function gravarRecente(r: ProtocoloRecente, prev: ProtocoloRecente[]): Protocolo
     // ignore quota
   }
   return next;
-}
-
-function fmtHora(s: string | null) {
-  if (!s) return "—";
-  const d = new Date(s);
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Tecla de atalho à vista (os atalhos são o que faz o balcão andar rápido). */
@@ -401,7 +397,7 @@ export default function ProtocoloBalcaoPage() {
           noValidate
           className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
         >
-          <div className="min-w-0 space-y-4">
+          <div data-tutorial="formulario" className="min-w-0 space-y-4">
             <SectionCard
               id="balcao-documento"
               step={1}
@@ -723,7 +719,7 @@ export default function ProtocoloBalcaoPage() {
             </BarraAcoesFormulario>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-24">
+          <aside data-tutorial="recentes-e-atalhos" className="space-y-4 lg:sticky lg:top-24">
             <CartaoLateral
               icon={Clock}
               titulo="Protocolos recentes"
@@ -757,6 +753,7 @@ export default function ProtocoloBalcaoPage() {
                         <span className="shrink-0 pt-0.5 text-xs tabular-nums text-foreground-subtle">
                           {fmtHora(r.data_recepcao)}
                         </span>
+                        <SetaClique />
                       </Link>
                     </li>
                   ))}

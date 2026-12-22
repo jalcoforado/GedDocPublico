@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.deps import get_current_user, require_tenant_id
@@ -13,7 +13,13 @@ from ..schemas.grupo import (
     GrupoTransacaoOut,
     GrupoTransacoesUpdate,
     GrupoUpdate,
+    TelaInicialOut,
 )
+from ..services.acessos import gravar_transacoes_do_grupo
+from ..services.audit import log as audit_log
+from ..services.modulos import codigos_bloqueados
+from ..services.papeis import exigir_super_usuario, valor_do_nivel
+from ..services.tela_inicial import TELAS
 
 router = APIRouter(prefix="/grupos", tags=["grupos"])
 
@@ -48,6 +54,21 @@ async def list_grupos(
     return [GrupoOut.model_validate(g) for g in (await db.execute(stmt)).scalars().all()]
 
 
+# Literal antes da paramétrica: `/{grupo_id}` engoliria este caminho.
+@router.get(
+    "/telas-iniciais",
+    response_model=list[TelaInicialOut],
+    dependencies=[Depends(require_modulo("administracao")), Depends(require_permission("usuario"))],
+)
+async def list_telas_iniciais(
+    tenant_id: int = Depends(require_tenant_id),
+    db: AsyncSession = Depends(get_db),
+) -> list[TelaInicialOut]:
+    """SI-111 — telas que um perfil pode ter como inicial, só dos módulos contratados."""
+    bloqueados = await codigos_bloqueados(db, tenant_id)
+    return [TelaInicialOut.model_validate(t) for t in TELAS if t.codigos - bloqueados]
+
+
 @router.get(
     "/{grupo_id}",
     response_model=GrupoOut,
@@ -63,15 +84,39 @@ async def get_grupo(
     return GrupoOut.model_validate(g)
 
 
+def _foto_grupo(g: Grupo) -> dict:
+    return {
+        "grupo": g.grupo,
+        "id_nivel": g.id_nivel,
+        "id_sistema": g.id_sistema,
+        "tela_inicial": g.tela_inicial,
+    }
+
+
 @router.post("", response_model=GrupoOut, status_code=status.HTTP_201_CREATED)
 async def create_grupo(
     payload: GrupoCreate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> GrupoOut:
+    # SI-94 — grupo de nível 0 é Super Usuário: só SU cria.
+    if await valor_do_nivel(db, payload.id_nivel) == 0:
+        await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
     g = Grupo(**payload.model_dump(), tenant_id=tenant_id, excluido=False)
     db.add(g)
+    await db.flush()
+    await audit_log(
+        db,
+        tenant_id=tenant_id,
+        id_usuario=current.id,
+        acao="grupo.criado",
+        entidade="grupo",
+        id_entidade=g.id,
+        payload={"antes": None, "depois": _foto_grupo(g)},
+        request=request,
+    )
     await db.commit()
     await db.refresh(g)
     return GrupoOut.model_validate(g)
@@ -81,13 +126,37 @@ async def create_grupo(
 async def update_grupo(
     grupo_id: int,
     payload: GrupoUpdate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> GrupoOut:
     g = await _get_grupo_or_404(db, grupo_id, tenant_id)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    # SI-94 — editar grupo que JÁ é de nível 0, ou convertê-lo em nível 0, é
+    # ato de SU. Renomear o grupo dos administradores também: quem não é SU
+    # não mexe nele.
+    nivel_zero = await valor_do_nivel(db, g.id_nivel) == 0
+    if data.get("id_nivel") is not None and data["id_nivel"] != g.id_nivel:
+        nivel_zero = nivel_zero or await valor_do_nivel(db, data["id_nivel"]) == 0
+    if nivel_zero:
+        await exigir_super_usuario(db, current.id, tenant_id=tenant_id)
+
+    antes = _foto_grupo(g)
+    for k, v in data.items():
         setattr(g, k, v)
+    depois = _foto_grupo(g)
+    if depois != antes:
+        await audit_log(
+            db,
+            tenant_id=tenant_id,
+            id_usuario=current.id,
+            acao="grupo.alterado",
+            entidade="grupo",
+            id_entidade=g.id,
+            payload={"antes": antes, "depois": depois},
+            request=request,
+        )
     await db.commit()
     await db.refresh(g)
     return GrupoOut.model_validate(g)
@@ -119,31 +188,25 @@ async def list_grupo_transacoes(
 async def set_grupo_transacoes(
     grupo_id: int,
     payload: GrupoTransacoesUpdate,
-    _: Usuario = Depends(require_permission("usuario", "atualizar")),
+    request: Request,
+    current: Usuario = Depends(require_permission("usuario", "atualizar")),
     tenant_id: int = Depends(require_tenant_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[GrupoTransacaoOut]:
     await _get_grupo_or_404(db, grupo_id, tenant_id)
-
-    await db.execute(
-        delete(GrupoTransacao).where(
-            GrupoTransacao.id_grupo == grupo_id,
-            GrupoTransacao.tenant_id == tenant_id,
-        )
-    )
-    for t in payload.transacoes:
-        db.add(
-            GrupoTransacao(
-                id_grupo=grupo_id,
-                id_transacao=t.id_transacao,
-                tenant_id=tenant_id,
-                inserir=t.inserir,
-                atualizar=t.atualizar,
-                excluir=t.excluir,
-                excluido=False,
-            )
-        )
-    await db.commit()
+    # SI-94 — antes era DELETE físico + INSERT, sem trilha. A gravação (no
+    # lugar, com `excluido` no que saiu e auditoria) mora no service desde a
+    # tela "Usuários e acessos", que grava pelo mesmo caminho.
+    if await gravar_transacoes_do_grupo(
+        db,
+        grupo_id=grupo_id,
+        tenant_id=tenant_id,
+        pedidas={t.id_transacao: (t.inserir, t.atualizar, t.excluir) for t in payload.transacoes},
+        ator_id=current.id,
+        request=request,
+        via="put_grupos",
+    ):
+        await db.commit()
 
     stmt = select(GrupoTransacao).where(
         GrupoTransacao.id_grupo == grupo_id,
