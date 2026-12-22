@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.schemas.frota import (
     VeiculoCreate,
     VeiculoVistoriaCreate,
@@ -29,8 +30,8 @@ from app.services.provisioning_tenant import provisionar_tenant
 # gerada pelo SERVIDOR: a suíte roda por horas e, quando cruza a meia-noite, o
 # servidor devolve o dia seguinte e a comparação estoura. Aconteceu em
 # 2026-08-15→16, em cinco testes de frota, numa rodada de 7 h 22. Nesses casos
-# compare com `date.today()` avaliado NA HORA da asserção.
-HOJE = date.today()
+# compare com `hoje_brasilia()` avaliado NA HORA da asserção.
+HOJE = hoje_brasilia()
 _placa_seq = itertools.count(1)
 
 
@@ -95,7 +96,7 @@ async def test_criar_vistoria_mesmo_tenant(admin_engine):
     assert vist.resultado == "aprovada"
     assert vist.pneus_ok is True
     assert vist.luzes_ok is False     # default
-    assert vist.data_vistoria == date.today()  # default server-side; ver a nota de HOJE
+    assert vist.data_vistoria == hoje_brasilia()  # default server-side; ver a nota de HOJE
 
 
 async def test_vistoria_reprovada_nao_altera_situacao(admin_engine):

@@ -16,6 +16,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.utils.relogio import hoje_brasilia
 from app.main import app
 from app.models import WorkflowDefinition, WorkflowInstance, WorkflowSlaAlerta, WorkflowTransicaoLog
 from app.schemas.transporte_regulado import AlvaraCreate, AlvaraRenovarInput, OcorrenciaCreate
@@ -201,7 +202,7 @@ async def _ocorrencia(engine, tenant_id: int) -> int:
             db, tenant_id=tenant_id,
             payload=OcorrenciaCreate(
                 id_tipo=tipo.id, origem="fiscalizacao",
-                data_fato=date.today(), descricao="Fato de teste do engine P8",
+                data_fato=hoje_brasilia(), descricao="Fato de teste do engine P8",
                 id_empresa=id_emp,
             ),
             id_usuario=None,
@@ -504,7 +505,7 @@ async def test_ocorrencia_de_estoque_sem_instancia_ganha_workflow_lazy(admin_eng
                     " 'registrada', :agora, false) RETURNING id"
                 ),
                 {
-                    "t": t.id, "tipo": tipo.id, "data": date.today(),
+                    "t": t.id, "tipo": tipo.id, "data": hoje_brasilia(),
                     "emp": id_emp, "agora": agora,
                 },
             )
@@ -651,7 +652,7 @@ async def test_definicao_lazy_criada_com_slug_transporte_ocorrencia(admin_engine
 # `renovar_alvara` (Fase C) segue exigindo `data_validade` vencida — os
 # alvarás de teste aqui nascem sempre vencidos para poderem ser renovados.
 
-HOJE_ALVARA = date.today()
+HOJE_ALVARA = hoje_brasilia()
 
 
 async def _alvara(
@@ -1159,7 +1160,7 @@ async def _cenario_recadastramento_completo(engine, tenant_id: int, *, ciclo=Non
     item = await _item(engine, tenant_id, descricao="CNH")
     perm = await _permissionario(engine, tenant_id, nome="Fulano P8")
     veic = await _veiculo(engine, tenant_id, perm_id=perm.id)
-    await _vistoria(engine, tenant_id, veic.id, uid, validade=date.today() + timedelta(days=30))
+    await _vistoria(engine, tenant_id, veic.id, uid, validade=hoje_brasilia() + timedelta(days=30))
     _ciclo, conv = await _convocacao(engine, tenant_id, perm, ciclo=ciclo)
     return uid, item, perm, conv
 

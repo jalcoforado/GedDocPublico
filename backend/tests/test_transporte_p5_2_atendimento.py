@@ -26,6 +26,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.auth.deps import get_current_user
 from app.config import get_settings
 from app.main import app
@@ -48,7 +49,7 @@ from app.services.provisioning_tenant import provisionar_tenant
 from tests.conftest import arreio_tenant_http
 
 APP = get_settings().app_name
-HOJE = date.today()
+HOJE = hoje_brasilia()
 FIM = HOJE + timedelta(days=30)
 
 

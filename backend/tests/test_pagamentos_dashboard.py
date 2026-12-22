@@ -11,6 +11,7 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.utils.relogio import hoje_brasilia
 from app.schemas.pagamentos import (
     AlcadaCreate, ContaCreate, DebitoCreate, FonteCreate, FornecedorCreate, GrupoAutorizacaoIn,
     MovimentacaoCreate, NaturezaCreate, ParcelaCreate,
@@ -127,7 +128,7 @@ async def _autorizador_com_alcada(engine, tenant_id, *, valor_maximo="999999.00"
 async def _cenario(engine, tenant_id):
     """1 conta saldo 10000, 1 entrada 2000 no mês corrente, 1 débito 2 parcelas
     (600 paga no mês corrente, 400 a pagar vencida ontem). Retorna (debito, conta)."""
-    hoje = date.today()
+    hoje = hoje_brasilia()
     ontem = hoje - timedelta(days=1)
     d, _sol, _apr, conta = await _debito_aprovado(
         engine, tenant_id, valor="1000.00",
@@ -177,7 +178,7 @@ async def test_kpis_pipeline_e_30d(admin_engine):
     """a_pagar_30d é PROSPECTIVO (hoje..hoje+30, sem sobrepor vencidas) e os
     contadores de pipeline contam débitos parados em AGUARDANDO_APROVACAO/APROVADO."""
     t = await _provisionar(admin_engine)
-    hoje = date.today()
+    hoje = hoje_brasilia()
     base = await _base(admin_engine, t.id)
     autorizador = await _autorizador_com_alcada(admin_engine, t.id)
 
@@ -235,7 +236,7 @@ async def test_fluxo_mensal(admin_engine):
     async with _sm(admin_engine)() as s:
         out = await dash.montar_dashboard(s, tenant_id=t.id, meses=12)
     assert len(out.fluxo_mensal) == 12
-    mes_atual = date.today().strftime("%Y-%m")
+    mes_atual = hoje_brasilia().strftime("%Y-%m")
     item = next(i for i in out.fluxo_mensal if i.mes == mes_atual)
     assert item.entradas == Decimal("2000.00")
     assert item.saidas == Decimal("600.00")
